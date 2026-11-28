@@ -37,6 +37,7 @@ import {
   tabMenuState,
   togglePinTab,
 } from './tabMenu'
+import { keepQuestionFocus } from '@/components/questionKeys'
 import type { TabInfo } from './tabs'
 
 /**
@@ -96,6 +97,13 @@ function openAutoFocus(event: Event): void {
 function closeAutoFocus(event: Event): void {
   if (wasCycling) event.preventDefault()
   wasCycling = false
+  keepQuestionFocus(event)
+}
+
+/** A tab's menu closes: a rename box or a question it opened keeps the keyboard. */
+function tabMenuClosed(event: Event): void {
+  keepNameBoxFocus(event)
+  keepQuestionFocus(event)
 }
 
 /** The marked row stays inside the menu's own scroll. */
@@ -196,7 +204,7 @@ function run(action: () => Promise<unknown> | void): void {
         </ContextMenuTrigger>
         <ContextMenuContent
           data-tab-menu
-          @close-auto-focus="keepNameBoxFocus"
+          @close-auto-focus="tabMenuClosed"
         >
           <ContextMenuItem @select="run(() => closeTab(tab.id))">
             Close

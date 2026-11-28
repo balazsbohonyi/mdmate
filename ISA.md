@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 824/866
+progress: 832/866
 started: 2026-11-07T00:30:52Z
 updated: 2026-11-28T14:59:36Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1017,15 +1017,15 @@ Why: a dense keyboard-driven layout you can rearrange freely is what separates t
 - [x] ISC-773: The file items follow the focused pane and are absent for image, Settings and preview tabs and empty panes, messages and the indexing bar keep showing, and in a narrow window the message is cut first.
 - [x] ISC-774: Anti: the status bar items do not break the typing speed gate (ISC-7).
 - [x] ISC-775: The owner finds the status bar items right in the real window.
-- [ ] ISC-859: In every popup question, Left and Right move the focus between its buttons, wrap at the ends and skip a disabled button.
-- [ ] ISC-860: In every question bar (save before close, revert, disk conflict, open link, save settings first, name taken, update links), Left and Right do the same.
-- [ ] ISC-861: Anti: Up, Down, Home and End move no button focus, the arrows do nothing on the Apply to all checkbox, and Tab, Enter and Space act as before.
-- [ ] ISC-862: A question bar opened by the owner takes the focus on Save for both save questions, Cancel for revert and open link, Keep both for a taken name and Yes for links, and a popup question starts on Cancel.
-- [ ] ISC-863: Escape answers Cancel in each pane bar that has a Cancel button.
-- [ ] ISC-864: Anti: the disk conflict bar takes no focus when it appears.
-- [ ] ISC-865: When a question bar over an editor (save before close, revert, open link, disk conflict) closes after an answer and its tab stays open, the focus returns to the editor.
+- [x] ISC-859: In every popup question, Left and Right move the focus between its buttons, wrap at the ends and skip a disabled button.
+- [x] ISC-860: In every question bar (save before close, revert, disk conflict, open link, save settings first, name taken, update links), Left and Right do the same.
+- [x] ISC-861: Anti: Up, Down, Home and End move no button focus, the arrows do nothing on the Apply to all checkbox, and Tab, Enter and Space act as before.
+- [x] ISC-862: A question bar opened by the owner takes the focus on Save for both save questions, Cancel for revert and open link, Keep both for a taken name and Yes for links, and a popup question starts on Cancel.
+- [x] ISC-863: Escape answers Cancel in each pane bar that has a Cancel button.
+- [x] ISC-864: Anti: the disk conflict bar takes no focus when it appears.
+- [x] ISC-865: When a question bar over an editor (save before close, revert, open link, disk conflict) closes after an answer and its tab stays open, the focus returns to the editor.
 - [ ] ISC-866: The owner finds the question buttons right from the keyboard in the real window.
-- [ ] ISC-867: After the save-settings-first question is answered, the focus returns to the control that asked.
+- [x] ISC-867: After the save-settings-first question is answered, the focus returns to the control that asked.
 
 ### F2 · Reliable documents
 Why: nobody trusts an editor twice after it loses their words, so no action here may lose work.
@@ -2110,6 +2110,8 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: added ISC-867 (P9.1-T60, owner answer): focus goes back to the control that asked after the save-settings-first question, which sits in Settings with no editor. This ends the fog line on it.
 
 ## Verification
+- ISC-859, ISC-860, ISC-861 (2026-11-28): `tests/components/buttonArrows.test.ts`; the checks of the arrows failed on the old code. Real app, Windows 11 debug build: the four popups and the close, revert, open link, save settings first, name taken and update links questions moved with Left and Right; Down, Up, Home and End moved nothing in the name taken question. The arrows of the disk conflict bar were not pressed there. The name taken question was shown by setting its state in the window, since Rust refuses paths no drop delivered, so the drop and the copy were not run.
+- ISC-862, ISC-863, ISC-864, ISC-865, ISC-867 (2026-11-28): `tests/components/questionFocus.test.ts`; the checks of the new behaviour failed on the old code. Real app, Windows 11 debug build: each question started on its button, from keys, menus and the mouse (name taken shown as above), and the mark on that button was checked for the four popups and the close, revert, open link and name taken questions; Escape cancelled; the disk conflict bar left the caret in the editor; an answered bar gave the editor back, also with a second bar still over it; Escape and Don't save in the save settings question gave back the switch or dropdown that asked. Save in that question was answered only in the tests. The real run found faults the first tests missed, fixed here: a closing menu took the focus from a bar, a second bar left the focus nowhere, and bars and popups opened by mouse showed no mark.
 - ISC-838, ISC-835, ISC-836 (2026-11-28): `pnpm test:rust` (733 passed, 2 ignored), where the Rust tests used real junctions on Windows 11 and a test stand-in for the Recycle Bin, and `tests/features/copyDrop.test.ts`, `tests/platform/workspace.test.ts`. A probe on the old code showed the link listed as a folder, a folder refused and a file replacing it. The mock host has no links. Browser, dev server with the mock host: the file onto a folder had no Replace, and Replace for the next name replaced the file. Real app (debug build of the fix commit, Windows 11, own data folder, Vite on 5199), with real OLE drops onto a folder holding a junction: a dropped folder got no Replace and the link reason, and Skip left the junction; a dropped file got Replace, which left a file there, put the junction itself in the real Recycle Bin and left the target folder and its file unchanged. The other refusals were not driven there.
 - ISC-836, ISC-199 (2026-11-28): `tests/features/copyDrop.test.ts`; the three new checks failed on the old code. Browser, dev server with the mock host: a file onto a folder had Keep both, Skip and Cancel with the reason, and Replace for the next name replaced the file. Not run in the real app.
 - ISC-837, ISC-657 (2026-11-28): `tests/features/treeGit.test.ts`; the check of the opened folder failed on the old code, and the other three new checks hold on both. Browser, dev server with the mock host: opening each of four nested folders sent one request for that root naming it, and closing one sent none. Not run in the real app.

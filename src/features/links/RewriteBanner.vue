@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { focusAnswer, moveButtonFocus } from '@/components/questionKeys'
 import { baseName } from '@/features/tree/model'
 import { answerRewrite, cancelRewriteScan, dismissRewriteReport, rewriteState } from './rewrite'
 import RewriteFileList from './RewriteFileList.vue'
@@ -38,7 +39,7 @@ watch(
   async (asks) => {
     if (asks === null) return
     await nextTick()
-    box.value?.querySelector<HTMLElement>('[data-answer]')?.focus()
+    focusAnswer(box.value?.querySelector<HTMLElement>('[data-answer]'))
   },
   { flush: 'post' },
 )
@@ -53,6 +54,7 @@ watch(
     data-rewrite-banner
     :data-phase="state.phase"
     class="flex shrink-0 flex-col gap-2 border-b border-sidebar-border bg-sidebar-accent/40 p-3 text-chrome"
+    @keydown="moveButtonFocus"
     @keydown.esc.stop="state.phase === 'asking' ? answerRewrite('cancel') : dismissRewriteReport()"
   >
     <template v-if="state.phase === 'scanning'">

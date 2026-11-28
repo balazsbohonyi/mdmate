@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { moveButtonFocus, showStartingCancel } from '@/components/questionKeys'
 import { computed, watch } from 'vue'
 import {
   AlertDialog,
@@ -111,6 +112,7 @@ function onOpenChange(open: boolean): void {
     <AlertDialogContent
       data-delete-dialog
       class="sm:max-w-sm"
+      @open-auto-focus="showStartingCancel"
     >
       <AlertDialogHeader>
         <AlertDialogTitle class="break-words">
@@ -129,7 +131,7 @@ function onOpenChange(open: boolean): void {
           </div>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      <AlertDialogFooter>
+      <AlertDialogFooter @keydown="moveButtonFocus">
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         <AlertDialogAction
           variant="destructive"

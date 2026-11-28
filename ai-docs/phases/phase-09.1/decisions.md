@@ -537,3 +537,11 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 - **Rust answers.** `copy_clashes` returns each taken name with the reason a Replace would be refused, from the same `replace_refusal` the copy calls. This supersedes the page's own check and "neither Rust nor the IPC changed" above, and closes the gap with links to folders recorded there. The page keeps only the wording.
 - **A kind, not a sentence.** The answer carries `file-onto-folder`, `folder-onto-file`, `folder-onto-link`, `workspace-folder` or `holds-workspace-folder`. A kind the page does not know fails the reply.
 - **Unchanged.** What a copy does, and its messages. A copy onto itself still offers Replace and keeps both.
+
+## P9.1-T60: arrow keys in questions (2026-11-28)
+
+- **A marked focus.** A button focused by code right after a mouse click shows no mark. Every question focuses with `focusVisible: true`, and the pane bar and copy bar buttons got a `focus-visible` fill. A popup's Cancel gives up the dialog's own focus and takes it again, marked.
+- **Menus.** A menu hands the focus back as it closes. The title bar menu, the tab menu and the tab list menu leave it on a question asked within the last second (`keepQuestionFocus`). The theme and font preset menus keep away after Delete, as they already did after Rename.
+- **Back to the editor.** The focus returns once the answered bar is gone, also when another bar over the same tab still waits.
+- **Back to the control.** When the control that asked in Settings is gone or disabled after the answer, the focus goes to the category button.
+- **Not covered.** Closing a popup with Escape can leave the focus on the page, as before this task.

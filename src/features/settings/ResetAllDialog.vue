@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { moveButtonFocus, showStartingCancel } from '@/components/questionKeys'
 import { computed } from 'vue'
 import {
   AlertDialog,
@@ -44,6 +45,7 @@ const words = computed(() =>
     <AlertDialogContent
       data-reset-dialog
       class="sm:max-w-sm"
+      @open-auto-focus="showStartingCancel"
     >
       <AlertDialogHeader>
         <AlertDialogTitle>{{ words.title }}</AlertDialogTitle>
@@ -57,7 +59,7 @@ const words = computed(() =>
           </div>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      <AlertDialogFooter>
+      <AlertDialogFooter @keydown="moveButtonFocus">
         <AlertDialogCancel data-reset-cancel>Cancel</AlertDialogCancel>
         <AlertDialogAction
           variant="destructive"

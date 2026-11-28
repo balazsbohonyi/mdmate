@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { moveButtonFocus, showStartingCancel } from '@/components/questionKeys'
 import { Ellipsis, Search, X } from '@lucide/vue'
 import {
   computed,
@@ -185,11 +186,11 @@ function sizeSummary(preset: FontPreset): string {
 }
 
 // ---- Focus hand-off from DropdownMenu to inline forms ----
-let fieldTakesFocus = false
+let menuKeepsAway = false
 
-function keepFocusInField(event: Event): void {
-  if (!fieldTakesFocus) return
-  fieldTakesFocus = false
+function keepMenuAway(event: Event): void {
+  if (!menuKeepsAway) return
+  menuKeepsAway = false
   event.preventDefault()
 }
 
@@ -212,7 +213,7 @@ const formEl = useTemplateRef<HTMLFormElement>('formEl')
 const busy = ref(false)
 
 async function openForm(mode: FormMode, fromMenu = false): Promise<void> {
-  if (fromMenu) fieldTakesFocus = true
+  if (fromMenu) menuKeepsAway = true
   formMode.value = mode
   formError.value = null
   formFrom.value = 'current'
@@ -270,7 +271,7 @@ function setRenameField(component: unknown): void {
 }
 
 async function startRename(preset: FontPreset): Promise<void> {
-  fieldTakesFocus = true
+  menuKeepsAway = true
   renamingId.value = preset.id
   renameText.value = preset.label
   renameError.value = null
@@ -305,6 +306,8 @@ const deleting = ref<{ readonly id: string; readonly label: string } | null>(nul
 const deleteOpen = ref(false)
 
 function askDelete(id: string, label: string): void {
+  // The menu must not take the focus back from the popup, which starts on its Cancel (ISC-862).
+  menuKeepsAway = true
   deleting.value = { id, label }
   deleteOpen.value = true
 }
@@ -572,7 +575,7 @@ async function confirmDelete(): Promise<void> {
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                @close-auto-focus="keepFocusInField"
+                @close-auto-focus="keepMenuAway"
               >
                 <DropdownMenuItem
                   v-if="!preset.builtIn && isActive(preset) && customized"
@@ -694,14 +697,17 @@ return sum(1, 2) !== 0</code></pre>
     </p>
 
     <AlertDialog v-model:open="deleteOpen">
-      <AlertDialogContent data-font-preset-delete-dialog>
+      <AlertDialogContent
+        data-font-preset-delete-dialog
+        @open-auto-focus="showStartingCancel"
+      >
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {{ deleting?.label }}?</AlertDialogTitle>
           <AlertDialogDescription>
             The preset file moves to the Recycle Bin.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
+        <AlertDialogFooter @keydown="moveButtonFocus">
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
             class="bg-destructive text-destructive-foreground hover:bg-destructive/90"

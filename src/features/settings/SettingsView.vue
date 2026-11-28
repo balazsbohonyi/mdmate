@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, ChevronsUpDown, RotateCcw, Search, X } from '@lucide/vue'
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { docMeta } from '@/documents/meta'
 import { languageChoices, type LanguageChoice } from '@/editor/codeLanguages'
 import { familyStack, type FontKind } from '@/editor/documentFonts'
@@ -549,9 +549,51 @@ const askingError = computed(() => {
 })
 
 function answer(choice: 'save' | 'discard' | 'cancel'): void {
-  resolvePendingSettingChange(choice).catch((error: unknown) => {
-    console.error('Could not answer the settings question', error)
-  })
+  void answered(resolvePendingSettingChange(choice), 'settings')
+}
+
+/** The control that last had the keyboard, outside the save first questions. */
+let lastControl: HTMLElement | null = null
+/** The control a question that waits was asked from. */
+let askedFrom: HTMLElement | null = null
+const screen = useTemplateRef<HTMLElement>('screen')
+
+function noteControl(event: FocusEvent): void {
+  const target = event.target
+  if (target instanceof HTMLElement && target.closest('[data-question]') === null)
+    lastControl = target
+}
+
+watch(
+  () => pendingSettingChange.value ?? pendingKeybindingChange.value,
+  (pending) => {
+    if (pending !== null) askedFrom = lastControl
+  },
+  { flush: 'sync' },
+)
+
+/**
+ * Waits for the answer to take effect, then gives the keyboard back to the control that asked. One
+ * that is gone or switched off by then (the card of a deleted preset, a reset button with nothing
+ * left to reset) leaves it on the shown category.
+ */
+async function answered(work: Promise<unknown>, file: string): Promise<void> {
+  try {
+    await work
+  } catch (error) {
+    console.error(`Could not answer the ${file} question`, error)
+    return
+  }
+  // A save that failed keeps its question, and the keyboard stays on it.
+  if (pendingSettingChange.value !== null || pendingKeybindingChange.value !== null) return
+  await nextTick()
+  const asker = askedFrom
+  const usable = asker !== null && asker.isConnected && !asker.matches(':disabled')
+  const target = usable
+    ? asker
+    : (screen.value?.querySelector<HTMLElement>('[data-settings-category][aria-current]') ??
+      screen.value?.querySelector<HTMLElement>('[data-settings-category]'))
+  target?.focus()
 }
 
 /** The question the Keyboard page's changes and the Advanced page's reset share. */
@@ -562,9 +604,7 @@ const askingShortcutsError = computed(() => {
 })
 
 function answerShortcuts(choice: 'save' | 'discard' | 'cancel'): void {
-  resolvePendingKeybindingChange(choice).catch((error: unknown) => {
-    console.error('Could not answer the shortcuts question', error)
-  })
+  void answered(resolvePendingKeybindingChange(choice), 'shortcuts')
 }
 
 /** Which reset the dialog asks about, and whether it is open. */
@@ -603,8 +643,10 @@ function openFile(): void {
 
 <template>
   <div
+    ref="screen"
     class="flex min-h-0 flex-1 flex-col"
     data-settings-view
+    @focusin="noteControl"
   >
     <div
       v-if="bannerHint !== null"
@@ -626,6 +668,7 @@ function openFile(): void {
     </div>
     <SaveFirstQuestion
       v-if="asking !== null"
+      :question="asking"
       file="settings.json"
       :label="askingLabel"
       :error="askingError"
@@ -634,6 +677,7 @@ function openFile(): void {
     />
     <SaveFirstQuestion
       v-if="askingShortcuts !== null"
+      :question="askingShortcuts"
       file="keybindings.json"
       :label="askingShortcuts.label"
       :error="askingShortcutsError"
