@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 847/866
+progress: 850/866
 started: 2026-11-07T00:30:52Z
 updated: 2026-11-28T14:59:36Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1024,7 +1024,7 @@ Why: a dense keyboard-driven layout you can rearrange freely is what separates t
 - [x] ISC-863: Escape answers Cancel in each pane bar that has a Cancel button.
 - [x] ISC-864: Anti: the disk conflict bar takes no focus when it appears.
 - [x] ISC-865: When a question bar over an editor (save before close, revert, open link, disk conflict) closes after an answer and its tab stays open, the focus returns to the editor.
-- [ ] ISC-866: The owner finds the question buttons right from the keyboard in the real window.
+- [x] ISC-866: The owner finds the question buttons right from the keyboard in the real window.
 - [x] ISC-867: After the save-settings-first question is answered, the focus returns to the control that asked.
 
 ### F2 · Reliable documents
@@ -1093,7 +1093,7 @@ Why: this is the reason mdmate exists; you read the rendered page and edit it in
 - [x] ISC-844: Preparing restored tabs pauses while the owner types.
 - [x] ISC-845: Anti: with large restored tabs, preparing them does not break the startup gate (ISC-4).
 - [x] ISC-846: Anti: preparing a tab changes no byte of its document and marks no tab unsaved.
-- [ ] ISC-847: The owner finds tab switching after a restart flawless in the real window, with no flash of source.
+- [x] ISC-847: The owner finds tab switching after a restart flawless in the real window, with no flash of source.
 
 ### F4 · Block preview
 Why: documents mix prose with tables, images and code, and a page full of raw syntax blocks breaks the illusion.
@@ -1719,7 +1719,7 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-855: Turning the `devtools` setting off, in Settings or in `settings.json`, closes an open developer tools window.
 - [x] ISC-856: Anti: neither startup nor turning the setting on in Settings or `settings.json` opens the developer tools.
 - [x] ISC-857: Anti: closing the developer tools closes no window but the developer tools of mdmate itself.
-- [ ] ISC-858: The owner finds the developer tools toggle right in the real window.
+- [x] ISC-858: The owner finds the developer tools toggle right in the real window.
 - [x] ISC-250: A tab with unsaved changes shows its dot centred exactly where the close button's X appears, in the same 20 px slot, and the tab's label does not change width when the pointer enters the tab.
 - [x] ISC-251: The browser's right-click menu (Inspect, Cut, Copy, Paste) never appears anywhere in the app, editor text and text boxes included; the tab menu and the file tree menu still open.
 - [x] ISC-252: Renaming `A/a.md` to `A/b.md` rewrites only the links that lead to `A/a.md`: a link to `B/a.md` is left alone, whether it sits in a file at the root, in `A` or in `B`.
@@ -2112,6 +2112,9 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: refined: ISC-6 (P9.1-T57, decided with the owner in the grilling): never painting source outranks 50 ms on the first show of a tab that is not ready, so the claim now covers switches to a ready tab. The limit and the scenario are unchanged.
 
 ## Verification
+- ISC-847 (2026-11-28): owner review in the real window: passed.
+- ISC-858 (2026-11-28): owner review in the real window: passed.
+- ISC-866 (2026-11-28): owner review in the real window: passed.
 - ISC-839, ISC-841 (2026-11-28): `tests/documents/firstShow.test.ts`; four of the checks for these failed on the old code, and the one for ISC-840 did too. Real app, Windows 11 release builds, every painted frame read from the page: before the fix a tab with its caret deep in the text showed source for about 100 ms at 40 KB and 770 ms at 3 MB after a restart; with it, no frame showed source in the same switches, after Ctrl+End, Go to line and an outline row on a fresh 5 MB file with the limit raised, or after Split Right. Syntax on the caret's own line or block, which live preview shows by design, was not counted.
 - ISC-840 (2026-11-28): `tests/documents/firstShow.test.ts`, which failed on the old code. Not run in the real app on its own; it takes the same step before drawing as ISC-839.
 - ISC-842 (2026-11-28): `tests/documents/prepare.test.ts`. Real app, Windows 11 release build: a 3 MB tab clicked at once after a restart was marked over an empty pane for 22 frames and then drawn, with no spinner and no source; screenshots in the dark and light themes show the pane in the editor's color.
