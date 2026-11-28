@@ -859,6 +859,18 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 **Done when:** fail-first tests pass, the real-app run is done, the owner accepts it, and the checks are green. Closes ISC-859 to ISC-867.
 
 
+## P9.1-T61: Bundled fonts load in the built app
+
+**Reported:** the developer tools of a release build show fonts refused by `font-src 'self'`.
+
+**Cause:** Vite inlines an asset under 4 KiB as a `data:` address, which the smallest font subsets are. The policy is right and stays.
+
+**How:** `build.assetsInlineLimit: 0` in `vite.config.ts`.
+
+**Not in scope:** the refused request for `com.chrome.devtools.json` is the developer tools' own probe, made only while they are open.
+
+**Done when:** the test fails first and passes, every font face loads in a built app, and the checks are green. Closes ISC-868.
+
 ## Follow-ups on done tasks (2026-11-22)
 
 Not tasks. Each one reopens or adds the claim named, fails its probe on the old code first, and is committed as `[P9.1-Tn] ...` with the tag of the task it amends.

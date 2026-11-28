@@ -183,6 +183,7 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 - [ ] P9.1-T58: Plain-source size limit default 5 MB, after a release measurement (after T57) — closes ISC-848 to ISC-850 (owner request)
 - [x] P9.1-T59: Toggle Developer Tools opens and closes the window, spike first — closes ISC-851 to ISC-858 (owner request)
 - [x] P9.1-T60: Arrow keys between the buttons of every question — closes ISC-859 to ISC-867 (owner request)
+- [x] P9.1-T61: Bundled fonts load in the built app, with no policy refusal — closes ISC-868 (owner request)
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

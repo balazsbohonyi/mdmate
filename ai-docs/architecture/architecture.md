@@ -280,6 +280,7 @@ Markdown content is untrusted, and people will open files they did not write.
 - UNC and `file://host/` targets are refused for links and images, because reading one makes Windows contact that host over SMB.
 - SVG renders through `<img>`, so its scripts cannot run.
 - The CSP allows `https` for images only. The app makes no other network request.
+- Fonts and other bundled assets ship as files (`build.assetsInlineLimit: 0`), since the CSP refuses `data:` addresses.
 - User theme files load only from `themes/` in the app data folder, are read as data and never run, and set token values: each value must be a hex color or an `oklch()` with plain numbers, and is checked again before it reaches a style. A theme file in an opened workspace is never read.
 - Custom font presets load only from `font-presets/` in the app data folder via `FontPresetStore`, are validated as JSONC data (plain names, 256 KB / 200-file caps, plain files only), and never read from an opened workspace.
 

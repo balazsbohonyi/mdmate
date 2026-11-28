@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 850/866
+progress: 851/867
 started: 2026-11-07T00:30:52Z
 updated: 2026-11-28T14:59:36Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -935,6 +935,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-865 | bash | answer the close, revert, open link and disk conflict bars so that the tab stays open | the editor has the focus | pnpm test:web tests/components/questionFocus.test.ts | derived: reported-by-owner |  |  |
 | ISC-866 | manual | the owner answers the questions with arrows, Enter and Escape | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  |  |
 | ISC-867 | bash | answer the save settings question with Save, Don't save and Cancel | the control that asked has the focus each time | pnpm test:web tests/components/questionFocus.test.ts | derived: reported-by-owner |  |  |
+| ISC-868 | bash | read the build config | no asset is inlined as a data address | pnpm test:web tests/styles/fontAssets.test.ts | derived: reported-by-owner |  |  |
 
 ## Features
 
@@ -961,6 +962,7 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-18: Default-app opens ask first unless the file is Markdown or an image.
 - [ ] ISC-19: Anti: the hostile fixture causes no code run, launch or SMB attempt.
 - [ ] ISC-20: Anti: the app makes no network request except document images.
+- [x] ISC-868: Anti: the built app refuses none of its own bundled fonts under its security policy.
 - [x] ISC-21: Anti: `tauri-plugin-fs` is absent from the dependencies.
 - [x] ISC-22: `pnpm check` exits 0.
 - [x] ISC-23: `pnpm check:rust` exits 0.
@@ -2112,6 +2114,7 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: refined: ISC-6 (P9.1-T57, decided with the owner in the grilling): never painting source outranks 50 ms on the first show of a tab that is not ready, so the claim now covers switches to a ready tab. The limit and the scenario are unchanged.
 
 ## Verification
+- ISC-868 (2026-11-28): `tests/styles/fontAssets.test.ts`, which failed before the fix. Real app, Windows 11, all 135 bundled font faces loaded on request: the old release build refused two JetBrains Mono subsets under `font-src 'self'` and they did not load; a debug build of the fixed tree, with the production policy, loaded all 135 with no refusal.
 - ISC-847 (2026-11-28): owner review in the real window: passed.
 - ISC-858 (2026-11-28): owner review in the real window: passed.
 - ISC-866 (2026-11-28): owner review in the real window: passed.

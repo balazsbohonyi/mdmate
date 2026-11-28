@@ -555,6 +555,11 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 - **Held change.** With unsaved `settings.json` edits the toggle's change and its window both wait for the question.
 - **Name.** The F12 command is now "Open or Close Developer Tools". Not part of the plan; the owner can take it back.
 
+## P9.1-T61: fonts in the built app (2026-11-28)
+
+- **Fonts.** Two JetBrains Mono subsets were under Vite's 4 KiB inline limit and arrived as `data:` addresses. The build now inlines nothing; the policy is unchanged.
+- **Developer tools probe.** While they are open, the developer tools ask for `/.well-known/appspecific/com.chrome.devtools.json` and the policy refuses it. It is theirs, not the app's. `--disable-features=DevToolsWellKnown,DevToolsAutomaticFileSystems`, passed in the WebView2 arguments variable, had no effect on WebView2 158. Silencing it would mean allowing `connect-src 'self'`, which was not done or tried.
+
 ## P9.1-T57: no flash of source (2026-11-28)
 
 - **Cause confirmed.** CodeMirror parses a new state only to its first screens, and live preview draws what is parsed. On the old release build a restored tab with a deep caret showed source for about 100 ms at 40 KB and 770 ms at 3 MB. A tab with its caret at the top showed none.
