@@ -381,18 +381,31 @@ export function openInActivePane(path: string): Promise<TabId> {
   return openPath(path, workbenchLayout.value.activePane)
 }
 
+/**
+ * Says which of several files could not be opened. Call it once their tabs have settled: a toast
+ * goes when the active tab changes, so one told in between would be gone at once.
+ */
+export async function reportOpenFailures(
+  failed: readonly (readonly [path: string, error: unknown])[],
+): Promise<void> {
+  await nextTick()
+  for (const [path, error] of failed) reportError(`Could not open ${path}: ${describe(error)}`)
+}
+
 /** Shows the open dialog and opens what the user chose. Failures show as a toast. */
 export async function openFromDialog(): Promise<void> {
   try {
     const host = await getHost()
+    const failed: [string, unknown][] = []
     for (const path of await host.pickFiles()) {
       try {
         await openInActivePane(path)
         focusActiveEditor()
       } catch (error) {
-        reportError(`Could not open ${path}: ${describe(error)}`)
+        failed.push([path, error])
       }
     }
+    await reportOpenFailures(failed)
   } catch (error) {
     reportError(`Could not show the open dialog: ${describe(error)}`)
   }

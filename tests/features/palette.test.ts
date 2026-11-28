@@ -24,6 +24,7 @@ import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommand
 import { installKeybindings } from '@/workbench/keyboard'
 import { resetWorkbench } from '@/workbench/store'
 import { parseJsonc } from '../helpers/jsonc'
+import { toasts } from '../helpers/toasts'
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -199,6 +200,19 @@ describe('Ctrl+P finds a file by a partial name (ISC-130)', () => {
     expect([...(first?.querySelectorAll('b') ?? [])].map((mark) => mark.textContent)).toEqual([
       'pl',
     ])
+  })
+
+  it('names a file it cannot open in a toast (ISC-809)', async () => {
+    await start({ ...FILES, '/work/pack.zip': 'z' })
+    press(ctrlP, document.body)
+    await flush()
+    await type('pack')
+    press({ key: 'Enter' })
+    await flush()
+    expect(toasts.last).toBe(
+      'Could not open /work/pack.zip: pack.zip is not a text file, so mdmate cannot open it',
+    )
+    expect(activeDocument()).toBeUndefined()
   })
 
   it('says so when nothing matches, and Enter then does nothing', async () => {

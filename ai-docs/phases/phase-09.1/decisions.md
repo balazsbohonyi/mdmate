@@ -491,6 +491,9 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 
 ## P9.1-T54 to T56: real-app run (2026-11-27)
 
+- **A repeated toast vanished.** After the toasts were closed, a message shown before was closed again with its earlier self. The toast id is now the message with the count of closings. Waiting a frame was tried first and was not enough. Open All, the open dialog and a drop also report once the tabs settle (`reportOpenFailures`).
+- **Quick Open failures never showed.** `PaletteHost.vue` did not import `reportError` and reached the browser global.
+- **New lint rule.** `no-restricted-globals` forbids the global `reportError` in `eslint.config.js`.
 - **Load theirs gave no reason.** The conflict notice does not show `saveError`, so a refusal is told in a warning again.
 - **Check in `pnpm dev` replaced.** The planned browser check on the mock host was not run; the real app was driven instead.
 - **Left as is, for the owner to judge.** The conflict notice says "you have edits the disk does not have" for a refused file with no edits. The restart notice says "could not be opened" twice and gives no reason.

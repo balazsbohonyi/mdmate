@@ -8,19 +8,31 @@ export const TOAST_MS = 12_000
  * (amber): a warning is a refusal or a thing the app could not do for a reason the user can see
  * ("Link target not found"), an error is a failure it could not explain away ("Could not open ...").
  *
- * The message is the toast's id, so the same message shown twice is one toast whose timer starts
- * again; different messages stack. Nothing here clears a toast: they go on their own after
- * `TOAST_MS`, and `dismissAllToasts` closes them all when the active tab changes.
+ * The same message shown twice is one toast whose timer starts again; different messages stack.
+ * Nothing here clears a toast: they go on their own after `TOAST_MS`, and `dismissAllToasts`
+ * closes them all when the active tab changes.
  */
 export function reportError(message: string): void {
-  toast.error(message, { id: message, duration: TOAST_MS })
+  toast.error(message, shownAs(message))
 }
 
 export function reportWarning(message: string): void {
-  toast.warning(message, { id: message, duration: TOAST_MS })
+  toast.warning(message, shownAs(message))
 }
+
+/** How many times the toasts were closed. */
+let closings = 0
 
 /** Closes every toast now. */
 export function dismissAllToasts(): void {
+  closings += 1
   toast.dismiss()
+}
+
+/**
+ * A closed toast takes a moment to go, and one reported meanwhile under its id would go with it.
+ * So the id is the message together with the count of closings.
+ */
+function shownAs(message: string): { id: string; duration: number } {
+  return { id: `${String(closings)}:${message}`, duration: TOAST_MS }
 }

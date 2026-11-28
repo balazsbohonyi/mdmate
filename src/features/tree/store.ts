@@ -1,5 +1,10 @@
 import { computed, shallowReactive, shallowRef, watch } from 'vue'
-import { describe, openInActivePane, provideImageBoundary } from '@/documents/store'
+import {
+  describe,
+  openInActivePane,
+  provideImageBoundary,
+  reportOpenFailures,
+} from '@/documents/store'
 import { watchIndexStatus } from '@/features/index/status'
 import { settings } from '@/lib/settings'
 import { getHost } from '@/platform'
@@ -582,21 +587,24 @@ export function openAllSelected(how: { focusEditor?: boolean } = {}): Promise<vo
   const focusEditor = how.focusEditor === true
   const run = async (): Promise<void> => {
     const opened: string[] = []
+    const failed: [string, unknown][] = []
     for (const path of paths) {
       try {
         await openInActivePane(path)
         opened.push(path)
       } catch (error) {
-        reportError(`Could not open ${path}: ${describe(error)}`)
+        failed.push([path, error])
       }
     }
     const first = opened[0]
-    if (first === undefined || opened.length < 2) return
-    try {
-      await openInActivePane(first)
-    } catch (error) {
-      reportError(`Could not open ${first}: ${describe(error)}`)
+    if (first !== undefined && opened.length > 1) {
+      try {
+        await openInActivePane(first)
+      } catch (error) {
+        failed.push([first, error])
+      }
     }
+    await reportOpenFailures(failed)
   }
   opening = opening.then(async () => {
     if (focusEditor) {

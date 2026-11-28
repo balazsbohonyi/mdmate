@@ -12,6 +12,7 @@ import { changeSettingFromCommand } from '@/features/settings/quick'
 import { startLineJump } from './lineJump'
 import { commandRows, fileRow, segments, themeRows, type PickRow } from './rows'
 import { closePalette, paletteMode, PICKER_KEY_IDS, type PaletteMode } from './state'
+import { reportError } from '@/shell/toasts'
 
 // One box for all the pickers: the file picker (Ctrl+P), the command palette (Ctrl+Shift+P), the
 // theme list and Go to line (Ctrl+G), which has no list. Everything is reachable from the keyboard:

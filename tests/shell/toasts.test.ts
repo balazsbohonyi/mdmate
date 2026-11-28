@@ -159,6 +159,20 @@ describe('toasts for things that went wrong', () => {
     expect(shown()).toHaveLength(0)
   })
 
+  it('shows a message again after its close button was used', async () => {
+    await mountShell()
+    toasts.reportError('close me twice')
+    await flush()
+    document.querySelector<HTMLElement>('[data-sonner-toast] [data-close-button]')?.click()
+    await vi.advanceTimersByTimeAsync(1000)
+    await flush()
+    expect(shown()).toHaveLength(0)
+    toasts.reportError('close me twice')
+    await vi.advanceTimersByTimeAsync(1000)
+    await flush()
+    expect(shown()).toEqual([['error', 'close me twice']])
+  })
+
   it('closes every toast when the active tab changes', async () => {
     await mountShell()
     const a = await openPath('/work/a.md')
@@ -207,6 +221,62 @@ describe('toasts for things that went wrong', () => {
     await vi.advanceTimersByTimeAsync(1000)
     await flush()
     expect(shown()).toEqual([])
+  })
+
+  it.each([
+    ['still up', 0],
+    ['gone a while ago', 2000],
+  ])(
+    'shows a message again after the tabs change, the first toast %s (ISC-809)',
+    async (_, wait) => {
+      await mountShell()
+      const a = await openPath('/work/a.md')
+      const b = await openPath('/work/b.md')
+      await flush()
+      toasts.reportError('Could not open tool.exe')
+      await flush()
+      expect(shown()).toHaveLength(1)
+      const { selectTab } = await import('@/workbench/store')
+      if (wait > 0) {
+        selectTab(a)
+        await vi.advanceTimersByTimeAsync(wait)
+        await flush()
+        expect(shown()).toHaveLength(0)
+      }
+      selectTab(wait > 0 ? b : a)
+      await nextTick()
+      toasts.reportError('Could not open tool.exe')
+      await vi.advanceTimersByTimeAsync(1000)
+      await flush()
+      expect(shown()).toEqual([['error', 'Could not open tool.exe']])
+    },
+  )
+
+  it('names a refused file again after Open All opened the rest (ISC-809)', async () => {
+    setHost(
+      createMockHost({
+        files: { '/work/a.md': 'a\n', '/work/b.md': 'b\n', '/work/pack.zip': 'z' },
+        roots: ['/work'],
+      }),
+    )
+    await mountShell()
+    const tree = await import('@/features/tree/store')
+    await tree.restoreWorkspace([])
+    await flush()
+    const refusal = 'Could not open /work/pack.zip: pack.zip is not a text file'
+    // Selecting the file in the tree already tried it, so its message was shown before.
+    toasts.reportError(`${refusal}, so mdmate cannot open it`)
+    await flush()
+    tree.setSelection(
+      ['pack.zip', 'a.md', 'b.md'].map((name) => ({ root: '/work', path: `/work/${name}` })),
+    )
+    const done = tree.openAllSelected()
+    await vi.advanceTimersByTimeAsync(1000)
+    await done
+    await vi.advanceTimersByTimeAsync(1000)
+    await flush()
+    expect(shown()).toEqual([['error', `${refusal}, so mdmate cannot open it`]])
+    tree.resetTree()
   })
 
   it('still says why when a file that is open and refused is opened again (ISC-813)', async () => {

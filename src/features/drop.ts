@@ -1,4 +1,4 @@
-import { describe, openPath } from '@/documents/store'
+import { describe, openPath, reportOpenFailures } from '@/documents/store'
 import { dropPosition, insertDropped } from '@/editor/imagePaste'
 import { getHost, type Point } from '@/platform'
 import { EditorView } from '@codemirror/view'
@@ -57,14 +57,16 @@ async function openDropped(
   // back to opening the picture in a tab, as before.
   const linked =
     view !== null && at !== null && images.length > 0 && (await insertDropped(view, images, at))
+  const failed: [string, unknown][] = []
   for (const item of items) {
     if (item.fileKind === 'image' && linked) continue
     try {
       await openPath(item.path, pane)
     } catch (error) {
-      reportError(`Could not open ${item.path}: ${describe(error)}`)
+      failed.push([item.path, error])
     }
   }
+  await reportOpenFailures(failed)
 }
 
 /** Handles one drop at `position`, in page pixels. Failures go to the status bar. */
