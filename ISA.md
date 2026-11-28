@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 816/829
+progress: 817/830
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-28T02:10:00Z
+updated: 2026-11-28T03:30:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -898,6 +898,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-828 | bash | rename the preset in use with a body font and a size set | both stay and the setting names the new preset | pnpm test:web tests/features/fontPresets.test.ts | derived: found-in-review |  | |
 | ISC-829 | bash | with an unsaved settings.json, rename and delete the preset in use, then cancel, save or discard | cancel changes nothing and says nothing; the other answers do the work and set the preset | pnpm test:web tests/features/fontPresets.test.ts | derived: found-in-review |  | |
 | ISC-830 | bash | fit a window above the screen, a few pixels over its top, and with its title bar on a monitor above | the first is centred, the others stay | pnpm test:rust window_state | derived: found-in-review |  | |
+| ISC-831 | bash | rename and move a folder with a workspace folder in it, and copy over such a folder and over a workspace folder with Replace | each is refused, nothing is recycled and the file inside stays | pnpm test:rust holds; pnpm test:web tests/features/treeHolder.test.ts | derived: found-in-review | critical | |
 
 ## Features
 
@@ -1737,6 +1738,7 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-795: Anti: a permanent delete never follows a symlink or a junction; it removes the link and leaves the target.
 - [x] ISC-796: Anti: a permanent delete refuses a workspace root and any path outside the roots.
 - [x] ISC-827: Anti: a delete to the Recycle Bin refuses a folder that holds a workspace folder, and nothing moves.
+- [x] ISC-831: Anti: a rename or move of a folder that holds a workspace folder, and a copy that would replace a folder that is or holds one, is refused, and nothing moves.
 - [x] ISC-797: The owner finds permanent delete right in the real window.
 
 ### F13 · Workspace index
@@ -2024,8 +2026,10 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: added ISC-828 and ISC-829 from review findings in P9.1-T40: renaming the preset in use cleared the overrides, and a rename or delete moved the file before the question about unsaved settings was answered.
 - 2026-11-28: added ISC-830 from a review finding in P9.1-T17: a window could come back with its title bar above every screen.
 - 2026-11-28: refined: ISC-657 (P9.1-T28, review). It said a reply older than a newer request is dropped, so under steady triggers no reply was shown; together with a wait that restarted on each trigger, git colors stayed stale. Reopened and closed again.
+- 2026-11-28: added ISC-831 (owner: "address the still open issues"): rename and move had no check for a folder holding a workspace folder. A replacing copy could recycle such a folder too, found while fixing this.
 
 ## Verification
+- ISC-831 (2026-11-28): `tests/features/treeHolder.test.ts`, `rename_and_move_refuse_a_folder_that_holds_a_workspace_folder` and `copy_replace_refuses_a_folder_that_holds_or_is_a_workspace_folder`; they failed on the old code. Real app, Windows 11 debug build: Rust refused a rename and a move sent past the page. The replacing copy was not run there.
 - ISC-657 (2026-11-28): `tests/features/treeGit.test.ts`; the two new checks failed on the old code. Not run in the real app.
 - ISC-830 (2026-11-28): `a_window_whose_title_bar_is_above_the_screen_is_brought_back`, which failed on the old code. Real app, Windows 11 debug build: a window saved 600 pixels above the screen opened centred.
 - ISC-828, ISC-829 (2026-11-28): `tests/features/fontPresets.test.ts`; the five new checks failed on the old code. Not run in the real app.

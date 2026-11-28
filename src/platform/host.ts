@@ -453,10 +453,14 @@ export interface Host {
   createFolder(parent: string, name: string): Promise<string>
   /**
    * Renames a file or folder of the workspace. Open documents under it follow the file: the answer
-   * lists them, and a later save by id writes the new path. Never touches a workspace root.
+   * lists them, and a later save by id writes the new path. Never touches a workspace root, and
+   * rejects for a folder that holds one.
    */
   renameEntry(path: string, newName: string): Promise<Moved>
-  /** Moves a file or folder into another folder of the workspace; a folder never into itself. */
+  /**
+   * Moves a file or folder into another folder of the workspace; a folder never into itself, and
+   * not one that holds a workspace folder.
+   */
   moveEntry(path: string, into: string): Promise<Moved>
   /**
    * Checks a rename or move the way the move itself will, without reading any file for links:
@@ -659,7 +663,8 @@ export interface Host {
   copyClashes(into: string, paths: readonly string[]): Promise<string[]>
   /**
    * Copies the paths of a native drop into a folder of the workspace. A name that is taken is
-   * handled by its answer, and skipped when there is none: nothing is replaced unasked.
+   * handled by its answer, and skipped when there is none: nothing is replaced unasked. A folder
+   * that is or holds a workspace folder is not replaced, and is listed as failed.
    */
   copyDropped(
     into: string,

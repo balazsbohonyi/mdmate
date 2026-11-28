@@ -836,3 +836,4 @@ Same rules as the table above.
 | Renaming the preset in use dropped the overrides, and a cancelled question left it missing | P9.1-T40 | ISC-828, ISC-829 | `features/fontPresets/manage.ts`, `features/settings/store.ts` |
 | A window could come back with its title bar off every screen | P9.1-T17 | ISC-830 | `src-tauri/src/window_state.rs` |
 | Git colours stayed stale while files kept changing | P9.1-T28 | ISC-657 reworded | `features/tree/gitStore.ts` |
+| A rename, a move or a replacing copy could take a workspace folder along | P9.1-T50 | ISC-831 | `refuse_holder` in `workspace/ops.rs`; `mock.ts` |

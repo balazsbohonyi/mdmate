@@ -143,7 +143,7 @@ impl Access {
         self.roots.iter().any(|root| root.key == resolved.key)
     }
 
-    /// True when a workspace root lies below this folder, which deleting it would take along.
+    /// True when a workspace root lies below this folder, which would go wherever it goes.
     pub(crate) fn holds_a_root(&self, folder: &Resolved) -> bool {
         self.roots
             .iter()

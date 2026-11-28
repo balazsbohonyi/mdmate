@@ -254,6 +254,7 @@ pub(crate) fn rename_target(
     if target == source.path {
         return Ok(None);
     }
+    refuse_holder(state, &source.path)?;
     if is_taken(&target) && !same_file(&source.path, &target) {
         return Err(AppError::Exists(new_name.to_owned()));
     }
@@ -283,6 +284,7 @@ pub(crate) fn move_target(
     if target == source.path {
         return Ok(None);
     }
+    refuse_holder(state, &source.path)?;
     if is_taken(&target) {
         return Err(AppError::Exists(name.to_string_lossy().into_owned()));
     }
@@ -401,20 +403,25 @@ pub(crate) fn delete_permanently(
     Ok(done)
 }
 
-/// Refuses a folder with a workspace folder below it, which would go along with it. A link takes
-/// only itself, wherever it leads.
+/// Refuses a folder that is a workspace folder or has one below it, which a rename, a move, a
+/// delete or a replacing copy would take along. A link takes only itself, wherever it leads.
 fn refuse_holder(state: &AppState, target: &Path) -> Result<(), AppError> {
     if !fs::symlink_metadata(target).is_ok_and(|meta| meta.is_dir()) {
         return Ok(());
     }
     let access = state.access();
-    if access.holds_a_root(&access.resolve(target)?) {
-        return Err(AppError::Invalid(format!(
-            "{} holds a workspace folder: remove that from the workspace first",
-            display_path(target)
-        )));
-    }
-    Ok(())
+    let folder = access.resolve(target)?;
+    let how = if access.is_root(&folder) {
+        "is"
+    } else if access.holds_a_root(&folder) {
+        "holds"
+    } else {
+        return Ok(());
+    };
+    Err(AppError::Invalid(format!(
+        "{} {how} a workspace folder: remove that from the workspace first",
+        display_path(target)
+    )))
 }
 
 /// What a delete acts on, with the items that are already gone reported as kept. Any other refusal
@@ -570,7 +577,7 @@ pub(crate) fn copy_into(
     let mut report = CopyReport::default();
     for source in sources {
         let before = report.copied.len();
-        copy_one(platform, &folder, &source, answers, &mut report);
+        copy_one(state, platform, &folder, &source, answers, &mut report);
         // What was made is in the index at once; a copy that stopped partway is left to the watcher.
         for copied in &report.copied[before..] {
             state.index().changed(Path::new(copied));
@@ -580,6 +587,7 @@ pub(crate) fn copy_into(
 }
 
 fn copy_one(
+    state: &AppState,
     platform: &dyn Platform,
     folder: &Resolved,
     source: &Path,
@@ -630,6 +638,11 @@ fn copy_one(
                     fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_dir());
                 if existing_is_folder != is_folder {
                     return fail("a file and a folder cannot replace each other".into());
+                }
+                match refuse_holder(state, &target) {
+                    Ok(()) => {}
+                    Err(AppError::Invalid(why)) => return fail(why),
+                    Err(error) => return fail(error.to_string()),
                 }
                 if let Err(error) = platform.move_to_trash(&target) {
                     return fail(format!(
@@ -1215,6 +1228,49 @@ mod tests {
         delete_all(&w, &[w.root.join("near-link")]).expect("ran");
         assert_eq!(w.os.trashed(), [w.root.join("near-link")]);
         assert!(w.root.join("holder/inner/in.md").exists());
+    }
+
+    /// A workspace of the test with a second workspace folder at `inside`, holding one file.
+    fn nested(inside: &str) -> Workspace {
+        let w = workspace();
+        write(&w.root.join(inside).join("in.md"), "in");
+        w.state
+            .access()
+            .grant_root(&w.root.join(inside))
+            .expect("granted");
+        w
+    }
+
+    #[test]
+    fn rename_and_move_refuse_a_folder_that_holds_a_workspace_folder() {
+        let w = nested("holder/inner");
+        write(&w.root.join("dest/x.md"), "x");
+        let holder = w.root.join("holder");
+        let renamed = rename_entry(&w.state, &holder, "kept").expect_err("holds a root");
+        assert_eq!(renamed.kind(), "invalid");
+        let moved = move_entry(&w.state, &holder, &w.root.join("dest")).expect_err("holds a root");
+        assert_eq!(moved.kind(), "invalid");
+        assert!(w.root.join("holder/inner/in.md").exists());
+        // Its own name changes nothing, so it is not refused.
+        rename_entry(&w.state, &holder, "holder").expect("unchanged");
+    }
+
+    #[test]
+    fn copy_replace_refuses_a_folder_that_holds_or_is_a_workspace_folder() {
+        for (inside, replaced) in [("holder/inner", "holder"), ("holder", "holder")] {
+            let w = nested(inside);
+            write(&w.outside.join(replaced).join("new.md"), "new");
+            let paths = dropped(&w, &[&w.outside.join(replaced)]);
+            let answers = [ClashAnswer {
+                name: replaced.into(),
+                answer: Answer::Replace,
+            }];
+            let report = copy_into(&w.state, &w.os, &w.root, &paths, &answers).expect("report");
+            assert_eq!(report.failed.len(), 1, "{inside}");
+            assert!(report.failed[0].message.contains("workspace folder"));
+            assert!(report.copied.is_empty() && w.os.trashed().is_empty());
+            assert!(w.root.join(inside).join("in.md").exists());
+        }
     }
 
     #[test]

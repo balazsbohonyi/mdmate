@@ -631,11 +631,15 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     if (!exists(path)) throw hostError('not-found', `${path} does not exist`)
   }
 
-  /** A delete would take along a workspace folder that lies below. */
+  /** True when `path` is a workspace folder or has one below it. */
+  function takesRoot(path: string): boolean {
+    const at = trimmed(path)
+    return roots.some((root) => trimmed(root) === at || trimmed(root).startsWith(`${at}/`))
+  }
+
+  /** A change to `path` would take a workspace folder along, like Rust's `refuse_holder`. */
   function refuseHolder(path: string): void {
-    if (roots.some((root) => trimmed(root).startsWith(`${trimmed(path)}/`))) {
-      throw hostError('invalid', `${path} holds a workspace folder`)
-    }
+    if (takesRoot(path)) throw hostError('invalid', `${path} holds a workspace folder`)
   }
 
   function folderInRoot(path: string): void {
@@ -684,6 +688,7 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     entryInRoot(path)
     const target = `${parentOf(path)}/${newName}`
     if (slashes(target) === slashes(path)) return null
+    refuseHolder(path)
     if (exists(target) && trimmed(target) !== trimmed(path)) {
       throw hostError('exists', `${newName} already exists`)
     }
@@ -700,6 +705,7 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     }
     const target = `${slashes(into)}/${nameOf(path)}`
     if (slashes(target) === slashes(path)) return null
+    refuseHolder(path)
     if (exists(target)) throw hostError('exists', `${nameOf(path)} already exists`)
     return target
   }
@@ -1634,6 +1640,10 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
             } else {
               if (files.isFolder(target) !== isFolder) {
                 failed.push({ name, message: 'a file and a folder cannot replace each other' })
+                continue
+              }
+              if (takesRoot(target)) {
+                failed.push({ name, message: `${target} holds a workspace folder` })
                 continue
               }
               recycled.push(...files.remove(target))
