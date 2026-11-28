@@ -42,7 +42,7 @@ export const RENAME_OUTSIDE_FOLDER = 'Only a file in an open folder can be renam
 
 /** What Rename and Reveal say for a file the tree hides by name (`workspace.hiddenNames`). */
 export const HIDDEN_BY_NAME =
-  'The tree hides this file. Take its name out of Hidden names in Settings to show it there.'
+  'The tree hides this file. Take its name or its *.ext pattern out of Hidden names in Settings to show it there.'
 
 /** The tabs of a pane that are not pinned, in order. The Close commands other than Close leave pinned tabs open. */
 function unpinnedTabs(pane: PaneNode): readonly TabId[] {

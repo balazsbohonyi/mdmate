@@ -177,6 +177,7 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 - [x] P9.1-T52: Permanent delete: `Shift+Delete` and Delete Permanently — closes ISC-793 to ISC-797 (owner request)
 - [x] P9.1-T53: Monochrome built-in theme with gray file icons — closes ISC-798 to ISC-802 (owner request)
 - [x] P9.1-T54: Refuse to open binary and oversized files — closes ISC-809 to ISC-815, ISC-822 to ISC-826 (owner request)
+- [x] P9.1-T55: Hide files by extension with `*.ext` in Hidden names — closes ISC-816, ISC-817 (owner request)
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

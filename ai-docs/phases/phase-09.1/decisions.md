@@ -479,6 +479,10 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 - **Watcher.** It now hashes a changed file in pieces (`fs::hash_file`) instead of reading it whole. Not in the plan.
 - **Fail-first.** `open_refused_while_open` was written with its two commands, so it never failed on old code. The other new tests did.
 
+## P9.1-T55: Hide by extension (2026-11-27)
+
+- A `settings.json` that already held an entry with `*` elsewhere than a leading `*.` is now refused, so the list falls back to its default. Such an entry matched nothing on Windows before.
+
 ## P9.1-T54 to T56: real-app run (2026-11-27)
 
 - **Load theirs gave no reason.** The conflict notice does not show `saveError`, so a refusal is told in a warning again.

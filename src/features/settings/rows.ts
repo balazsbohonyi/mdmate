@@ -312,7 +312,7 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     category: 'files',
     label: 'Hidden names',
     description:
-      'Files and folders the file tree does not show, by name, whatever the case. Search and the file index still see them.',
+      'Files and folders the file tree does not show, by name or as *.ext, whatever the case. Search and the file index still see them.',
     control: { kind: 'folders' },
   },
   {

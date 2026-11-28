@@ -163,14 +163,32 @@ export function pathKeyer(ignoreCase: boolean): (path: string) => string {
   }
 }
 
+/**
+ * A test for the names `workspace.hiddenNames` hides, whatever the case: each entry is a name, or
+ * `*.ext` for every name ending in `.ext`.
+ */
+export function hiddenMatcher(entries: readonly string[]): (name: string) => boolean {
+  const names = new Set<string>()
+  const endings: string[] = []
+  for (const entry of entries) {
+    const lower = entry.toLowerCase()
+    if (lower.startsWith('*.')) endings.push(lower.slice(1))
+    else names.add(lower)
+  }
+  return (name) => {
+    const lower = name.toLowerCase()
+    return names.has(lower) || endings.some((ending) => lower.endsWith(ending))
+  }
+}
+
 /** No name hidden. */
-const NO_NAMES: ReadonlySet<string> = new Set()
+const hidesNothing = (): boolean => false
 
 /**
  * The rows on screen, top to bottom. A root or folder shows its children when its place (see
  * `placeKey`) is in `expanded`; a folder that is open but not listed yet shows a loading line,
  * and one whose listing failed shows the reason. Listings are by path alone: both copies of a
- * folder show the same files. `hidden` holds lower-case names the tree leaves out (files and
+ * folder show the same files. `isHidden` says which names the tree leaves out (files and
  * folders, at any depth); a root is drawn whatever its name, and the listings stay whole.
  */
 export function flatten(
@@ -178,7 +196,7 @@ export function flatten(
   expanded: { has(key: string): boolean },
   listings: ReadonlyMap<string, Listing>,
   keyOf: (path: string) => string,
-  hidden: ReadonlySet<string> = NO_NAMES,
+  isHidden: (name: string) => boolean = hidesNothing,
 ): TreeRow[] {
   const rows: TreeRow[] = []
   const add = (root: string, path: string, kind: 'root' | 'folder', depth: number): void => {
@@ -196,7 +214,7 @@ export function flatten(
       return
     }
     for (const entry of listing.entries) {
-      if (hidden.has(entry.name.toLowerCase())) continue
+      if (isHidden(entry.name)) continue
       const child = joinPath(path, entry.name)
       if (entry.kind === 'folder') add(root, child, 'folder', depth + 1)
       else {

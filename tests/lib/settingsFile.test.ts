@@ -359,6 +359,17 @@ describe('the value rules', () => {
     }
   })
 
+  it('ISC-816: takes *.ext patterns beside names, and no other use of *', () => {
+    const def = SETTING_DEFS['workspace.hiddenNames']
+    expect(def.check(['*.log', ' *.TAR.gz ', '*.LOG', '.git'])).toEqual({
+      ok: true,
+      value: ['*.log', '*.TAR.gz', '.git'],
+    })
+    for (const bad of ['*', '*.', '**.log', 'a*b', 'log*', '*log', '*.d*t', 'x/*.log'])
+      expect(check('workspace.hiddenNames', [bad]), bad).toBe(false)
+    expect(def.check(['*'])).toEqual({ ok: false, why: 'Use * only to start a name, as in *.log.' })
+  })
+
   it('ISC-653: git is on and its path empty by default, and the two are checked', () => {
     expect(DEFAULT_SETTINGS.git).toEqual({ enabled: true, path: '' })
     expect(SETTING_DEFS['git.enabled'].default).toBe(true)

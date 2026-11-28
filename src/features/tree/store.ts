@@ -6,6 +6,7 @@ import { getHost } from '@/platform'
 import { focusActiveEditor, holdingEditorFocus } from '@/workbench/focus'
 import {
   flatten,
+  hiddenMatcher,
   parentPath,
   pathKeyer,
   placeKey,
@@ -196,13 +197,11 @@ export function requestScroll(
 }
 
 /**
- * The names the tree hides (`workspace.hiddenNames`), lower case. Read here and not when a folder
- * is listed, so a change to the setting reaches the rows at once with no new listing, and the
+ * Which names the tree hides (`workspace.hiddenNames`). Read here and not when a folder is
+ * listed, so a change to the setting reaches the rows at once with no new listing, and the
  * listings keep every entry for what else reads them.
  */
-const hiddenNames = computed(
-  () => new Set(settings.workspace.hiddenNames.map((name) => name.toLowerCase())),
-)
+const hides = computed(() => hiddenMatcher(settings.workspace.hiddenNames))
 
 /**
  * Whether a path is a name the tree hides, or lies inside a folder it hides, counting only what is
@@ -211,19 +210,17 @@ const hiddenNames = computed(
 export function isHiddenByName(path: string, root: string | undefined = rootOf(path)): boolean {
   if (root === undefined || !isInside(path, root)) return false
   const rest = path.slice(root.replace(/[\\/]+$/, '').length)
-  return rest
-    .split(/[\\/]/)
-    .some((part) => part !== '' && hiddenNames.value.has(part.toLowerCase()))
+  return rest.split(/[\\/]/).some((part) => part !== '' && hides.value(part))
 }
 
 // A row that becomes hidden must not stay selected: Delete and F2 would act on a row nobody sees.
-watch(hiddenNames, () => {
+watch(hides, () => {
   dropSelected((place) => isHiddenByName(place.path, place.root))
 })
 
 /** The rows on screen, top to bottom. */
 export const treeRows = computed<TreeRow[]>(() => {
-  const rows = flatten(roots.value, expanded.value, listings, keyOf, hiddenNames.value)
+  const rows = flatten(roots.value, expanded.value, listings, keyOf, hides.value)
   const typing = naming.value
   if (typing === null || typing.kind === 'rename') return rows
   return withNewRow(

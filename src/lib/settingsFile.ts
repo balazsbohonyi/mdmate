@@ -238,7 +238,8 @@ function checkExcludedFolders(value: unknown): Checked<readonly string[]> {
 export const MAX_HIDDEN_NAMES = 200
 
 /**
- * The names the tree hides: a list of file and folder names, not paths. A blank is dropped without
+ * The names the tree hides: a list of file and folder names, not paths, where `*.ext` stands for
+ * every name ending in `.ext`. A blank is dropped without
  * a word, as is a second spelling of a name the list already has (the tree compares without regard
  * to case); a path, `.`, `..`, a name that is not text or a value that is not a list is refused.
  */
@@ -250,6 +251,8 @@ function checkHiddenNames(value: unknown): Checked<readonly string[]> {
     if (typeof item === 'string' && item.trim() === '') continue
     const checked = checkNameIn(item, 'name')
     if (!checked.ok) return checked
+    if (checked.value.includes('*') && !/^\*\.[^*]+$/u.test(checked.value))
+      return bad('Use * only to start a name, as in *.log.')
     const key = checked.value.toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)

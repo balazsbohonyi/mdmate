@@ -784,6 +784,16 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 
 **Done when:** fail-first tests pass, the real-app test run is done, and the checks are green. Closes ISC-809 to ISC-815 and ISC-822 to ISC-826.
 
+## P9.1-T55: Hide by extension
+
+**Decisions:** Hidden names takes `*.ext` beside exact names. No extension is hidden by default. A pattern hides folders with that ending too.
+
+**How:** `checkHiddenNames`; one matcher in `features/tree/model.ts` for the rows and for `isHiddenByName`; the texts of the Settings row and the tab menu. ISC-645 is reworded here.
+
+**Tests:** `tests/lib/settingsFile.test.ts`, `tests/features/tree.test.ts`.
+
+**Done when:** fail-first tests pass, the real-app test run is done, and the checks are green. Closes ISC-816, ISC-817.
+
 ## Follow-ups on done tasks (2026-11-22)
 
 Not tasks. Each one reopens or adds the claim named, fails its probe on the old code first, and is committed as `[P9.1-Tn] ...` with the tag of the task it amends.

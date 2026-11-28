@@ -327,6 +327,37 @@ describe('names the tree hides (ISC-646, ISC-647)', () => {
     expect(isHiddenByName('C:\\other\\.git', 'C:\\p')).toBe(false)
   })
 
+  it('hides by *.ext at any depth, files and folders alike, case aside, and live (ISC-816)', async () => {
+    await open()
+    settings.workspace.hiddenNames = [...BUILT_IN_HIDDEN_NAMES, '*.MD', '*.github']
+    await nextTick()
+    const shown = names().map((line) => line.trim())
+    // `.github` ends in `.github`, so the pattern takes the folder with it.
+    for (const name of ['readme.md', 'main.md', '.github']) expect(shown, name).not.toContain(name)
+    for (const name of ['src', 'node_modules', '.env', '.gitignore'])
+      expect(shown, name).toContain(name)
+    expect(isHiddenByName('/p/src/main.md', '/p')).toBe(true)
+    expect(isHiddenByName('/p/notes.md/a.txt', '/p')).toBe(true)
+    expect(isHiddenByName('/p/mdx', '/p')).toBe(false)
+
+    settings.workspace.hiddenNames = [...BUILT_IN_HIDDEN_NAMES]
+    await nextTick()
+    const back = names().map((line) => line.trim())
+    for (const name of ['readme.md', 'main.md', '.github']) expect(back, name).toContain(name)
+  })
+
+  it('never hides a root by a pattern, and lets go of a row a pattern hides (ISC-816)', async () => {
+    await open(['/p/.idea'], ['/p/.idea'])
+    settings.workspace.hiddenNames = ['*.idea', '*.xml']
+    await nextTick()
+    expect(names()).toEqual(['.idea', '  todo-notes.md'])
+    select('/p/.idea/todo-notes.md', '/p/.idea')
+    settings.workspace.hiddenNames = ['*.md']
+    await nextTick()
+    expect(selectedPath.value).toBeNull()
+    expect(isHiddenByName('/p/.idea', '/p/.idea')).toBe(false)
+  })
+
   it('shows everything when the list is empty', async () => {
     settings.workspace.hiddenNames = []
     await open()
