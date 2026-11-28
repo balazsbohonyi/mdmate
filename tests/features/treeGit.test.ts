@@ -465,6 +465,65 @@ describe('what asks for the status (ISC-657)', () => {
     expect(host.gitCalls.length).toBe(before)
   })
 
+  /** Two roots, one with a folder four levels down. */
+  const twoRoots = (): MockHost =>
+    startSilent({
+      files: { ...FILES, '/work/a/b/c/d/deep.md': '# deep', '/more/sub/x.md': '# x' },
+      roots: ['/work', '/more'],
+    })
+
+  const asked = (since: number): string[] =>
+    host.gitCalls
+      .slice(since)
+      .map((call) => call.root)
+      .sort()
+
+  it('asks about the root of a folder that opens, naming that folder, and no other root', async () => {
+    twoRoots()
+    await open('/work/a', '/work/a/b', '/work/a/b/c')
+    const before = host.gitCalls.length
+    await toggleFolder('/work/a/b/c/d', '/work')
+    await tick()
+    expect(asked(before)).toEqual(['/work'])
+    expect(host.gitCalls.at(-1)?.folders).toContain('/work/a/b/c/d')
+  })
+
+  it('does not ask when a folder closes', async () => {
+    startSilent()
+    await open('/work/notes')
+    const before = host.gitCalls.length
+    await toggleFolder('/work/notes', '/work')
+    await tick()
+    expect(host.gitCalls.length).toBe(before)
+  })
+
+  it('asks once about each root when a restore opens many folders', async () => {
+    twoRoots()
+    await restoreWorkspace(
+      [],
+      [
+        { root: '/work', path: '/work' },
+        { root: '/work', path: '/work/a' },
+        { root: '/work', path: '/work/notes' },
+        { root: '/more', path: '/more' },
+        { root: '/more', path: '/more/sub' },
+      ],
+    )
+    mountTree()
+    await tick()
+    expect(asked(0)).toEqual(['/more', '/work'])
+  })
+
+  it('still asks about every root when a focus and an opened folder come together', async () => {
+    twoRoots()
+    await open()
+    const before = host.gitCalls.length
+    window.dispatchEvent(new Event('focus'))
+    await toggleFolder('/work/notes', '/work')
+    await tick()
+    expect(asked(before)).toEqual(['/more', '/work'])
+  })
+
   it('asks when Rust says an open folder changed on disk', async () => {
     start()
     await open()

@@ -527,6 +527,7 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 - **Git.** One question per root is out. The one that follows asks only its own root, since asking all roots again would let two slow roots trigger each other for good. A run is stopped after 20 seconds, so a question ends.
 - **No Replace offered.** The question about a taken name now leaves Replace out for such a folder and says why, which supersedes the offer above. Those names are asked first, so "apply to all" with Replace never reaches one. The page does not know whether a file is meeting a folder, so that clash still offers Replace and reports the item as not copied.
 
-## P9.1: a file meeting a folder (2026-11-28)
+## P9.1: a file meeting a folder, and git when a folder opens (2026-11-28)
 
 - **Both kinds, in the page.** The drop already says what each dropped path is, and `list_dir` says what holds the name, so neither Rust nor the IPC changed. This supersedes "the page does not know whether a file is meeting a folder" above. A listing calls a link to a folder a folder, while the copy treats the link itself as not one: a folder dropped onto such a link is still offered Replace and reported as not copied, and a file dropped onto it is not offered Replace.
+- **Opening a folder asks git.** Supersedes "opening a folder is not a trigger" (P9.1-T28). Only that folder's root is asked, through the same wait, so a restore stays one question per root. A collapse asks nothing. The page does not filter by depth, since it cannot see what Rust excludes or how far its scan got, so each opened folder costs one status run of that root's repositories.

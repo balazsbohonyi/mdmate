@@ -841,3 +841,4 @@ Same rules as the table above.
 | Slow git calls piled up | P9.1-T28 | ISC-834; ISC-657 reworded | `features/tree/gitStore.ts` |
 | Replace was offered for a folder that holds a workspace folder | P9.1-T56 | ISC-835; ISC-199 reworded | `replaceProblem` in `features/tree/ops.ts`, `CopyBanner.vue` |
 | Replace was offered where a file met a folder | P9.1-T56 | ISC-836; ISC-199 reworded | `features/tree/ops.ts`, `features/drop.ts` |
+| A repository deep in the tree waited for another trigger | P9.1-T28 | ISC-837; ISC-657 reworded | `features/tree/gitStore.ts` |

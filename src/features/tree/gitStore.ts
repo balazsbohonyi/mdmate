@@ -4,6 +4,7 @@ import { settledRuntime } from '@/features/settings/store'
 import { settings } from '@/lib/settings'
 import { getHost, type GitReport } from '@/platform'
 import { buildGitIndex, NO_LOOKS, type GitIndex, type GitLook, type GitRowKind } from './gitModel'
+import { placeKey, type Place } from './model'
 import {
   expandedPlaces,
   isUnder,
@@ -17,10 +18,11 @@ import {
  * What git says about the files under each workspace root, kept beside the tree (`git_status` in
  * Rust). A question per root is asked when a root opens or goes, when the window gets the focus
  * back, when mdmate saves, creates, renames, deletes or moves a file, and when Rust says an open
- * folder changed. Questions that arrive close together are one, though triggers that keep
- * coming never hold one back for long. One question per root is out at a time: what asks meanwhile
- * leads to one more question once the answer is in. An answer for a root that was removed, or from
- * before git was turned off, is dropped.
+ * folder changed. A folder that opens asks about its own root only, so a repository too deep to be
+ * found from the root shows once the folder holding it is open. Questions that arrive close
+ * together are one, though triggers that keep coming never hold one back for long. One question
+ * per root is out at a time: what asks meanwhile leads to one more question once the answer is in.
+ * An answer for a root that was removed, or from before git was turned off, is dropped.
  *
  * With `git.enabled` off the host is not asked at all and nothing is colored. A call that fails is
  * the same as git saying nothing: no row is colored and nothing is shown. `.git/` is not watched,
@@ -68,6 +70,9 @@ const out = new Map<string, { again: boolean }>()
 /** The wait after the newest trigger, and the one that began with the first still unasked. */
 let timer: ReturnType<typeof setTimeout> | undefined
 let deadline: ReturnType<typeof setTimeout> | undefined
+/** What waits to be asked: every root, or else the roots (by key) where a folder opened. */
+let everyRoot = false
+const openedIn = new Set<string>()
 
 /**
  * The look of a name under a root, or undefined for a name git has nothing to say about. Reads the
@@ -150,8 +155,11 @@ async function ask(root: string): Promise<void> {
   if (question.again) void askAgain(root)
 }
 
-/** Asks now for every root, or clears everything when git is off. */
-async function refreshNow(): Promise<void> {
+/**
+ * Asks now for every root, or only for those `only` names by key. Clears everything when git is
+ * off.
+ */
+async function refreshNow(only: ReadonlySet<string> | null): Promise<void> {
   // The page tells Rust the settings first, so a question never meets the old `git.enabled`.
   await settledRuntime()
   const roots = workspaceRoots.value
@@ -172,7 +180,7 @@ async function refreshNow(): Promise<void> {
     refreshed()
     return
   }
-  await Promise.all(roots.map(ask))
+  await Promise.all(roots.filter((root) => only?.has(pathKey(root)) ?? true).map(ask))
   refreshed()
 }
 
@@ -181,18 +189,37 @@ function stopWaiting(): void {
   clearTimeout(deadline)
   timer = undefined
   deadline = undefined
+  everyRoot = false
+  openedIn.clear()
 }
 
 function askWaiting(): void {
+  const only = everyRoot ? null : new Set(openedIn)
   stopWaiting()
-  void refreshNow()
+  void refreshNow(only)
+}
+
+/** Starts the wait for a trigger, or starts it over. */
+function waitThenAsk(): void {
+  clearTimeout(timer)
+  timer = setTimeout(askWaiting, GIT_DEBOUNCE_MS)
+  deadline ??= setTimeout(askWaiting, GIT_MAX_WAIT_MS)
 }
 
 /** Asks for the status of every root soon: bursts of triggers become one question. */
 export function requestGitRefresh(): void {
-  clearTimeout(timer)
-  timer = setTimeout(askWaiting, GIT_DEBOUNCE_MS)
-  deadline ??= setTimeout(askWaiting, GIT_MAX_WAIT_MS)
+  everyRoot = true
+  waitThenAsk()
+}
+
+/** Asks soon about the roots in which a folder is open now and was not before. */
+function requestForOpened(places: readonly Place[], before: readonly Place[]): void {
+  const keyed = (place: Place): string => placeKey(pathKey, place.root, place.path)
+  const open = new Set(before.map(keyed))
+  const opened = places.filter((place) => !open.has(keyed(place)))
+  if (opened.length === 0) return
+  for (const place of opened) openedIn.add(pathKey(place.root))
+  waitThenAsk()
 }
 
 /** Forgets every report and cancels what is waiting. */
@@ -207,6 +234,8 @@ function resetGit(): void {
 // The roots opening, restoring and closing; git turned on or off, or pointed somewhere else.
 watch(workspaceRoots, requestGitRefresh, { immediate: true })
 watch(() => [settings.git.enabled, settings.git.path], requestGitRefresh)
+// A folder that opens: the question names the open folders, and Rust looks in those for repositories.
+watch(expandedPlaces, requestForOpened)
 
 onTreeChanged(requestGitRefresh)
 onTreeReset(resetGit)

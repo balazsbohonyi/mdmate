@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 822/835
+progress: 823/836
 started: 2026-11-07T00:30:52Z
 updated: 2026-11-28T10:31:27Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -904,6 +904,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-834 | bash | with a git that answers only when told, trigger repeatedly with one root and with two | one request per root until its reply, then one more, then none | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner |  | |
 | ISC-835 | bash | drop onto a name held by a workspace folder and by a folder with one in it, alone and between two files, and answer Replace for all | no Replace button and the reason shown; those names asked first; the files replaced and the folder untouched | pnpm test:web tests/features/copyDrop.test.ts | derived: reported-by-owner |  | |
 | ISC-836 | bash | drop a file onto a folder and a folder onto a file, alone and between two files, and answer Replace for all | no Replace button and the reason shown; those names asked first; the files replaced and the others untouched | pnpm test:web tests/features/copyDrop.test.ts | derived: reported-by-owner |  | |
+| ISC-837 | bash | with two roots, open a folder four levels down, close one, restore several open folders, and open one as the window gets the focus | one request for that root naming the folder; none for closing; one per root for the restore and for the focus | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner |  | |
 
 ## Features
 
@@ -1790,8 +1791,9 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - [x] ISC-654: A command takes a root, checks it against the open roots, and returns the status of every path under it, or nothing when git is off, not found, or the root is in no repository.
 - [x] ISC-655: Five theme tokens (git added, untracked, conflicted, modified, ignored) exist in Dark, Light and Sepia and in the theme editor's sidebar group with usage text; the first four read at 4.5:1 or more, and ignored at 3:1 or more, on the sidebar and on its selected row.
 - [x] ISC-656: The tree draws an untracked file or folder red, an added one green, a changed one blue, a conflicted one orange and an ignored one muted, everything inside an ignored folder muted, and a folder that holds a change blue unless it has a status of its own, when it has that one; ignored never colors a parent.
-- [x] ISC-657: Status is read when a root opens or is restored, when the window regains focus, after mdmate creates, saves, renames, deletes or moves a file, and on a tree-watcher event; the calls are debounced but never held back for more than 2 seconds, and a reply for a removed root, or to a request made before git was turned off, is dropped.
+- [x] ISC-657: Status is read when a root opens or is restored, when a folder opens, when the window regains focus, after mdmate creates, saves, renames, deletes or moves a file, and on a tree-watcher event; the calls are debounced but never held back for more than 2 seconds, and a reply for a removed root, or to a request made before git was turned off, is dropped.
 - [x] ISC-834: One status request per root is out at a time; whatever asks meanwhile leads to exactly one more request once the reply is in.
+- [x] ISC-837: A folder that opens in the tree asks for the status of its own root only, in a request that names the folder, and closing a folder asks nothing.
 - [x] ISC-658: In a root that holds several repositories each is colored from its own status, and a change in one repository updates only its rows at the next refresh.
 - [x] ISC-659: With `git.enabled` off, or git not found, no row is colored and nothing is said.
 - [x] ISC-660: The owner finds the colors right in the real window in Dark, Light and Sepia, on a root that holds several repositories, on a selected row, and after a commit made in a terminal and a switch back to mdmate.
@@ -2042,9 +2044,11 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: added ISC-835 and refined: ISC-199 (P9.1-T56, owner: "address these"). Replace was offered for a folder that is or holds a workspace folder and the copy was then reported as failed.
 - 2026-11-28: `tests/editor/imageResize.test.ts` (the page checks of ISC-157) made the web run exit 1 although every test passed: it faked widths with rectangles that had no top or height, and a view the test had moved on from updated itself a moment later and laid out from them. The fakes are whole rectangles now. The app is unchanged.
 - 2026-11-28: added ISC-836 and refined: ISC-199 (P9.1-T56, owner: "address whatever you mentined last time as Still open"). Replace was offered where a file met a folder and the copy was then reported as failed.
+- 2026-11-28: added ISC-837 and refined: ISC-657 (P9.1-T28, owner: "address whatever you mentined last time as Still open"; it reverses the choice recorded on 2026-11-21). Opening a folder is a trigger now, for its own root, so a repository more than three levels down no longer waits for another one.
 
 ## Verification
 - ISC-836, ISC-199 (2026-11-28): `tests/features/copyDrop.test.ts`; the three new checks failed on the old code. Browser, dev server with the mock host: a file onto a folder had Keep both, Skip and Cancel with the reason, and Replace for the next name replaced the file. Not run in the real app.
+- ISC-837, ISC-657 (2026-11-28): `tests/features/treeGit.test.ts`; the check of the opened folder failed on the old code, and the other three new checks hold on both. Browser, dev server with the mock host: opening each of four nested folders sent one request for that root naming it, and closing one sent none. Not run in the real app.
 - ISC-157 (2026-11-28): `tests/editor/imageResize.test.ts` passes. With a 30 ms pause after each drag the old fakes failed 3 of 3 runs and the new ones passed 3 of 3. CI has not run the new file.
 - ISC-835, ISC-199 (2026-11-28): `tests/features/copyDrop.test.ts`; the three new checks failed on the old code. Browser, dev server with the mock host: the question for such a folder had Keep both, Skip and Cancel with the reason, and Replace for the next name replaced the file. Not run in the real app.
 - ISC-834, ISC-657 (2026-11-28): `tests/features/treeGit.test.ts`; the three checks of one request per root failed on the old code. Not run in the real app.
