@@ -10,7 +10,7 @@
 - **Plan first, then add to this file.** The owner writes a small plan for each fix. Its task gets a section below and a line in `ai-docs/tasks.md` before the code changes.
 - **Every fix has a claim.** A bug reopens the claim that should have caught it, or adds a new one (`ai-docs/standards/isa.md`). The probe fails on the old code first.
 - **Scope stays small.** A fix that grows into a feature moves to Phase 10 or a phase of its own.
-- **Order:** T2 to T10 run in order. T10 starts with a spike and may move to Phase 10 (recorded in `ISA.md` Decisions). T11 was added later and touches nothing the others do, so it can run before T9. T12 to T19 were added on 2026-11-21 (owner review) and run in order; each is independent of the others, except that T17 and T18 both add fields to the session snapshot (`src/documents/session.ts`), so they run one after the other. T20 to T28 were added on 2026-11-21 (owner review) and run in order: T20, T25 and T26 all add Settings rows, T27 follows T26 (it reads what the tree lists), and T28 follows T27 and T21 (it adds theme tokens the way T21 does). T29 and T30 were added on 2026-11-22 (owner review) and run in order; both touch the live-preview themes. T32 to T35 were added on 2026-11-23 (owner review) and run in order, except that T34 and T35 touch nothing the others do and can go first. T32 and T33 both touch the code box (`box.ts`), so T33 follows T32. The same review gave eight follow-ups to done tasks (below), which are not tasks: each reopens the claim it makes false and is committed under the tag of the task it amends. T54 to T56 were added on 2026-11-27 (owner review) and run in order; none depends on another. T57 to T60 were added on 2026-11-28 (owner review); T58 follows T57, and T59 and T60 are independent.
+- **Order:** T2 to T10 run in order. T10 starts with a spike and may move to Phase 10 (recorded in `ISA.md` Decisions). T11 was added later and touches nothing the others do, so it can run before T9. T12 to T19 were added on 2026-11-21 (owner review) and run in order; each is independent of the others, except that T17 and T18 both add fields to the session snapshot (`src/documents/session.ts`), so they run one after the other. T20 to T28 were added on 2026-11-21 (owner review) and run in order: T20, T25 and T26 all add Settings rows, T27 follows T26 (it reads what the tree lists), and T28 follows T27 and T21 (it adds theme tokens the way T21 does). T29 and T30 were added on 2026-11-22 (owner review) and run in order; both touch the live-preview themes. T32 to T35 were added on 2026-11-23 (owner review) and run in order, except that T34 and T35 touch nothing the others do and can go first. T32 and T33 both touch the code box (`box.ts`), so T33 follows T32. The same review gave eight follow-ups to done tasks (below), which are not tasks: each reopens the claim it makes false and is committed under the tag of the task it amends. T54 to T56 were added on 2026-11-27 (owner review) and run in order; none depends on another. T57 to T60 were added on 2026-11-28 (owner review); T58 follows T57, and T59 and T60 are independent. T62 to T68 were added on 2026-11-28 (owner review of large files): T62 to T66 run in order, T67 is independent, and T68 goes last. T58 was dropped for them.
 - **Claims:** a task's claims are written open in `ISA.md` when the task is planned (as for T12 to T28), and the task's own commit sets them to `[x]`. P9.1-T1 to T11 added theirs in the task's commit; `ai-docs/standards/isa.md` says before code.
 - **Branch:** `feat/phase-09.1-polish`.
 
@@ -822,6 +822,8 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 
 ## P9.1-T58: Size limit 5 MB
 
+**Dropped (2026-11-28):** replaced by T62; see `decisions.md`.
+
 **Decisions:** the default of `files.largeFileMB` goes from 3 to 5, which also moves the limit for colouring other text files. A value the owner set stays. The bar is typing p99 under 16 ms at 5 MiB in a release build; if it fails, stop and show the numbers. The first-show wait at 5 MiB is measured and reported, with no gate. Runs after T57.
 
 **How:** measure first. Then `documents/largeFile.ts`, `lib/settings.ts`, the Settings row text, the tests that pin 3 MiB, `architecture.md`. ISC-8 is reworded here.
@@ -870,6 +872,89 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 **Not in scope:** the refused request for `com.chrome.devtools.json` is the developer tools' own probe, made only while they are open.
 
 **Done when:** the test fails first and passes, every font face loads in a built app, and the checks are green. Closes ISC-868.
+
+## P9.1-T62: Fixed 10 MB limit
+
+**Decisions:** Markdown renders and other text files are coloured up to 10 MiB. No setting: `files.largeFileMB` goes, and an old line in `settings.json` is ignored in silence. Speed gates stay on files of at most 3 MiB.
+
+**How:** `documents/largeFile.ts`, `lib/settings.ts`, `lib/settingsFile.ts`, `features/settings/rows.ts`, the default file template, the notice text, `architecture.md`. In `scripts/perf.ts`, `LIMIT_BYTES` becomes the harness's own 3 MiB measured size. ISC-8 is reworded and ISC-364 dropped here.
+
+**Tests:** `largeFile`, `settingsFile`, `fileTemplate`, `settingsView`, `settings`, `livePreviewView`.
+
+**Done when:** fail-first tests pass, the startup gate holds on its 3 MiB session, the real-app run is done, and the checks are green. Closes ISC-869 to ISC-872.
+
+## P9.1-T63: Progress bar while a tab is drawn
+
+**Decisions:** a percentage, centred in the empty editor area. It shows after 200 ms, and only while at least 300 ms of parsing is still expected, so a 3 MB tab clicked right after a restart (22 frames, ISC-842) does not flash it. A short guess that proves wrong still shows it later. ISC-842 is reworded here.
+
+**How:** `workbench/paneEditor.ts` (`#waitFor`) reports how far the parse is, and a Vue part of the pane draws it. No editor object enters Vue. Check what the pane shows before the restored document has loaded.
+
+**Risks:** a slice that blocks longer than 30 ms freezes the bar; the time left is guessed from the parse rate so far, which is not steady.
+
+**Done when:** fail-first tests pass, screenshots in the real app, checks green. Closes ISC-873 to ISC-875 and ISC-909.
+
+## P9.1-T64: Ctrl+E renders a file above the limit
+
+**Decisions:** the command renders that tab only, whatever the pane's raw mode. The whole text is parsed behind the progress bar before the first rendered frame. Again cancels; again on a rendered tab returns to source. Split Right copies the state. Switching away pauses.
+
+**How:** the parser choice moves from the document to the tab (`documents/document.ts`, `follower.ts`, `meta.ts`, `workbench/defaultCommands.ts`). Check all that depends on it: headings, links, broken links, copy buttons, source fonts, line numbers.
+
+**Risks:** memory and time at 32 MiB are unmeasured, so measure that first; if it fails, stop and ask. Ctrl+End must not parse on the spot after a finished render.
+
+**Done when:** fail-first tests pass, the real-app run records time and memory, checks green. Closes ISC-876 to ISC-883.
+
+## P9.1-T65: A rendered large tab after a restart
+
+**Decisions:** the session keeps "rendered" per tab. It is cleared, and written to disk, before a parse starts, and set again when the parse ends. Idle preparing skips tabs above the limit.
+
+**How:** `documents/session.ts`, `prepare.ts`; check that the Rust session store keeps the field.
+
+**Risks:** the session write is delayed today, so a crash could come before it.
+
+**Done when:** fail-first tests pass, a real-app kill during a render restarts as source, checks green. Closes ISC-884 to ISC-889.
+
+## P9.1-T66: Amber strip for plain source
+
+**Decisions:** per pane, under the find bar, over the status bar; no close button; replaces the notice at the top. Text: "Showing Markdown source because this file is over 10 MB. Press Ctrl+E to render it (may be slow).", with the bound keys.
+
+**How:** `workbench/PaneNotice.vue`, `PaneView.vue`, a new colour pair in the theme files, `tokens.css`, `themeTokens.ts`, `themeTokenUsage.ts`.
+
+**Done when:** fail-first tests pass, screenshots in every built-in theme, the owner accepts T62 to T66, checks green. Closes ISC-890 to ISC-895 and ISC-904.
+
+## P9.1-T67: Exact find count
+
+**Decisions:** count the whole file in slices, with no cap, showing "N…" until done. The scrollbar marks are completed the same way. Marks in the text stay limited to the viewport.
+
+**How:** `editor/find.ts`, `editor/matchTicks.ts`, `workbench/FindBar.vue`. Today every selection change counts again: keep what a finished count found (counts per piece of text, or sorted positions) per query and text, and answer "which match is this" from it. For the marks, group positions by their place in the document before any height lookup, and do not map every position on each key. ISC-260 and ISC-310 are reworded here.
+
+**Risks:** a common letter in 10 MB gives millions of matches, and the marks do work per match on every key and every measure today; a multi-line pattern across slices.
+
+**Done when:** fail-first tests pass, the new `typing-find-3mb` scenario holds in the release build, checks green. Closes ISC-896 to ISC-901 and ISC-906 to ISC-908.
+
+## P9.1-T68: Scrollbar dragging in large files (time box: 4 hours)
+
+**Reported:** in a 10 MB file the thumb lags or jumps while dragged.
+
+**Measured (2026-11-28, release build, Windows 11, one run, window 1100 by 720, jumps and not a drag):** the total height depends on where the view is.
+
+| File | Lowest height read, px | Highest | Swing |
+|---|---|---|---|
+| 3 MB | 1,577,261 | 1,810,105 | 13% |
+| 5 MB | 2,603,093 | 2,993,126 | 13% |
+| 10 MB | 5,215,559 | 5,989,252 | 13% |
+
+**Hypothesis, unchecked:** CodeMirror takes the text size from a visible line and estimates every height again when a heading or code line gives another one.
+
+**Steps:**
+1. Read the view's `defaultLineHeight` and `defaultCharacterWidth` while the total is low and while it is high. If they change, the sampled line is the cause: check in CodeMirror which lines its text-size measure accepts. For 32 MiB renders only, also check the height at which CodeMirror starts scaling its height map (about 7,000,000 px from memory, unconfirmed); at 1100 by 720 the 10 MB file is below it.
+2. Write a drag probe with real mouse events and confirm the press takes the thumb. Record thumb to pointer gap, backward moves of the top line, height changes and p95 frame time. Put the baseline in `decisions.md` before any fix.
+3. Compare four runs: preview fully parsed, preview freshly opened, raw with wrap, raw without. Consult the advisor.
+4. Try the cheapest fix the numbers point to: a stable text-size sample, then widget estimates (ISC-804: tables 39 px drawn against 33). Parsing freshly opened tabs in idle time is not agreed, so ask first.
+5. Consult the advisor again before keeping or dropping.
+
+**Out:** a thumb of our own, placed by document position, is feature-sized (hidden native bar, theme and pane rules, the scrollbar marks). If the bar is not met, drop ISC-902, 903 and 905, add a Remaining Work line with that proposal, and undo the attempt.
+
+**Done when:** ISC-902, 903 and 905 close, or are dropped as above with the numbers recorded. The swing shows at 3 MB too, so a kept change also reruns ISC-6, ISC-72 (`scroll-stability`) and ISC-765.
 
 ## Follow-ups on done tasks (2026-11-22)
 

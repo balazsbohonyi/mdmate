@@ -555,6 +555,29 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 - **Held change.** With unsaved `settings.json` edits the toggle's change and its window both wait for the question.
 - **Name.** The F12 command is now "Open or Close Developer Tools". Not part of the plan; the owner can take it back.
 
+## Large files: T58 dropped, T62 to T68 planned (2026-11-28)
+
+- **Owner's test.** With ten files of one size open, the app stayed usable up to 10 MB. The agreed changes are in `ISA.md` Decisions and in `plan.md`.
+- **Memory, one run each (release build, Windows 11).** One restored 10 MB tab: 0.34 GB. Ten, all prepared in idle time: 1.75 GB, settled about 52 s after launch; three switches among them took 28 to 53 ms.
+- **Find.** "6+" comes from the 20 ms count budget.
+- **Scrollbar.** The total height read swings by about 13% with the place in view; the figures are in the T68 plan. Planned with the advisor, whose checkpoints are part of that task.
+
+## P9.1-T58: stopped at the typing bar (2026-11-28)
+
+The owner then dropped the task (above). Nothing was changed: the default stays 3 MB and ISC-848 to ISC-850 stay open. All figures are release builds on Windows 11 (Ryzen 7 8840HS), five runs, at commit 5dc3bad.
+
+| Run | Work per key, p99 (median of runs) | Spread of runs | Against |
+|---|---|---|---|
+| `typing-5mb` | 83.0 ms (p95 42.2) | 21 to 88 ms | 16 ms, missed |
+| `typing-5mb`, live preview off | 26.9 ms (p95 24.2) | 16 to 27 ms | diagnostic |
+| `typing-3mb`, the present default | 12.8 ms (p95 9.8) | 11.5 to 13.2 ms | 16 ms, met |
+| `startup-large-session` cut at 5 MiB, that limit set | 1769 ms to rendered text | 1728 to 1810 ms | 1500 ms (ISC-845), missed |
+
+- **Fixture.** `realistic-5mb.md` is 174 bytes over 5 MiB. The typing scenario makes its editor itself, so the limit does not apply there.
+- **Cause, as far as measured.** The median key costs about 10 ms at 5 MiB; the slow ones carry the miss. They stay above the bar with live preview off, so the editor and parser at that size are part of it, and live preview makes them worse. No CPU profile was taken, so what the slow keys do is not known.
+- **Older figure.** p99 13.5 ms on 2026-11-08 predates many editor features.
+- **Startup.** The extra run used a temporary change to the harness (the 5 MB fixture cut at 5 MiB, the setting in the seeded folder), not kept.
+
 ## P9.1-T61: fonts in the built app (2026-11-28)
 
 - **Fonts.** Two JetBrains Mono subsets were under Vite's 4 KiB inline limit and arrived as `data:` addresses. The build now inlines nothing; the policy is unchanged.

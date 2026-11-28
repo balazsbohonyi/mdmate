@@ -180,10 +180,17 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 - [x] P9.1-T55: Hide files by extension with `*.ext` in Hidden names — closes ISC-816, ISC-817 (owner request)
 - [x] P9.1-T56: No Delete when workspace folders are selected — closes ISC-818 to ISC-821 (owner request)
 - [x] P9.1-T57: No flash of Markdown source on a first tab show or a far jump — closes ISC-839 to ISC-847 (owner request)
-- [ ] P9.1-T58: Plain-source size limit default 5 MB, after a release measurement (after T57) — closes ISC-848 to ISC-850 (owner request)
+- P9.1-T58: Dropped on 2026-11-28 by the owner, replaced by P9.1-T62 (ISA Decisions)
 - [x] P9.1-T59: Toggle Developer Tools opens and closes the window, spike first — closes ISC-851 to ISC-858 (owner request)
 - [x] P9.1-T60: Arrow keys between the buttons of every question — closes ISC-859 to ISC-867 (owner request)
 - [x] P9.1-T61: Bundled fonts load in the built app, with no policy refusal — closes ISC-868 (owner request)
+- [ ] P9.1-T62: Fixed 10 MB plain-source limit, no setting — closes ISC-869 to ISC-872 (owner request)
+- [ ] P9.1-T63: Progress bar while a tab is drawn (after T62) — closes ISC-873 to ISC-875, ISC-909 (owner request)
+- [ ] P9.1-T64: Ctrl+E renders a file above the limit (after T63) — closes ISC-876 to ISC-883 (owner request)
+- [ ] P9.1-T65: A rendered large tab after a restart (after T64) — closes ISC-884 to ISC-889 (owner request)
+- [ ] P9.1-T66: Amber strip for plain source (after T65) — closes ISC-890 to ISC-895, ISC-904 (owner request)
+- [ ] P9.1-T67: Exact find count and complete scrollbar marks — closes ISC-896 to ISC-901, ISC-906 to ISC-908 (owner request)
+- [ ] P9.1-T68: Scrollbar dragging in large files, time-boxed, last — closes ISC-902, ISC-903, ISC-905 (owner request)
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

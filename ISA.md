@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 851/867
+progress: 851/905
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-28T14:59:36Z
+updated: 2026-11-28T21:41:26Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -55,6 +55,7 @@ You double-click a README and it is on screen before you have finished looking a
 - All file access goes through our own Rust commands.
 - Windows 11 ships first, on WebView2.
 - **Speed gate.** Four speed claims are gates: ISC-4 (startup 1500 ms), ISC-5 (open 1 MB, 100 ms), ISC-6 (tab switch, 50 ms) and ISC-7 (typing p95 16 ms on the 1 MB fixture). When a gate is measured and missed in the release build, the work stops at that task. Profile once to find the cost, then write the numbers and the cause in the phase's `decisions.md` and hand them to the owner, who decides between a fix, a lower feature scope (such as a lower plain-source cutoff) or a new target. A gate is never loosened, skipped or re-measured under easier conditions to make it pass. Only the owner closes a missed gate, with the decision recorded in Decisions.
+- **Measured size.** The speed gates, ISC-4 to ISC-7 and the claims that cite them, are measured with files of at most 3 MiB.
 
 ## Goal
 
@@ -915,9 +916,6 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-845 | bash | start the release build on a session with several large tabs | under 1500 ms | pnpm perf startup-large-session | derived: reported-by-owner |  |  |
 | ISC-846 | bash | prepare restored tabs with and without unsaved text | text, endings and dirty marks as restored | pnpm test:web tests/documents/prepare.test.ts | derived: reported-by-owner |  |  |
 | ISC-847 | manual | the owner restarts with tabs open and switches among them | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  |  |
-| ISC-848 | bash | open files of exactly 5 MiB and one byte more with default settings | rendered or coloured at the limit, plain above it | pnpm test:web tests/documents/largeFile.test.ts | derived: reported-by-owner |  |  |
-| ISC-849 | bash | load a settings file that sets 3 and one that sets 20 | each value stays and the file is not rewritten | pnpm test:web tests/lib/settingsFile.test.ts | derived: reported-by-owner |  |  |
-| ISC-850 | bash | typing scenario on a rendered fixture just within 5 MiB, release build | p99 under 16 ms | pnpm perf typing-5mb | derived: reported-by-owner |  |  |
 | ISC-851 | bash | run the command with the setting off, and with it on and no window | setting on and one open request | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | derived: reported-by-owner |  |  |
 | ISC-852 | bash | run the command with the window open | the window gone and the setting off | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | derived: reported-by-owner |  |  |
 | ISC-853 | bash | press F12 twice in the app and once inside the developer tools | opened then closed, the setting unchanged | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | derived: reported-by-owner |  |  |
@@ -936,6 +934,47 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-866 | manual | the owner answers the questions with arrows, Enter and Escape | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  |  |
 | ISC-867 | bash | answer the save settings question with Save, Don't save and Cancel | the control that asked has the focus each time | pnpm test:web tests/components/questionFocus.test.ts | derived: reported-by-owner |  |  |
 | ISC-868 | bash | read the build config | no asset is inlined as a data address | pnpm test:web tests/styles/fontAssets.test.ts | derived: reported-by-owner |  |  |
+| ISC-869 | bash | open Markdown files of exactly 10 MiB and one byte more | rendered, then plain source | pnpm test:web tests/documents/largeFile.test.ts | derived: reported-by-owner |  |  |
+| ISC-870 | bash | open code files of exactly 10 MiB and one byte more | coloured, then plain | pnpm test:web tests/documents/largeFile.test.ts | derived: reported-by-owner |  |  |
+| ISC-871 | bash | load a settings file that sets the old key | no notice and the same text | pnpm test:web tests/lib/settingsFile.test.ts | derived: reported-by-owner |  |  |
+| ISC-872 | bash | read the settings rows and the default file | no size limit in either | pnpm test:web tests/features/settingsView.test.ts tests/lib/fileTemplate.test.ts | derived: reported-by-owner |  |  |
+| ISC-873 | screenshot | show a tab that still needs at least 300 ms of parsing after 200 ms | a centred bar with a percentage until it is drawn | pnpm test:web tests/workbench/largeProgress.test.ts; Real app run | derived: reported-by-owner |  |  |
+| ISC-874 | bash | show a tab that is drawn within 200 ms | no bar at any time | pnpm test:web tests/workbench/largeProgress.test.ts | derived: reported-by-owner |  |  |
+| ISC-875 | bash | record the percentage over a slow parse | rises with the parse and never falls | pnpm test:web tests/workbench/largeProgress.test.ts | derived: reported-by-owner |  |  |
+| ISC-876 | bash | run the command on a plain tab above the limit | live preview after the whole parse | pnpm test:web tests/documents/largeRender.test.ts; Real app run | derived: reported-by-owner |  |  |
+| ISC-877 | bash | run it again on the rendered tab | plain source | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
+| ISC-878 | bash | run it while the render is under way | plain source and no further parsing | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
+| ISC-879 | bash | run it with other tabs and a second pane open | only that tab changes | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
+| ISC-880 | bash | render a tab above the limit in a pane in raw mode | live preview | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
+| ISC-881 | bash | split a rendered tab above the limit | the new tab is rendered | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
+| ISC-882 | bash | edit, render and go back on a file with mixed endings | same text, endings, dirty mark and undo | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner | critical |  |
+| ISC-883 | bash | render a file of exactly 32 MiB, release build | rendered, the app alive, time and memory recorded | Real app run on a release build | derived: reported-by-owner |  | deep |
+| ISC-884 | bash | restore a session with a rendered tab above the limit | rendered | pnpm test:web tests/documents/largeRender.test.ts; Real app run | derived: reported-by-owner |  |  |
+| ISC-885 | bash | cancel a render and restore | plain source | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
+| ISC-886 | bash | close during a render, and kill the app during one | plain source both times | pnpm test:web tests/documents/largeRender.test.ts; Real app run: kill during a render | derived: reported-by-owner | critical |  |
+| ISC-887 | bash | restore, never show the tab, quit and restore again | rendered | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
+| ISC-888 | bash | close a rendered tab and open the file again | plain source | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
+| ISC-889 | bash | restore tabs above and within the limit and let the idle work run | only those within it are parsed | pnpm test:web tests/documents/prepare.test.ts | derived: reported-by-owner |  |  |
+| ISC-890 | screenshot | open a file above the limit | one strip under the find bar and over the status bar, no notice at the top | pnpm test:web tests/workbench/largeStrip.test.ts; Real app run | derived: reported-by-owner |  |  |
+| ISC-891 | bash | read the strip before and after rebinding the command | names 10 MB and the bound keys | pnpm test:web tests/workbench/largeStrip.test.ts | derived: reported-by-owner |  |  |
+| ISC-892 | bash | read the colour pair of the strip in each built-in theme | amber fill with readable contrast | pnpm test:web tests/styles/colorPairs.test.ts tests/styles/themes.test.ts | derived: reported-by-owner |  |  |
+| ISC-893 | bash | render the tab and go back | strip gone, then back | pnpm test:web tests/workbench/largeStrip.test.ts | derived: reported-by-owner |  |  |
+| ISC-894 | screenshot | open find and replace in a split and a narrow pane | the strip is whole and visible | Real app run | derived: reported-by-owner |  |  |
+| ISC-895 | bash | open a large code file and a small Markdown file | no strip | pnpm test:web tests/workbench/largeStrip.test.ts | derived: reported-by-owner |  |  |
+| ISC-896 | bash | search a file with more than 10,000 matches and a rare word at its end | exact totals | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts; Real app run | derived: reported-by-owner |  |  |
+| ISC-897 | bash | read the status bar during a slow count | the number so far with an ellipsis | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts | derived: reported-by-owner |  |  |
+| ISC-898 | bash | time the slices of a long count | each ends within 20 ms and yields | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts | derived: reported-by-owner |  |  |
+| ISC-899 | bash | edit and change the query during a count | the count restarts and ends exact | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts | derived: reported-by-owner |  |  |
+| ISC-900 | bash | put a match across a slice join, one-line and multi-line | counted once | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts | derived: reported-by-owner |  |  |
+| ISC-901 | bash | search a 10 MiB file with matches up to its end | marks down the whole track | pnpm test:web tests/editor/matchTicks.test.ts | derived: reported-by-owner |  |  |
+| ISC-902 | bash | drag the thumb down the 10 MiB fixture at constant speed | no backward move of the top line | Real app run on a release build: drag probe | derived: reported-by-owner |  | deep |
+| ISC-903 | bash | same drag | largest thumb to pointer gap at most half the recorded baseline | Real app run on a release build: drag probe | derived: reported-by-owner |  | deep |
+| ISC-904 | manual | the owner uses large files: progress bar, Ctrl+E, strip, restart | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  |  |
+| ISC-905 | manual | the owner drags the scrollbar in a 10 MB file | the owner finds it clearly better | Owner review in the real window | derived: reported-by-owner |  |  |
+| ISC-906 | bash | step through the matches of a finished count | the total stays and no new count starts | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts | derived: reported-by-owner |  |  |
+| ISC-907 | bash | measure the marks of a query with more matches than the track has rows | no more position lookups than rows | pnpm test:web tests/editor/matchTicks.test.ts | derived: reported-by-owner |  |  |
+| ISC-908 | bash | typing scenario on the 3 MiB fixture with a one-letter query open, release build | p95 under 16 ms | pnpm perf typing-find-3mb | derived: reported-by-owner |  | deep |
+| ISC-909 | bash | show a tab that at 200 ms needs under 300 ms more | no bar | pnpm test:web tests/workbench/largeProgress.test.ts | derived: reported-by-owner |  |  |
 
 ## Features
 
@@ -970,9 +1009,41 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-173: Anti: an opened workspace can never supply a theme file.
 - [x] ISC-555: Anti: no browser shortcut of the web view acts in the window: Ctrl+R, F5, Ctrl+Shift+R, Ctrl+U, F7 and the zoom keys neither reload, show source nor zoom the page.
 - [x] ISC-556: The app's own keybindings still work with the browser shortcuts off.
-- [ ] ISC-848: With `files.largeFileMB` unset, a Markdown file of 5 MiB opens in live preview and a text file of that size is coloured, and one byte more opens either as plain source.
-- [ ] ISC-849: Anti: a `files.largeFileMB` set in `settings.json` keeps its value under the new default.
-- [ ] ISC-850: Typing on a Markdown fixture at the 5 MiB limit has a p99 under 16 ms per key in the release build.
+- [ ] ISC-848: [DROPPED — see Decisions 2026-11-28]
+- [ ] ISC-849: [DROPPED — see Decisions 2026-11-28]
+- [ ] ISC-850: [DROPPED — see Decisions 2026-11-28]
+- [ ] ISC-869: A Markdown file of exactly 10 MiB opens in live preview, and one byte more opens as plain source.
+- [ ] ISC-870: A text file that is not Markdown is coloured up to 10 MiB and is plain from one byte more.
+- [ ] ISC-871: Anti: a `settings.json` that holds `files.largeFileMB` loads with no notice and keeps that line.
+- [ ] ISC-872: Neither the Settings screen nor the default settings file offers a plain-source size limit.
+- [ ] ISC-873: A pane that has waited 200 ms to draw a tab shows a percentage progress bar in the middle of its empty editor area as soon as at least 300 ms of parsing is still expected, and keeps it until the tab is drawn.
+- [ ] ISC-874: Anti: a tab drawn within 200 ms never shows the progress bar.
+- [ ] ISC-875: The percentage of the progress bar follows the parse and never goes down.
+- [ ] ISC-909: Anti: while less than 300 ms of parsing is expected to remain, a progress bar not yet shown does not appear.
+- [ ] ISC-876: On a Markdown tab above the size limit, Toggle Raw Markdown draws that tab in live preview, once its whole text is parsed behind the progress bar.
+- [ ] ISC-877: On a rendered tab above the limit, the same command brings back plain source.
+- [ ] ISC-878: The same command during such a render cancels it and leaves plain source.
+- [ ] ISC-879: Anti: the command on a tab above the limit changes neither the raw mode of its pane nor any other tab.
+- [ ] ISC-880: A rendered tab above the limit is in live preview also in a pane that is in raw mode.
+- [ ] ISC-881: Splitting a rendered tab above the limit gives a rendered tab.
+- [ ] ISC-882: Anti: rendering a tab above the limit and going back changes no byte of its text, no line ending, not its dirty mark and not its undo history.
+- [ ] ISC-883: A Markdown file at the 32 MiB opening cap renders on request in the release build.
+- [ ] ISC-884: After a restart, a tab above the limit that was rendered is rendered again.
+- [ ] ISC-885: A tab whose render was cancelled comes back as plain source after a restart.
+- [ ] ISC-886: Anti: a render still unfinished when the app closed or crashed is not started again: the tab comes back as plain source.
+- [ ] ISC-887: A restored rendered tab that is never shown stays rendered at the start after that.
+- [ ] ISC-888: Closing a rendered tab above the limit forgets the choice, so the file opens as plain source again.
+- [ ] ISC-889: Anti: preparing restored tabs in idle time parses no tab above the limit.
+- [ ] ISC-890: A Markdown tab shown as plain source because of its size has a strip at the bottom of its pane, under the find bar and over the status bar, in place of the notice at the top.
+- [ ] ISC-891: The strip says that the file is over 10 MB and names the current shortcut of Toggle Raw Markdown.
+- [ ] ISC-892: The strip has an amber fill from theme tokens in every built-in theme, with readable text.
+- [ ] ISC-893: The strip goes once the tab is rendered and returns with plain source.
+- [ ] ISC-894: Anti: the find bar, with or without its replace row, never covers the strip, in a split or narrow pane too.
+- [ ] ISC-895: Anti: no strip shows for a file that is not Markdown or for Markdown within the limit.
+- [ ] ISC-902: Dragging the scrollbar thumb down the 10 MiB fixture at constant speed never moves the top line backward, in the release build.
+- [ ] ISC-903: In that drag the largest gap between the thumb and the pointer is at most half the baseline recorded in the phase decisions.
+- [ ] ISC-904: The owner finds large files right in the real window: the progress bar, Ctrl+E, the strip and a restart.
+- [ ] ISC-905: The owner finds scrollbar dragging in a 10 MB file clearly better than before.
 
 ### F1 · Sublime workbench
 Why: a dense keyboard-driven layout you can rearrange freely is what separates this from a note app.
@@ -1306,6 +1377,15 @@ Why: long documents and folders are only usable when you can jump straight to th
 - [x] ISC-806: A sticky heading row never shows a line number, with line numbers on or off.
 - [x] ISC-807: The sticky headings have a fill of their own, a theme token a little lighter than the page in the dark built-in themes and a little darker in Light and Sepia.
 - [x] ISC-808: The owner finds the sticky headings right in the real window with the new fill, and nothing that opens over a document hidden behind them.
+- [ ] ISC-896: The Find count of a finished search is the exact number of matches in the whole file, whatever its size.
+- [ ] ISC-897: While a count is still running, the status bar shows the number so far followed by an ellipsis, as in "3 of 6…".
+- [ ] ISC-898: Anti: a count runs in slices of at most 20 ms and yields after each, so keys are handled while it runs.
+- [ ] ISC-899: An edit or a changed query starts the count again.
+- [ ] ISC-900: A match that lies across two counting slices is counted once.
+- [ ] ISC-901: The scrollbar marks of a finished search cover the matches of the whole file.
+- [ ] ISC-906: Anti: stepping through the matches keeps a finished total and changes only the position number, with no new count.
+- [ ] ISC-907: Anti: drawing the scrollbar marks asks the editor for no more positions than the track has rows.
+- [ ] ISC-908: Anti: typing on the 3 MiB fixture with a one-letter query open in the find bar stays under 16 ms per key at p95 in the release build.
 
 ### F9 · Configuration and themes
 Why: the look must be yours to change without rebuilding, which is why everything runs on tokens.
@@ -2112,6 +2192,9 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: added ISC-867 (P9.1-T60, owner answer): focus goes back to the control that asked after the save-settings-first question, which sits in Settings with no editor. This ends the fog line on it.
 - 2026-11-28: refined: ISC-249 and ISC-370 (P9.1-T59). Toggle Developer Tools now moves the window with the setting, so its On or Off follows the window, and the setting is what lets F12 open it. WebView2 offers no close and no state, so Rust finds the window among those of its own browser process; the spike for that passed before the work started.
 - 2026-11-28: refined: ISC-6 (P9.1-T57, decided with the owner in the grilling): never painting source outranks 50 ms on the first show of a tab that is not ready, so the claim now covers switches to a ready tab. The limit and the scenario are unchanged.
+- 2026-11-28: refined: large files, after the owner tried 3, 5 and 10 MB files in the real app (grilled and agreed the same day). P9.1-T58 is dropped with ISC-848 to ISC-850, and ❌ DEAD END for now: a 5 MiB default missed the typing bar (p99 83 ms on the synthetic fixture). P9.1-T62 to T68 and ISC-869 to ISC-908 are added open, so `progress` goes from 851/867 to 851/904. Agreed: (1) a fixed limit of 10 MiB for rendering and colouring, with no setting; T62 rewords ISC-8 and drops ISC-364. (2) The speed gates stay on files of at most 3 MiB (Constraints). (3) A progress bar after 200 ms; T63 rewords ISC-842, which says no spinner. (4) Ctrl+E renders one tab above the limit, up to the 32 MiB opening cap; a restart restores it, an unfinished render does not come back, closing forgets it, and idle preparing stops at the limit. (5) An amber strip at the bottom of the pane. (6) Exact find counts; T67 rewords ISC-260 and ISC-310. (7) The Ctrl+End wait on a just-opened large file stays as it is. (8) One time-limited attempt at scrollbar dragging, last; if it is not clearly better it leaves the phase as a proposal.
+- 2026-11-28: defaults the owner was not asked, open to change: a rendered tab above the limit ignores the raw mode of its pane (ISC-880); a file that is not Markdown above the limit gets no strip and Ctrl+E does what it does today; switching away pauses a render and coming back resumes it.
+- 2026-11-28: refined: ISC-873 and added ISC-909 (P9.1-T63, owner answer), so `progress` goes from 851/904 to 851/905. A plain 200 ms rule would flash the bar on a 3 MB tab clicked right after a restart (22 frames, ISC-842), so after 200 ms the bar shows only while at least 300 ms of parsing is expected to remain. A short guess that proves wrong still shows it later.
 
 ## Verification
 - ISC-868 (2026-11-28): `tests/styles/fontAssets.test.ts`, which failed before the fix. Real app, Windows 11, all 135 bundled font faces loaded on request: the old release build refused two JetBrains Mono subsets under `font-src 'self'` and they did not load; a debug build of the fixed tree, with the production policy, loaded all 135 with no refusal.
