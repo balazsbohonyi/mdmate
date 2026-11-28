@@ -508,6 +508,45 @@ describe('what asks for the status (ISC-657)', () => {
     expect(lookOf('/work/new.md')).toBeUndefined()
   })
 
+  it('asks although triggers keep coming closer together than the wait', async () => {
+    start()
+    await open()
+    const before = host.gitCalls.length
+    report = { repos: ['/work'], branches: [null], entries: [entry('/work/clean.md', 'modified')] }
+    for (let n = 0; n < 30; n++) {
+      window.dispatchEvent(new Event('focus'))
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    await settle()
+    // Three seconds of triggers: asked while they went on, and not once for each of them.
+    expect(host.gitCalls.length - before).toBeGreaterThanOrEqual(1)
+    expect(host.gitCalls.length - before).toBeLessThanOrEqual(3)
+    expect(lookOf('/work/clean.md')).toBe('modified')
+  })
+
+  it('shows an answer although a newer question is still out', async () => {
+    const answers: ((value: GitReport) => void)[] = []
+    start({
+      git: () =>
+        new Promise<GitReport>((resolve) => {
+          answers.push(resolve)
+        }),
+    })
+    await restoreWorkspace([], [{ root: '/work', path: '/work' }])
+    mountTree()
+    await tick()
+    window.dispatchEvent(new Event('focus'))
+    await tick()
+    expect(answers.length).toBe(2)
+    answers[0]?.({
+      repos: ['/work'],
+      branches: [null],
+      entries: [entry('/work/new.md', 'untracked')],
+    })
+    await settle()
+    expect(lookOf('/work/new.md')).toBe('untracked')
+  })
+
   it('drops an answer for a root that was removed meanwhile', async () => {
     const answers: ((value: GitReport) => void)[] = []
     start({

@@ -17,8 +17,9 @@ import {
  * What git says about the files under each workspace root, kept beside the tree (`git_status` in
  * Rust). A question per root is asked when a root opens or goes, when the window gets the focus
  * back, when mdmate saves, creates, renames, deletes or moves a file, and when Rust says an open
- * folder changed. Questions that arrive close together are one, a reply older than a newer question
- * is dropped, and a root that was removed meanwhile is dropped too.
+ * folder changed. Questions that arrive close together are one, though triggers that keep
+ * coming never hold one back for long. An answer is shown unless one to a newer question already is,
+ * and a root that was removed meanwhile is dropped.
  *
  * With `git.enabled` off the host is not asked at all and nothing is colored. A call that fails is
  * the same as git saying nothing: no row is colored and nothing is shown. `.git/` is not watched,
@@ -28,6 +29,8 @@ import {
 
 /** How long a burst of triggers waits, in milliseconds, before the question is asked. */
 export const GIT_DEBOUNCE_MS = 250
+/** The longest a question is held back by triggers that keep coming, in milliseconds. */
+export const GIT_MAX_WAIT_MS = 2000
 
 /** The branches in each root's report, by the root's key: repository folder to branch. */
 const branches = new Map<string, ReadonlyMap<string, string>>()
@@ -59,9 +62,15 @@ export function gitPending(path: string): boolean {
 
 /** The index of each root's report, by the root's key. */
 const indexes = shallowRef<ReadonlyMap<string, GitIndex>>(new Map())
-/** Per root, which question is the newest. */
-const newest = new Map<string, number>()
+/** How many questions have gone out. Each one is known by this count. */
+let questions = 0
+/** Per root asked about, the question whose answer was shown last, or 0 before the first. */
+const shown = new Map<string, number>()
+/** No answer to a question up to this one counts: the reports were thrown away since. */
+let forgotten = 0
+/** The wait after the newest trigger, and the one that began with the first still unasked. */
 let timer: ReturnType<typeof setTimeout> | undefined
+let deadline: ReturnType<typeof setTimeout> | undefined
 
 /**
  * The look of a name under a root, or undefined for a name git has nothing to say about. Reads the
@@ -88,11 +97,11 @@ function branchesOf(report: GitReport): ReadonlyMap<string, string> {
   )
 }
 
-/** Asks for the status of one root, and shows the answer unless a newer question went out. */
+/** Asks for the status of one root, and shows the answer unless a newer one is shown already. */
 async function ask(root: string): Promise<void> {
   const key = pathKey(root)
-  const mine = (newest.get(key) ?? 0) + 1
-  newest.set(key, mine)
+  const mine = ++questions
+  if (!shown.has(key)) shown.set(key, 0)
   const folders = [
     ...new Set(
       expandedPlaces.value
@@ -111,8 +120,9 @@ async function ask(root: string): Promise<void> {
     // Git has nothing to say, or the root went away. Either way the names stay plain, with no note.
     index = undefined
   }
-  if (newest.get(key) !== mine) return
+  if (mine <= Math.max(shown.get(key) ?? 0, forgotten)) return
   if (!workspaceRoots.value.some((open) => pathKey(open) === key)) return
+  shown.set(key, mine)
   setIndex(key, index)
   branches.set(key, named)
   const first = !answered.has(key)
@@ -127,16 +137,16 @@ async function refreshNow(): Promise<void> {
   await settledRuntime()
   const roots = workspaceRoots.value
   const open = new Set(roots.map(pathKey))
-  for (const key of [...newest.keys()]) {
+  for (const key of [...shown.keys()]) {
     if (open.has(key)) continue
     // A root that is gone: its report goes, and an answer still on its way is dropped.
-    newest.set(key, (newest.get(key) ?? 0) + 1)
+    shown.set(key, questions)
     setIndex(key, undefined)
     branches.delete(key)
     answered.delete(key)
   }
   if (!settings.git.enabled) {
-    for (const key of open) newest.set(key, (newest.get(key) ?? 0) + 1)
+    forgotten = questions
     if (indexes.value.size > 0) indexes.value = new Map()
     branches.clear()
     answered.clear()
@@ -147,20 +157,30 @@ async function refreshNow(): Promise<void> {
   refreshed()
 }
 
+function stopWaiting(): void {
+  clearTimeout(timer)
+  clearTimeout(deadline)
+  timer = undefined
+  deadline = undefined
+}
+
+function askWaiting(): void {
+  stopWaiting()
+  void refreshNow()
+}
+
 /** Asks for the status of every root soon: bursts of triggers become one question. */
 export function requestGitRefresh(): void {
-  if (timer !== undefined) clearTimeout(timer)
-  timer = setTimeout(() => {
-    timer = undefined
-    void refreshNow()
-  }, GIT_DEBOUNCE_MS)
+  clearTimeout(timer)
+  timer = setTimeout(askWaiting, GIT_DEBOUNCE_MS)
+  deadline ??= setTimeout(askWaiting, GIT_MAX_WAIT_MS)
 }
 
 /** Forgets every report and cancels what is waiting. */
 function resetGit(): void {
-  if (timer !== undefined) clearTimeout(timer)
-  timer = undefined
-  newest.clear()
+  stopWaiting()
+  forgotten = questions
+  shown.clear()
   indexes.value = new Map()
   branches.clear()
   answered.clear()
