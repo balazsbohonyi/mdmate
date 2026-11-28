@@ -308,6 +308,14 @@ async function load(view: EditorView, width = 400, height = 200): Promise<void> 
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
 }
 
+/**
+ * Fakes the width an element has on the page. The answer is a whole rectangle: the editor lays
+ * itself out from these too, and one with no top or height breaks that.
+ */
+function widthOf(element: Element, width: number): void {
+  element.getBoundingClientRect = () => new DOMRect(0, 0, width, 0)
+}
+
 function items(state: EditorState): ImageItem[] {
   return scanBlocks(state, [{ from: 0, to: state.doc.length }]).filter(
     (item): item is ImageItem => item.kind === 'image',
@@ -490,8 +498,8 @@ describe('the handle (ISC-157)', () => {
     const frame = image(view)
     const handle = handleOf(view)
     if (frame === null || handle === null) throw new Error('no handle')
-    frame.getBoundingClientRect = () => ({ width }) as DOMRect
-    view.contentDOM.getBoundingClientRect = () => ({ width: content }) as DOMRect
+    widthOf(frame, width)
+    widthOf(view.contentDOM, content)
     const at = (type: string, x: number): void => {
       handle.dispatchEvent(
         new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x }),
@@ -510,8 +518,8 @@ describe('the handle (ISC-157)', () => {
     const frame = image(view)
     const handle = handleOf(view)
     if (frame === null || handle === null) throw new Error('no handle')
-    frame.getBoundingClientRect = () => ({ width: 200 }) as DOMRect
-    view.contentDOM.getBoundingClientRect = () => ({ width: 500 }) as DOMRect
+    widthOf(frame, 200)
+    widthOf(view.contentDOM, 500)
     const send = (type: string, x: number): void => {
       handle.dispatchEvent(
         new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x }),
@@ -552,6 +560,9 @@ describe('the handle (ISC-157)', () => {
       press(view)
       await load(view, 100, 50)
       drag(view, 100, to, 500)
+      // A view that lost focus updates itself a moment later and lays out with the faked
+      // rectangles. Waiting for that here makes a rectangle it cannot use fail on every run.
+      await new Promise((done) => setTimeout(done, 30))
       // The text column: the width of the editor less the padding the theme gives it.
       limit = contentWidth(view)
       return items(view.state)[0]?.width ?? null
@@ -575,7 +586,7 @@ describe('the handle (ISC-157)', () => {
     const frame = image(view)
     const handle = handleOf(view)
     if (frame === null || handle === null) throw new Error('no handle')
-    frame.getBoundingClientRect = () => ({ width: 200 }) as DOMRect
+    widthOf(frame, 200)
     frame.style.maxWidth = '300px'
     handle.dispatchEvent(
       new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 100 }),
@@ -668,7 +679,7 @@ describe('the handle (ISC-157)', () => {
     const handle = handleOf(view)
     const frame = image(view)
     if (handle === null || frame === null) throw new Error('no handle')
-    frame.getBoundingClientRect = () => ({ width: 200 }) as DOMRect
+    widthOf(frame, 200)
     handle.dispatchEvent(
       new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 100 }),
     )
@@ -783,8 +794,8 @@ describe('through the real document (ISC-325, ISC-158)', () => {
     const handle = handleOf(view)
     const frame = image(view)
     if (handle === null || frame === null) throw new Error('no handle')
-    frame.getBoundingClientRect = () => ({ width: 100 }) as DOMRect
-    view.contentDOM.getBoundingClientRect = () => ({ width: 500 }) as DOMRect
+    widthOf(frame, 100)
+    widthOf(view.contentDOM, 500)
     for (const [type, x] of [
       ['pointerdown', 10],
       ['pointermove', 70],

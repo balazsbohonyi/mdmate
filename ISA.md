@@ -2038,8 +2038,10 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: added ISC-832 and ISC-833 (owner: "address the still open issues"): the tree offered a Delete that was then refused.
 - 2026-11-28: added ISC-834 and refined: ISC-657 (P9.1-T28, owner: "address the still open issues"). With one request per root out at a time no reply can overtake a newer one, so the claim names the replies that are still dropped.
 - 2026-11-28: added ISC-835 and refined: ISC-199 (P9.1-T56, owner: "address these"). Replace was offered for a folder that is or holds a workspace folder and the copy was then reported as failed.
+- 2026-11-28: `tests/editor/imageResize.test.ts` (the page checks of ISC-157) made the web run exit 1 although every test passed: it faked widths with rectangles that had no top or height, and a view the test had moved on from updated itself a moment later and laid out from them. The fakes are whole rectangles now. The app is unchanged.
 
 ## Verification
+- ISC-157 (2026-11-28): `tests/editor/imageResize.test.ts` passes. With a 30 ms pause after each drag the old fakes failed 3 of 3 runs and the new ones passed 3 of 3. CI has not run the new file.
 - ISC-835, ISC-199 (2026-11-28): `tests/features/copyDrop.test.ts`; the three new checks failed on the old code. Browser, dev server with the mock host: the question for such a folder had Keep both, Skip and Cancel with the reason, and Replace for the next name replaced the file. Not run in the real app.
 - ISC-834, ISC-657 (2026-11-28): `tests/features/treeGit.test.ts`; the three checks of one request per root failed on the old code. Not run in the real app.
 - ISC-832, ISC-833 (2026-11-28): `tests/features/treeHolder.test.ts`; the checks of the new behaviour failed on the old code. Real app, Windows 11 debug build: the menu of such a folder had no Rename or Delete, and F2 and Shift+Delete warned. The drag was not run there.
