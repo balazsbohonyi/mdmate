@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 839/866
+progress: 847/866
 started: 2026-11-07T00:30:52Z
 updated: 2026-11-28T14:59:36Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -74,7 +74,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-3 | bash | edit a mixed-EOL fixture, compare untouched lines | identical | pnpm test:web tests/editor/lineEndings.test.ts | derived: byte-exact | | |
 | ISC-4 | bash | launch to editable time, release build | under 1500 ms | pnpm perf startup | derived: fast | critical | |
 | ISC-5 | bash | open 1 MB fixture, release build | under 100 ms | pnpm perf open-1mb | derived: fast | critical | |
-| ISC-6 | bash | tab switch, release build | under 50 ms | pnpm perf tab-switch | derived: fast | | |
+| ISC-6 | bash | switch between ready tabs, release build | under 50 ms | pnpm perf tab-switch | derived: fast | | |
 | ISC-7 | bash | keystroke latency on 1 MB fixture | p95 under 16 ms | pnpm perf typing-1mb | derived: fast | critical | |
 | ISC-8 | bash | open fixture above cutoff, assert mode and notice | plain source | pnpm test:web tests/documents/largeFile.test.ts | derived: fast | | |
 | ISC-9 | bash | scan Rust sources | 0 matches | node scripts/check-arch.mjs no-os-cfg-outside-platform | derived: portable | | |
@@ -912,7 +912,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-842 | screenshot | in a release build restart with several large tabs and click one at once | the tab marked and an empty editor area, then rendered text | Real app run | derived: reported-by-owner |  |  |
 | ISC-843 | bash | restore several tabs in two panes and let the idle work run | every tab parsed to its end, the shown ones first | pnpm test:web tests/documents/prepare.test.ts | derived: reported-by-owner |  |  |
 | ISC-844 | bash | type while tabs are still to be prepared | no preparing runs until the typing stops | pnpm test:web tests/documents/prepare.test.ts | derived: reported-by-owner |  |  |
-| ISC-845 | bash | start the release build on a session with several large tabs | under 1500 ms | the large-session startup scenario that T57 adds to scripts/perf.ts | derived: reported-by-owner |  |  |
+| ISC-845 | bash | start the release build on a session with several large tabs | under 1500 ms | pnpm perf startup-large-session | derived: reported-by-owner |  |  |
 | ISC-846 | bash | prepare restored tabs with and without unsaved text | text, endings and dirty marks as restored | pnpm test:web tests/documents/prepare.test.ts | derived: reported-by-owner |  |  |
 | ISC-847 | manual | the owner restarts with tabs open and switches among them | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  |  |
 | ISC-848 | bash | open files of exactly 5 MiB and one byte more with default settings | rendered or coloured at the limit, plain above it | pnpm test:web tests/documents/largeFile.test.ts | derived: reported-by-owner |  |  |
@@ -946,7 +946,7 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-3: Mixed line-ending files keep each untouched line's ending after an edit.
 - [x] ISC-4: The release app is usable within 1500 ms of launch.
 - [x] ISC-5: A 1 MB Markdown file opens within 100 ms.
-- [x] ISC-6: Switching tabs completes within 50 ms.
+- [x] ISC-6: Switching to a tab that is ready, its text parsed as far as it shows, completes within 50 ms.
 - [x] ISC-7: Typing stays under 16 ms per key on the 1 MB fixture.
 - [x] ISC-8: Files above 3 MB open as plain source with a notice.
 - [x] ISC-9: `cfg(windows)` and `target_os` appear only inside `platform/`.
@@ -1085,14 +1085,14 @@ Why: this is the reason mdmate exists; you read the rendered page and edit it in
 - [x] ISC-745: Anti: the list layout changes no byte of the document, leaves Raw Markdown and plain source as they were, and the arrow keys still reach every line.
 - [x] ISC-746: The gap below a whole list is one body line: a list followed by a blank line gets no extra space, and a list followed directly by other content gets one line of padding from the body line height.
 - [x] ISC-747: The owner finds list indentation and list spacing right in the real window.
-- [ ] ISC-839: The first show of a Markdown tab within the size limit in live preview paints no source wherever its caret is, whether the tab was restored, newly opened, a second tab on an open document or moved to another pane: Markdown syntax is hidden and blocks are drawn from the first frame, and only images and code colours may follow.
-- [ ] ISC-840: Opening a file within the size limit at a line, from a link or a search result, paints no source.
-- [ ] ISC-841: A jump far inside an open document within the size limit, by Go to line, the outline or the caret keys, paints no source.
-- [ ] ISC-842: While a tab that is not ready is being drawn, it is highlighted at once and its editor area is empty, with no spinner, the previous tab or source.
-- [ ] ISC-843: After startup, restored tabs are parsed to the end in idle time, the visible tabs first.
-- [ ] ISC-844: Preparing restored tabs pauses while the owner types.
-- [ ] ISC-845: Anti: with large restored tabs, preparing them does not break the startup gate (ISC-4).
-- [ ] ISC-846: Anti: preparing a tab changes no byte of its document and marks no tab unsaved.
+- [x] ISC-839: The first show of a Markdown tab within the size limit in live preview paints no source wherever its caret is, whether the tab was restored, newly opened, a second tab on an open document or moved to another pane: Markdown syntax is hidden and blocks are drawn from the first frame, and only images and code colours may follow.
+- [x] ISC-840: Opening a file within the size limit at a line, from a link or a search result, paints no source.
+- [x] ISC-841: A jump far inside an open document within the size limit, by Go to line, the outline or the caret keys, paints no source.
+- [x] ISC-842: While a tab that is not ready is being drawn, it is highlighted at once and its editor area is empty, with no spinner, the previous tab or source.
+- [x] ISC-843: After startup, restored tabs are parsed to the end in idle time, the visible tabs first.
+- [x] ISC-844: Preparing restored tabs pauses while the owner types.
+- [x] ISC-845: Anti: with large restored tabs, preparing them does not break the startup gate (ISC-4).
+- [x] ISC-846: Anti: preparing a tab changes no byte of its document and marks no tab unsaved.
 - [ ] ISC-847: The owner finds tab switching after a restart flawless in the real window, with no flash of source.
 
 ### F4 · Block preview
@@ -2109,8 +2109,15 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: refined: P9.1-T57 to T60 added (owner request, grilled and agreed the same day). Claims ISC-839 to ISC-866 are written now, open, so `progress` goes from 824/837 to 824/865. Decisions: (1) T57: within the size limit no source is ever painted, and this outranks 50 ms on the first show of a restored tab. ISC-6 is reworded in T57 to cover switches to a tab that is ready. Restored tabs are prepared in idle time; a tab that is not ready shows an empty editor area. Images and code colours may arrive later. (2) T58: the default of `files.largeFileMB` becomes 5, only if typing p99 at 5 MiB is under 16 ms; the first-show wait is reported and not gated. ISC-8 is reworded in T58. (3) T59: Toggle Developer Tools opens and closes the window together with the setting, and F12 the window alone. Closing needs our own Windows code, because wry 0.57.1 leaves `close_devtools` empty there, so a spike comes first and a failed spike returns to the owner. ISC-249 and ISC-370 are reworded in T59. (4) T60: Left and Right move between the buttons of popup questions and question bars; the disk conflict bar never takes the focus.
 - 2026-11-28: added ISC-867 (P9.1-T60, owner answer): focus goes back to the control that asked after the save-settings-first question, which sits in Settings with no editor. This ends the fog line on it.
 - 2026-11-28: refined: ISC-249 and ISC-370 (P9.1-T59). Toggle Developer Tools now moves the window with the setting, so its On or Off follows the window, and the setting is what lets F12 open it. WebView2 offers no close and no state, so Rust finds the window among those of its own browser process; the spike for that passed before the work started.
+- 2026-11-28: refined: ISC-6 (P9.1-T57, decided with the owner in the grilling): never painting source outranks 50 ms on the first show of a tab that is not ready, so the claim now covers switches to a ready tab. The limit and the scenario are unchanged.
 
 ## Verification
+- ISC-839, ISC-841 (2026-11-28): `tests/documents/firstShow.test.ts`; four of the checks for these failed on the old code, and the one for ISC-840 did too. Real app, Windows 11 release builds, every painted frame read from the page: before the fix a tab with its caret deep in the text showed source for about 100 ms at 40 KB and 770 ms at 3 MB after a restart; with it, no frame showed source in the same switches, after Ctrl+End, Go to line and an outline row on a fresh 5 MB file with the limit raised, or after Split Right. Syntax on the caret's own line or block, which live preview shows by design, was not counted.
+- ISC-840 (2026-11-28): `tests/documents/firstShow.test.ts`, which failed on the old code. Not run in the real app on its own; it takes the same step before drawing as ISC-839.
+- ISC-842 (2026-11-28): `tests/documents/prepare.test.ts`. Real app, Windows 11 release build: a 3 MB tab clicked at once after a restart was marked over an empty pane for 22 frames and then drawn, with no spinner and no source; screenshots in the dark and light themes show the pane in the editor's color.
+- ISC-843, ISC-844, ISC-846 (2026-11-28): `tests/documents/prepare.test.ts`.
+- ISC-845 (2026-11-28): `pnpm perf startup-large-session` (release build, Windows 11, five runs): launch to rendered text 1396 ms against 1500 (1382 to 1470, repeatable), with five restored tabs, the one on screen 3 MiB less a line with its caret at the end. The clock stops at the rendered text, not the window.
+- ISC-6 (2026-11-28, P9.1-T57): `pnpm perf tab-switch` (release build, Windows 11, five runs): switch p95 27.7 ms against 50 (26.4 to 28.7, repeatable). The same run without T57's change: 26.1 ms. These fixtures are 1 MB; in the real app a switch to a ready 3 MB tab took about 90 to 270 ms, the same before and after T57.
 - ISC-851, ISC-852, ISC-853, ISC-854, ISC-856 (2026-11-28): `tests/workbench/devtools.test.ts`; nine of its checks failed on the old commands. Real app, Windows 11 release build, the window read from outside by process and title: the toggle opened it and turned the setting on, then closed it and turned the setting off; F12 opened and closed it with the setting unchanged; after a close message posted to the window, which is what its X sends, the menu and the palette read Off and the toggle opened it; startup with the setting on, and turning it on in the file or by the switch, opened nothing. F12 in the app was a key event over the debugging port, and F12 inside the tools was a key message posted to their window. No physical key was pressed.
 - ISC-855, ISC-857 (2026-11-28): `pnpm test:rust devtools` (4 passed) and `tests/workbench/devtools.test.ts`, whose mock stands in for the Rust close. Real app, Windows 11 release build: the file and the switch each closed the window. With two undocked developer tools windows of a scratch Edge, an Edge window titled to look like one, and the developer tools of a second WebView2 app (a debug build of mdmate under another identifier) open, closing by F12, by the toggle and by the setting closed only the release app's window. With the release app started with `--lang=de`, where the tools showed German text, and with `--lang=ro`, the window title was the same and the app found and closed the window.
 - ISC-859, ISC-860, ISC-861 (2026-11-28): `tests/components/buttonArrows.test.ts`; the checks of the arrows failed on the old code. Real app, Windows 11 debug build: the four popups and the close, revert, open link, save settings first, name taken and update links questions moved with Left and Right; Down, Up, Home and End moved nothing in the name taken question. The arrows of the disk conflict bar were not pressed there. The name taken question was shown by setting its state in the window, since Rust refuses paths no drop delivered, so the drop and the copy were not run.

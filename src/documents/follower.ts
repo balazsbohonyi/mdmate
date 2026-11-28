@@ -8,6 +8,8 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { PARSE_AHEAD, parsedUpTo, parseLater, parseToward, SHOW_BUDGET_MS } from '@/editor/parsed'
+import { previewShown } from '@/editor/previewMode'
 import { revealMarkEffect } from '@/editor/revealMark'
 import { syncAnnotation, type FollowerLink } from '@/editor/sync'
 import type { Endings } from '@/lib/endings'
@@ -50,7 +52,7 @@ export class Follower implements FollowerLink {
   get state(): EditorState {
     if (this.#view !== null) return this.#view.state
     if (this.#pending !== null) {
-      this.#scroll = this.#scroll?.map(this.#pending) ?? null
+      this.#mapScroll(this.#pending)
       this.#state = this.#state.update({
         changes: this.#pending,
         annotations: syncAnnotation.of(true),
@@ -70,8 +72,31 @@ export class Follower implements FollowerLink {
     return this.#view
   }
 
+  /** How far the last view had drawn when this tab left it, or null before it was ever shown. */
+  #seen: number | null = null
+
+  /**
+   * Parses toward the place this tab shows next, or with `all` to the end, for about `budget`
+   * milliseconds. True once there, and always for plain source and raw Markdown, which need no
+   * parser to be drawn right. Nothing in the document changes.
+   */
+  prepare(budget: number, reach: 'shown' | 'all' = 'shown'): boolean {
+    const state = this.state
+    if (!previewShown(state)) return true
+    const place = this.#revealOnShow ?? this.#seen ?? state.selection.main.head
+    const upto = reach === 'all' ? state.doc.length : place + PARSE_AHEAD
+    if (parsedUpTo(state, upto)) return true
+    if (!parseToward(state, upto, budget)) return false
+    const annotations = syncAnnotation.of(true)
+    if (this.#view !== null) this.#view.dispatch({ annotations })
+    else this.#state = state.update({ annotations }).state
+    return true
+  }
+
   /** Puts this state in `view`, which must not be showing another follower. */
   show(view: EditorView): void {
+    // Never source: whatever the first frame shows is parsed before the view gets it.
+    this.prepare(SHOW_BUDGET_MS)
     const state = this.state
     this.#view = null
     view.setState(state)
@@ -113,7 +138,8 @@ export class Follower implements FollowerLink {
       })
       return
     }
-    this.dispatch({ selection, effects: mark })
+    // No view draws it yet, so the parsing waits until one is about to.
+    this.dispatch({ selection, effects: mark, annotations: parseLater.of(true) })
     this.#revealOnShow = at
   }
 
@@ -121,6 +147,7 @@ export class Follower implements FollowerLink {
   park(): void {
     if (this.#view === null) return
     this.#scroll = this.#view.scrollSnapshot()
+    this.#seen = this.#view.viewport.to
     this.#state = this.#view.state
     this.#view = null
   }
@@ -161,6 +188,7 @@ export class Follower implements FollowerLink {
   /** Keeps the remembered scroll on the same text when a change lands above or inside it. */
   #mapScroll(changes: ChangeDesc): void {
     this.#scroll = this.#scroll?.map(changes) ?? null
+    if (this.#seen !== null) this.#seen = changes.mapPos(this.#seen)
   }
 
   /** Applies a setting change the document made, such as the file turning read-only. */

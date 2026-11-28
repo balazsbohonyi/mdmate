@@ -554,3 +554,16 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 - **State.** The toggle and F12 ask Rust when they run. The menu and the command list ask when they open.
 - **Held change.** With unsaved `settings.json` edits the toggle's change and its window both wait for the question.
 - **Name.** The F12 command is now "Open or Close Developer Tools". Not part of the plan; the owner can take it back.
+
+## P9.1-T57: no flash of source (2026-11-28)
+
+- **Cause confirmed.** CodeMirror parses a new state only to its first screens, and live preview draws what is parsed. On the old release build a restored tab with a deep caret showed source for about 100 ms at 40 KB and 770 ms at 3 MB. A tab with its caret at the top showed none.
+- **Before drawing.** `Follower.show` parses to 50,000 characters past the place shown. A transaction filter (`editor/parsed.ts`) does the same before a jump is drawn.
+- **Waiting.** A pane gives a switch 40 ms of parsing, then goes empty and parses in 30 ms slices, so another tab can be chosen meanwhile.
+- **Idle.** After the window is up, the restored tabs are parsed whole in 10 ms slices. Slices of 20 ms spread animation frames to 30 ms.
+- **One commit per document.** The longer tree reaches the state once, when a document is done, which took about 65 ms for 3 MB in a test run. Committing every 100,000 characters took several times longer in all.
+- **Waits measured** (release build, this laptop, a file just opened): Ctrl+End 0.7 s at 3 MB and 1.1 s at 5 MB; the last digit of a far Go to line 0.5 s and 0.7 s. A 3 MB restored tab clicked at once stays empty about 0.9 s.
+- **Startup.** The new scenario `startup-large-session` reads 1396 ms against 1500. It cuts its largest text at the 3 MiB default, so T58 must raise that and run it again.
+- **Memory.** 15 s after a restart with five tabs, two of them 3 MB, the app and its web view held 484 MB of private memory, 481 MB before this task.
+- **Large ready tabs.** Switching to a ready 3 MB tab takes about 90 to 270 ms, before this task too. The tab-switch gate uses 1 MB texts.
+- **Not covered.** A file opened after the start is not parsed in idle time, so a scroll bar dragged far past what CodeMirror parses ahead can still show source for a moment. The claims name jumps by Go to line, the outline and the keys. Sticky headings show their `##`, as before.

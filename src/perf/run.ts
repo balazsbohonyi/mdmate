@@ -19,6 +19,7 @@ import {
   type ScenarioOutput,
 } from './params'
 import { startup } from './startup'
+import { startupLargeSession } from './startupSession'
 import { framePresented, measureFrameCadence, snapshotEnv } from './support'
 import { tabSwitch } from './tabSwitch'
 import { probePreview } from './previewProbe'
@@ -45,6 +46,7 @@ function sizedScenarios(): Record<string, (ctx: ScenarioContext) => Promise<Scen
 
 const scenarios: Record<string, (ctx: ScenarioContext) => Promise<ScenarioOutput>> = {
   startup,
+  'startup-large-session': startupLargeSession,
   'open-1mb': open,
   'tab-switch': tabSwitch,
   'typing-1mb': (ctx) => typing(ctx, 'dispatch', undefined, undefined, { stickyHeadings: true }),
@@ -118,8 +120,8 @@ export async function runPerf(): Promise<void> {
         return overrides.bigWorkspace
       },
     }
-    // Startup times the wait for the window itself, so it is measured before any check.
-    const env = config.scenario === 'startup' ? undefined : await checkWindow()
+    // The startups time the wait for the window itself, so they are measured before any check.
+    const env = config.scenario.startsWith('startup') ? undefined : await checkWindow()
     // crash-restore phase 1 never returns here: it reports through `ready` and waits to be killed.
     const output = await run(ctx)
     if (ctx.params.preview === 1) Object.assign(output.values, probePreview())

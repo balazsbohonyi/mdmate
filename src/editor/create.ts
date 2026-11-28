@@ -13,6 +13,7 @@ import { textDrag } from './textDrag'
 import { smartPaste } from './paste'
 import { livePreview } from './livePreview'
 import { previewSlot, SOURCE_MODE_CLASS, sourceModeAttr } from './previewMode'
+import { parseBeforeJumps } from './parsed'
 import { markdownSupport } from './markdownSupport'
 import { BUILT_IN_BODY_FAMILY, BUILT_IN_CODE_FAMILY, documentFonts } from './documentFonts'
 
@@ -265,6 +266,7 @@ export function createFollowerState(options: FollowerOptions): EditorState {
           markdownSupport(),
           syntaxHighlighting(tokenHighlight),
           previewSlot(),
+          parseBeforeJumps,
           listEditing(),
           smartPaste(),
         ]
@@ -272,6 +274,13 @@ export function createFollowerState(options: FollowerOptions): EditorState {
     doc: options.doc,
     ...(options.selection === undefined ? {} : { selection: options.selection }),
     extensions: [followerBase, parsing, options.extensions ?? []],
+  })
+}
+
+/** The empty, untypeable state a pane shows while a tab's text is being parsed. */
+export function blankState(): EditorState {
+  return EditorState.create({
+    extensions: [EditorState.readOnly.of(true), EditorView.editable.of(false)],
   })
 }
 

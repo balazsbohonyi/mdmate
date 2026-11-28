@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { prepareRestoredTabs } from '@/documents/prepare'
 import { beginJournal, restoreOnStart } from '@/documents/session'
 import { watchDisk } from '@/documents/store'
 import { installFileDrop } from '@/features/drop'
@@ -58,6 +59,8 @@ onMounted(async () => {
     console.error('Could not listen for dropped files', error)
   })
   void beginJournal(restored)
+  // The restored tabs are parsed in idle time, so a switch to one is drawn rendered at once.
+  if (restored !== null) prepareRestoredTabs()
 })
 </script>
 

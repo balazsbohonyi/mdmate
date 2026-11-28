@@ -66,6 +66,8 @@ interface Spec {
   driver?: 'drag' | 'crash' | 'index'
   /** A pass/fail check run once, not a timing: the page's values and notes are printed as they are. */
   check?: boolean
+  /** The page's first phase builds a session, which every measured launch then restores. */
+  seeds?: boolean
   /** How long a launch may take. Checks that need a person get longer. */
   timeoutMs?: number
   /** Every number worth printing for one run, headline first. */
@@ -192,6 +194,21 @@ const SPECS: Record<string, Spec> = {
         'app mounted to editor': t('editorMountedMs') - t('appMountedMs'),
         'last of those to first frame':
           t('readyMs') - Math.max(t('windowShownMs'), t('editorMountedMs')),
+      }
+    },
+  },
+  'startup-large-session': {
+    claim: 'ISC-845',
+    page: 'startup-large-session',
+    headlineName: 'launch to rendered text',
+    targetMs: 1500,
+    seeds: true,
+    metrics({ report, spawnMs }) {
+      const t = (name: string) => v(report, name)
+      return {
+        'launch to rendered text': t('readyMs') - spawnMs,
+        'spawn to window shown': t('windowShownMs') - spawnMs,
+        'window shown to rendered': t('readyMs') - t('windowShownMs'),
       }
     },
   },
@@ -717,6 +734,17 @@ async function launch(
   return { spawnMs, exitMs, exitCode, stragglers, idlePct, report }
 }
 
+/** The default of `files.largeFileMB`, in bytes. */
+const LIMIT_BYTES = 3 * 1024 * 1024
+
+/** The largest Markdown text under the default size limit, cut from the 3 MB fixture at a line end. */
+function writeLimitFixture(): void {
+  const folder = join(ROOT, 'tests', 'fixtures', 'generated')
+  const bytes = readFileSync(join(folder, 'realistic-3mb.md'))
+  const end = bytes.lastIndexOf(0x0a, LIMIT_BYTES - 1)
+  writeFileSync(join(folder, 'realistic-limit.md'), bytes.subarray(0, end + 1))
+}
+
 /** Two folders of small PNGs for the asset-scope check, one with a space and an accent in a name. */
 function prepareAssetLab(): void {
   const png = join(ROOT, 'src-tauri', 'icons', '32x32.png')
@@ -933,6 +961,13 @@ async function measure(
     if (!crash) fail('crash-restore is missing from the specs')
     console.log('building a realistic saved session for the launches below...')
     await launch(crash, { ...params, phase: 1 }, 'seed', { dataDir: seedDir, killOnReady: true })
+  }
+  if (spec.seeds) {
+    writeLimitFixture()
+    seedDir = join(RESULTS, 'tmp', `seed-${spec.page}`)
+    rmSync(seedDir, { recursive: true, force: true })
+    console.log('building the session the launches below restore...')
+    await launch(spec, { ...params, phase: 1 }, 'seed', { dataDir: seedDir, killOnReady: true })
   }
   const baseline = params.preview === 0
   console.log(`\n== ${name} (${spec.claim})${baseline ? ', live preview OFF (baseline)' : ''} ==`)
