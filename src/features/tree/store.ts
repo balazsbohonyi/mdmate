@@ -517,6 +517,11 @@ export async function removeRootFolder(path: string): Promise<void> {
   forgetRoot(path)
 }
 
+/** Takes several roots out in turn. One that cannot be removed is reported and the rest still go. */
+export async function removeRootFolders(paths: readonly string[]): Promise<void> {
+  for (const path of paths) await removeRootFolder(path)
+}
+
 /** The newest file the tree asked to open, so a double click waits for the click before it. */
 let opening: Promise<void> = Promise.resolve()
 

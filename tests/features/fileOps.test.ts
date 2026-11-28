@@ -725,6 +725,8 @@ describe('asking before a delete (ISC-227)', () => {
     await requestDelete('/work')
     expect(deletePrompt.value).toBeNull()
     expect(toasts.last).toContain('Remove Folder')
+    expect(toasts.lastLevel).toBe('warning')
+    expect(host.recycled).toEqual([])
   })
 })
 

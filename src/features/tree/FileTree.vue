@@ -63,6 +63,7 @@ import {
   naming,
   openAllSelected,
   removeRootFolder,
+  removeRootFolders,
   samePath,
   scrollRequest,
   requestScroll,
@@ -173,6 +174,13 @@ function onContextMenu(event: MouseEvent): void {
   }
   // A row inside the selection keeps it, so the menu acts on all of it; any other row is selected alone.
   if (!isSelectedPlace(row.root, row.path)) select(row.path, row.root)
+  // Workspace folders selected with other rows: only Open All could act on them all.
+  if (manyRows.value && mixedRoots.value && !canOpenAll.value) {
+    event.preventDefault()
+    event.stopPropagation()
+    menuRow.value = null
+    return
+  }
   menuRow.value = row
 }
 
@@ -181,6 +189,16 @@ const manyRows = computed(() => selectedPlaces.value.length > 1)
 
 /** Open All needs two files; selected folders take no part in it. */
 const canOpenAll = computed(() => selectedFiles.value.length > 1)
+
+const targets = computed(selectedTargets)
+/** Every selected row is a workspace folder, so removing them is what there is to do. */
+const onlyRoots = computed(() => targets.value.paths.length === 0)
+/** Workspace folders are selected together with other rows, which rules out Delete and Remove. */
+const mixedRoots = computed(() => targets.value.roots.length > 0 && !onlyRoots.value)
+const removeRootsLabel = computed(() => {
+  const count = targets.value.roots.length
+  return `Remove ${String(count)} Folder${count === 1 ? '' : 's'} from Workspace`
+})
 
 /** How git colors a row's name, or undefined for a row git has nothing to say about. */
 function gitLookOf(row: TreeRow): ReturnType<typeof gitLook> {
@@ -234,6 +252,9 @@ function menuDelete(permanent = false): void {
   }
   const path = menuPath()
   if (path !== null) void requestDelete(path, permanent)
+}
+function menuRemoveRoots(): void {
+  void removeRootFolders(targets.value.roots)
 }
 function menuOpenAll(): void {
   void openAllSelected()
@@ -689,21 +710,29 @@ function rowHint(row: TreeRow): string | null {
     </ContextMenuTrigger>
     <ContextMenuContent @close-auto-focus="onMenuClosed">
       <template v-if="manyRows">
+        <ContextMenuItem
+          v-if="onlyRoots"
+          @select="menuRemoveRoots"
+        >
+          {{ removeRootsLabel }}
+        </ContextMenuItem>
         <template v-if="canOpenAll">
           <ContextMenuItem @select="menuOpenAll">
             Open All
             <ContextMenuShortcut>Enter</ContextMenuShortcut>
           </ContextMenuItem>
-          <ContextMenuSeparator />
         </template>
-        <ContextMenuItem @select="menuDelete()">
-          Delete {{ selectedPlaces.length }} items
-          <ContextMenuShortcut>{{ TREE_DELETE_KEY }}</ContextMenuShortcut>
-        </ContextMenuItem>
-        <ContextMenuItem @select="menuDelete(true)">
-          Delete {{ selectedPlaces.length }} items Permanently
-          <ContextMenuShortcut>{{ TREE_DELETE_PERMANENTLY_KEYS }}</ContextMenuShortcut>
-        </ContextMenuItem>
+        <template v-if="targets.roots.length === 0">
+          <ContextMenuSeparator v-if="canOpenAll" />
+          <ContextMenuItem @select="menuDelete()">
+            Delete {{ selectedPlaces.length }} items
+            <ContextMenuShortcut>{{ TREE_DELETE_KEY }}</ContextMenuShortcut>
+          </ContextMenuItem>
+          <ContextMenuItem @select="menuDelete(true)">
+            Delete {{ selectedPlaces.length }} items Permanently
+            <ContextMenuShortcut>{{ TREE_DELETE_PERMANENTLY_KEYS }}</ContextMenuShortcut>
+          </ContextMenuItem>
+        </template>
       </template>
       <template v-else>
         <template v-if="isFolderRow">

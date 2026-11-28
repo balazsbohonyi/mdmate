@@ -40,6 +40,7 @@ import {
   selectedPlaces,
   selectRangeTo,
   toggleFolder,
+  workspaceRoots,
   toggleSelected,
   treeRows,
   forgetPath,
@@ -266,7 +267,10 @@ describe('the selection (P9.1-T9)', () => {
     toggleSelected('/work/notes', '/work')
     toggleSelected('/work/notes/n.md', '/work')
     toggleSelected('/work/a.md', '/work')
-    expect(selectedTargets()).toEqual({ paths: ['/work/notes', '/work/a.md'], roots: 1 })
+    expect(selectedTargets()).toEqual({
+      paths: ['/work/notes', '/work/a.md'],
+      roots: ['/work'],
+    })
   })
 })
 
@@ -476,16 +480,6 @@ describe('deleting the selection (P9.1-T9)', () => {
     })
   })
 
-  it('leaves a workspace folder out, says so, and asks about the rest', async () => {
-    await start()
-    select('/work', '/work')
-    toggleSelected('/work/a.md', '/work')
-    toggleSelected('/work/b.md', '/work')
-    await deleteSelected()
-    expect(deletePrompt.value?.paths).toEqual(['/work/a.md', '/work/b.md'])
-    expect(toasts.last).toContain('left out')
-  })
-
   it('sends every row to the Recycle Bin once the question is answered yes, and forgets them', async () => {
     await start()
     select('/work/a.md', '/work')
@@ -533,6 +527,126 @@ describe('deleting the selection (P9.1-T9)', () => {
     await flush()
     expect(deletePrompt.value?.paths).toEqual(['/work/a.md', '/work/b.md'])
     expect(host.recycled).toEqual([])
+  })
+})
+
+describe('workspace folders in the selection (P9.1-T56)', () => {
+  const THREE: Record<string, string> = { ...FILES, '/two/x.md': 'x', '/three/y.md': 'y' }
+  let deletes: string[]
+  let root: HTMLElement
+
+  beforeEach(async () => {
+    host = createMockHost({ files: THREE, roots: ['/work', '/two', '/three'] })
+    setHost(host)
+    deletes = []
+    for (const method of ['deleteEntries', 'deletePermanently'] as const) {
+      const real = host[method].bind(host)
+      host[method] = (targets, onProgress) => {
+        deletes.push(...targets)
+        return real(targets, onProgress)
+      }
+    }
+    await restoreWorkspace([])
+    root = mount(FileTree)
+    await flush()
+  })
+
+  const items = (): string[] =>
+    [...document.body.querySelectorAll<HTMLElement>('[role=menuitem]')].map((el) =>
+      el.textContent.replace(/\s+/g, ' ').trim(),
+    )
+
+  /** Selects the rows (the first plainly, the rest with Ctrl) and right-clicks the last. */
+  async function menuOn(...rows: string[]): Promise<void> {
+    for (const [index, path] of rows.entries()) {
+      click(rowEl(root, path), { ctrlKey: index > 0 })
+      await flush()
+    }
+    rowEl(root, rows.at(-1) ?? '').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }),
+    )
+    await flush()
+  }
+
+  async function choose(label: RegExp): Promise<void> {
+    const found = [...document.body.querySelectorAll<HTMLElement>('[role=menuitem]')].find((el) =>
+      label.test(el.textContent),
+    )
+    if (found === undefined) throw new Error(`no item ${label.source} in ${items().join(', ')}`)
+    found.click()
+    await flush()
+  }
+
+  it('offers only to remove them when only workspace folders are selected (ISC-818)', async () => {
+    await openPath('/two/x.md')
+    await menuOn('/two', '/three')
+    expect(items()).toEqual(['Remove 2 Folders from Workspace'])
+    await choose(/Remove 2 Folders/)
+
+    expect(workspaceRoots.value).toEqual(['/work'])
+    expect(host.roots).toEqual(['/work'])
+    expect(deletePrompt.value).toBeNull()
+    expect(deletes).toEqual([])
+    expect(host.files.has('/two/x.md') && host.files.has('/three/y.md')).toBe(true)
+    const { allDocuments } = await import('@/documents/store')
+    expect(allDocuments().map((doc) => doc.path)).toEqual(['/two/x.md'])
+    expect(selectedPlaces.value).toEqual([])
+  })
+
+  it('counts all of them, and goes on past one that cannot be removed (ISC-818)', async () => {
+    const real = host.removeRoot.bind(host)
+    host.removeRoot = (path) => (path === '/two' ? Promise.reject(new Error('no')) : real(path))
+    await menuOn('/work', '/two', '/three')
+    expect(items()).toEqual(['Remove 3 Folders from Workspace'])
+    await choose(/Remove 3 Folders/)
+    expect(workspaceRoots.value).toEqual(['/two'])
+    expect(toasts.messages).toEqual(['Could not remove the folder: no'])
+  })
+
+  it('keeps the usual menu for one workspace folder, with no Delete (ISC-818)', async () => {
+    await menuOn('/two')
+    expect(items()).toContain('Remove Folder from Workspace')
+    expect(items().filter((item) => item.startsWith('Delete'))).toEqual([])
+  })
+
+  it.each([
+    ['no file', ['/two', '/work/dest']],
+    ['one file', ['/two', '/work/a.md']],
+  ])('opens no menu on a mixed selection with %s (ISC-819)', async (_what, rows) => {
+    await menuOn(...rows)
+    expect(items()).toEqual([])
+    expect(paths()).toEqual(rows)
+  })
+
+  it('offers Open All alone on a mixed selection with two files (ISC-819)', async () => {
+    await menuOn('/two', '/work/a.md', '/work/b.md')
+    expect(items()).toEqual(['Open All Enter'])
+    await choose(/Open All/)
+    const { allDocuments } = await import('@/documents/store')
+    expect(allDocuments().map((doc) => doc.path)).toEqual(['/work/a.md', '/work/b.md'])
+  })
+
+  it.each([
+    ['one workspace folder', ['/two']],
+    ['several', ['/two', '/three']],
+    ['one among files', ['/work/a.md', '/work/b.md', '/two']],
+    ['one with one file', ['/two', '/work/a.md']],
+  ])('deletes nothing on Delete or Shift+Delete with %s (ISC-820)', async (_what, rows) => {
+    for (const [index, path] of rows.entries()) {
+      click(rowEl(root, path), { ctrlKey: index > 0 })
+      await flush()
+    }
+    keydown(root, 'Delete')
+    keydown(root, 'Delete', { shiftKey: true })
+    await flush()
+    const warning = 'Workspace folders are not deleted: use Remove Folder from Workspace.'
+    expect(toasts.all).toEqual([
+      { level: 'warning', message: warning },
+      { level: 'warning', message: warning },
+    ])
+    expect(deletePrompt.value).toBeNull()
+    expect(deletes).toEqual([])
+    expect(workspaceRoots.value).toHaveLength(3)
   })
 })
 

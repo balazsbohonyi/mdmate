@@ -222,14 +222,16 @@ describe('asking before a permanent delete (ISC-793)', () => {
     expect(calls.bin).not.toHaveBeenCalled()
   })
 
-  it('has the host refuse a workspace folder, without asking', async () => {
+  it('leaves a workspace folder alone, with a warning and no question', async () => {
     const calls = spies()
     select('/work')
     press('Delete', true)
     await flush()
     expect(question()).toBeNull()
     expect(calls.bin).not.toHaveBeenCalled()
-    expect(toasts.last).toContain('Could not delete work')
+    expect(calls.permanent).not.toHaveBeenCalled()
+    expect(toasts.last).toContain('use Remove Folder from Workspace')
+    expect(toasts.lastLevel).toBe('warning')
     expect(host.files.has('/work/one.md')).toBe(true)
   })
 })

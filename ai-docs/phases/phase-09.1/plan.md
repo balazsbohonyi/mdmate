@@ -794,6 +794,16 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 
 **Done when:** fail-first tests pass, the real-app test run is done, and the checks are green. Closes ISC-816, ISC-817.
 
+## P9.1-T56: No Delete when workspace folders are selected
+
+**Decisions:** only workspace folders selected: the menu holds Remove N Folders from Workspace. Mixed: no Delete and no Remove, Open All for two or more files, otherwise no menu. Delete and Shift+Delete warn.
+
+**How:** `FileTree.vue` (the menu), `features/tree/ops.ts` (the keys), a loop over `removeRootFolder`. Rust keeps refusing a root. ISC-591 and ISC-594 are reworded here.
+
+**Tests:** `tests/features/treeSelection.test.ts`, `treeMenu.test.ts`, `fileOps.test.ts`.
+
+**Done when:** fail-first tests pass, the real-app test run is done, and the checks are green. Closes ISC-818 to ISC-821.
+
 ## Follow-ups on done tasks (2026-11-22)
 
 Not tasks. Each one reopens or adds the claim named, fails its probe on the old code first, and is committed as `[P9.1-Tn] ...` with the tag of the task it amends.

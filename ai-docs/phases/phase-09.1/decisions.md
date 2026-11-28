@@ -483,6 +483,12 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 
 - A `settings.json` that already held an entry with `*` elsewhere than a leading `*.` is now refused, so the list falls back to its default. Such an entry matched nothing on Windows before.
 
+## P9.1-T56: Workspace folders and Delete (2026-11-27)
+
+- `selectedTargets` returns the selected root paths, each once, instead of a count. The "left out" note is gone: nothing is deleted when a root is selected.
+- `requestDelete` on a root warns instead of calling the host, so the error toast is gone. Rust still refuses a root (ISC-796). One test in `deletePermanent.test.ts` changed with it.
+- The menu checks went into `treeSelection.test.ts`; `treeMenu.test.ts`, named in the plan, did not change.
+
 ## P9.1-T54 to T56: real-app run (2026-11-27)
 
 - **Load theirs gave no reason.** The conflict notice does not show `saveError`, so a refusal is told in a warning again.
@@ -491,6 +497,7 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 
 ## P9.1: follow-ups before the commit (2026-11-27)
 
+- **Owner checks.** The owner ran the four UAT steps left over, accepted ISC-815, ISC-817 and ISC-821, and kept the wording of ISC-813.
 - **Conflict notice.** Now "changed on disk and no longer matches your text", for every conflict, since it holds with or without edits.
 - **Restart notice.** One notice for each file. A refused file gives the host's reason; any other failure still says "could not be opened".
 

@@ -220,9 +220,9 @@ export async function moveRows(paths: readonly string[], folder: string): Promis
 /**
  * What a delete or a move acts on: the selected rows, each path once, without a workspace folder
  * (which is not deleted or moved here) and without a row inside another selected row, which the
- * outer one takes along. `roots` counts the workspace folders that were left out.
+ * outer one takes along. `roots` holds the selected workspace folders, each once.
  */
-export function selectedTargets(): { paths: string[]; roots: number } {
+export function selectedTargets(): { paths: string[]; roots: string[] } {
   const places = selectedPlaces.value
   const isRoot = (place: Place): boolean =>
     workspaceRoots.value.some((root) => samePath(root, place.path))
@@ -230,7 +230,8 @@ export function selectedTargets(): { paths: string[]; roots: number } {
     places.filter((place) => !isRoot(place)),
     pathKey,
   )
-  return { paths: rest.map((place) => place.path), roots: places.filter(isRoot).length }
+  const roots = new Map(places.filter(isRoot).map((place) => [pathKey(place.path), place.path]))
+  return { paths: rest.map((place) => place.path), roots: [...roots.values()] }
 }
 
 /** The tabs that show a file, or any file under a folder, and how many hold unsaved edits (ISC-228). */
@@ -267,14 +268,18 @@ export interface DeletePrompt {
 }
 export const deletePrompt = shallowRef<DeletePrompt | null>(null)
 
+/** A workspace folder leaves the workspace; nothing in the tree deletes it. */
+function keepRoots(): Promise<void> {
+  reportWarning('Workspace folders are not deleted: use Remove Folder from Workspace.')
+  return Promise.resolve()
+}
+
 /**
  * Asks before deleting a file or folder. Nothing is deleted until `confirmDelete`. A workspace
- * root skips the question: it is refused, and the refusal says to use Remove Folder.
+ * root gets no question: a warning says to use Remove Folder.
  */
 export function requestDelete(path: string, permanent = false): Promise<void> {
-  if (workspaceRoots.value.some((root) => samePath(root, path))) {
-    return deletePaths([path], permanent)
-  }
+  if (workspaceRoots.value.some((root) => samePath(root, path))) return keepRoots()
   const row = treeRows.value.find(
     (r) => (r.kind === 'file' || r.kind === 'folder') && samePath(r.path, path),
   )
@@ -564,19 +569,14 @@ export const TREE_DELETE_PERMANENTLY_KEYS = `Shift+${TREE_DELETE_KEY}`
 
 /**
  * Asks to delete the selected rows, for the Delete key and the menu: one row as it always did, and
- * several with a single question. A workspace folder among them is left out with a note.
+ * several with a single question. With a workspace folder among them nothing is deleted.
  */
 export function deleteSelected(permanent = false): Promise<void> {
   const path = selectedPath.value
   if (path === null) return Promise.resolve()
-  if (selectedPlaces.value.length <= 1) return requestDelete(path, permanent)
   const { paths, roots } = selectedTargets()
-  if (paths.length === 0) return requestDelete(path, permanent)
-  if (roots > 0) {
-    reportWarning(
-      `${String(roots)} workspace folder${roots === 1 ? ' was' : 's were'} left out: use Remove Folder from Workspace.`,
-    )
-  }
+  if (roots.length > 0) return keepRoots()
+  if (selectedPlaces.value.length <= 1) return requestDelete(path, permanent)
   const [only] = paths
   if (paths.length === 1 && only !== undefined) return requestDelete(only, permanent)
   requestDeleteMany(paths, permanent)
