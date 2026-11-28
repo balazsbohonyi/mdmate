@@ -18,8 +18,9 @@ import {
  * Rust). A question per root is asked when a root opens or goes, when the window gets the focus
  * back, when mdmate saves, creates, renames, deletes or moves a file, and when Rust says an open
  * folder changed. Questions that arrive close together are one, though triggers that keep
- * coming never hold one back for long. An answer is shown unless one to a newer question already is,
- * and a root that was removed meanwhile is dropped.
+ * coming never hold one back for long. One question per root is out at a time: what asks meanwhile
+ * leads to one more question once the answer is in. An answer for a root that was removed, or from
+ * before git was turned off, is dropped.
  *
  * With `git.enabled` off the host is not asked at all and nothing is colored. A call that fails is
  * the same as git saying nothing: no row is colored and nothing is shown. `.git/` is not watched,
@@ -62,12 +63,8 @@ export function gitPending(path: string): boolean {
 
 /** The index of each root's report, by the root's key. */
 const indexes = shallowRef<ReadonlyMap<string, GitIndex>>(new Map())
-/** How many questions have gone out. Each one is known by this count. */
-let questions = 0
-/** Per root asked about, the question whose answer was shown last, or 0 before the first. */
-const shown = new Map<string, number>()
-/** No answer to a question up to this one counts: the reports were thrown away since. */
-let forgotten = 0
+/** The question out for each root, by the root's key. `again`: asked about once more meanwhile. */
+const out = new Map<string, { again: boolean }>()
 /** The wait after the newest trigger, and the one that began with the first still unasked. */
 let timer: ReturnType<typeof setTimeout> | undefined
 let deadline: ReturnType<typeof setTimeout> | undefined
@@ -97,11 +94,31 @@ function branchesOf(report: GitReport): ReadonlyMap<string, string> {
   )
 }
 
-/** Asks for the status of one root, and shows the answer unless a newer one is shown already. */
+function isOpen(key: string): boolean {
+  return workspaceRoots.value.some((open) => pathKey(open) === key)
+}
+
+/** The question that follows an answer, for what asked while the first one was out. */
+async function askAgain(root: string): Promise<void> {
+  await settledRuntime()
+  if (!settings.git.enabled || !isOpen(pathKey(root))) return
+  await ask(root)
+  refreshed()
+}
+
+/**
+ * Asks for the status of one root and shows the answer. While a question about the root is out, only
+ * notes that another is wanted.
+ */
 async function ask(root: string): Promise<void> {
   const key = pathKey(root)
-  const mine = ++questions
-  if (!shown.has(key)) shown.set(key, 0)
+  const running = out.get(key)
+  if (running !== undefined) {
+    running.again = true
+    return
+  }
+  const question = { again: false }
+  out.set(key, question)
   const folders = [
     ...new Set(
       expandedPlaces.value
@@ -120,15 +137,17 @@ async function ask(root: string): Promise<void> {
     // Git has nothing to say, or the root went away. Either way the names stay plain, with no note.
     index = undefined
   }
-  if (mine <= Math.max(shown.get(key) ?? 0, forgotten)) return
-  if (!workspaceRoots.value.some((open) => pathKey(open) === key)) return
-  shown.set(key, mine)
+  // Forgotten meanwhile: the root went, or the reports were thrown away.
+  if (out.get(key) !== question) return
+  out.delete(key)
+  if (!isOpen(key)) return
   setIndex(key, index)
   branches.set(key, named)
   const first = !answered.has(key)
   answered.add(key)
   // A folder that just opened is told about at once, not after the slowest of the others.
   if (first) refreshed()
+  if (question.again) void askAgain(root)
 }
 
 /** Asks now for every root, or clears everything when git is off. */
@@ -137,16 +156,16 @@ async function refreshNow(): Promise<void> {
   await settledRuntime()
   const roots = workspaceRoots.value
   const open = new Set(roots.map(pathKey))
-  for (const key of [...shown.keys()]) {
+  for (const key of new Set([...answered, ...out.keys()])) {
     if (open.has(key)) continue
     // A root that is gone: its report goes, and an answer still on its way is dropped.
-    shown.set(key, questions)
+    out.delete(key)
     setIndex(key, undefined)
     branches.delete(key)
     answered.delete(key)
   }
   if (!settings.git.enabled) {
-    forgotten = questions
+    out.clear()
     if (indexes.value.size > 0) indexes.value = new Map()
     branches.clear()
     answered.clear()
@@ -179,8 +198,7 @@ export function requestGitRefresh(): void {
 /** Forgets every report and cancels what is waiting. */
 function resetGit(): void {
   stopWaiting()
-  forgotten = questions
-  shown.clear()
+  out.clear()
   indexes.value = new Map()
   branches.clear()
   answered.clear()

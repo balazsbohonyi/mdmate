@@ -21,7 +21,7 @@ import {
   saveDocument,
 } from '@/documents/store'
 import { buildGitIndex, type GitIndex, type GitLook } from '@/features/tree/gitModel'
-import { GIT_DEBOUNCE_MS, gitLook } from '@/features/tree/gitStore'
+import { GIT_DEBOUNCE_MS, gitLook, onGitRefreshed } from '@/features/tree/gitStore'
 import { commitNaming, deleteRow, moveRow, renameRow } from '@/features/tree/ops'
 import FileTree from '@/features/tree/FileTree.vue'
 import { pathKeyer } from '@/features/tree/model'
@@ -474,38 +474,103 @@ describe('what asks for the status (ISC-657)', () => {
     expect(host.gitCalls.length).toBeGreaterThan(before)
   })
 
-  it('drops an answer that is older than a newer question', async () => {
+  /** Starts a host whose git answers only when the test says so, in the order asked. */
+  function startHeld(roots: string[] = ['/work']): ((value: GitReport) => void)[] {
     const answers: ((value: GitReport) => void)[] = []
     start({
+      files: { ...FILES, '/more/x.md': '# x' },
+      roots,
       git: () =>
         new Promise<GitReport>((resolve) => {
           answers.push(resolve)
         }),
     })
+    return answers
+  }
+
+  const saying = (path: string, status: GitStatusName): GitReport => ({
+    repos: ['/work'],
+    branches: [null],
+    entries: [entry(path, status)],
+  })
+
+  async function showHeld(): Promise<void> {
     await restoreWorkspace([], [{ root: '/work', path: '/work' }])
     mountTree()
     await tick()
+  }
+
+  async function focusTimes(times: number): Promise<void> {
+    for (let n = 0; n < times; n++) {
+      window.dispatchEvent(new Event('focus'))
+      await tick()
+    }
+  }
+
+  it('keeps one question out for a root, and asks once more after its answer', async () => {
+    const answers = startHeld()
+    await showHeld()
+    await focusTimes(3)
     expect(answers.length).toBe(1)
-    // A second question goes out while the first is still unanswered.
-    window.dispatchEvent(new Event('focus'))
+    let told = 0
+    const stop = onGitRefreshed(() => told++)
+    answers[0]?.(saying('/work/new.md', 'untracked'))
+    await settle()
+    expect(lookOf('/work/new.md')).toBe('untracked')
+    expect(answers.length).toBe(2)
+    const before = told
+    answers[1]?.(saying('/work/mod.md', 'modified'))
+    await settle()
+    stop()
+    // The answer to the question that followed is shown and told about too.
+    expect(lookOf('/work/mod.md')).toBe('modified')
+    expect(lookOf('/work/new.md')).toBeUndefined()
+    expect(told).toBeGreaterThan(before)
+    await tick(5000)
+    expect(answers.length).toBe(2)
+  })
+
+  it('sends one question while git does not answer, however long the triggers go on', async () => {
+    const answers = startHeld()
+    await showHeld()
+    for (let n = 0; n < 100; n++) {
+      window.dispatchEvent(new Event('focus'))
+      await vi.advanceTimersByTimeAsync(100)
+    }
+    await settle()
+    expect(answers.length).toBe(1)
+  })
+
+  it('asks two slow roots once more each, and then stops', async () => {
+    const answers = startHeld(['/work', '/more'])
+    await showHeld()
+    expect(answers.length).toBe(2)
+    await focusTimes(1)
+    expect(answers.length).toBe(2)
+    for (let n = 0; n < 4; n++) {
+      answers[n]?.(saying('/work/mod.md', 'modified'))
+      await settle()
+    }
+    await tick(5000)
+    expect(answers.length).toBe(4)
+  })
+
+  it('drops an answer from before git was turned off', async () => {
+    const answers = startHeld()
+    await showHeld()
+    settings.git.enabled = false
+    await tick()
+    settings.git.enabled = true
     await tick()
     expect(answers.length).toBe(2)
-    // The newer answer arrives first, then the older one.
-    answers[1]?.({
-      repos: ['/work'],
-      branches: [null],
-      entries: [entry('/work/mod.md', 'modified')],
-    })
+    answers[1]?.(saying('/work/mod.md', 'modified'))
     await settle()
-    expect(lookOf('/work/mod.md')).toBe('modified')
-    answers[0]?.({
-      repos: ['/work'],
-      branches: [null],
-      entries: [entry('/work/new.md', 'untracked')],
-    })
+    answers[0]?.(saying('/work/new.md', 'untracked'))
     await settle()
     expect(lookOf('/work/mod.md')).toBe('modified')
     expect(lookOf('/work/new.md')).toBeUndefined()
+    await tick(5000)
+    expect(answers.length).toBe(2)
   })
 
   it('asks although triggers keep coming closer together than the wait', async () => {
@@ -522,29 +587,6 @@ describe('what asks for the status (ISC-657)', () => {
     expect(host.gitCalls.length - before).toBeGreaterThanOrEqual(1)
     expect(host.gitCalls.length - before).toBeLessThanOrEqual(3)
     expect(lookOf('/work/clean.md')).toBe('modified')
-  })
-
-  it('shows an answer although a newer question is still out', async () => {
-    const answers: ((value: GitReport) => void)[] = []
-    start({
-      git: () =>
-        new Promise<GitReport>((resolve) => {
-          answers.push(resolve)
-        }),
-    })
-    await restoreWorkspace([], [{ root: '/work', path: '/work' }])
-    mountTree()
-    await tick()
-    window.dispatchEvent(new Event('focus'))
-    await tick()
-    expect(answers.length).toBe(2)
-    answers[0]?.({
-      repos: ['/work'],
-      branches: [null],
-      entries: [entry('/work/new.md', 'untracked')],
-    })
-    await settle()
-    expect(lookOf('/work/new.md')).toBe('untracked')
   })
 
   it('drops an answer for a root that was removed meanwhile', async () => {

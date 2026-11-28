@@ -519,8 +519,9 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 - **Window.** The title bar counts as showing when the top edge is on a monitor, or at most 16 pixels above it.
 - **Git.** A question is held back 2 seconds at most. Several can be out at once; under steady triggers that is new, since nothing was asked then before. Rust runs 4 git processes at once at most and the rest wait, with no limit on how many wait. Each answer is shown unless a newer one already is. One question out per root was left to the owner.
 
-## P9.1: folders that hold a workspace folder (2026-11-28)
+## P9.1: folders that hold a workspace folder, and git (2026-11-28)
 
 - **Refused, not followed.** A rename or move of such a folder is refused. Carrying the workspace folder to its new path would mean rewriting `workspace.json`, the grants and the watchers.
 - **One check.** Rust `refuse_holder` serves rename, move, both deletes and a replacing copy. The page hides the actions through `holdsRoot`; Rust stays the backstop for what the page cannot see, such as a link.
 - **Replacing copy.** The question about a taken name still offers Replace; choosing it for such a folder reports the item as not copied.
+- **Git.** One question per root is out. The one that follows asks only its own root, since asking all roots again would let two slow roots trigger each other for good. A run is stopped after 20 seconds, so a question ends.

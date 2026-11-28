@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 819/832
+progress: 820/833
 started: 2026-11-07T00:30:52Z
 updated: 2026-11-28T03:30:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -725,7 +725,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-654 | bash | call the command for an open root, for a path outside every root, with git off, with git missing, and for a root in no repository | the open root answers with its statuses, the outside path is refused, and the other three answer with nothing | pnpm test:rust git::command | derived: reported-by-owner | | |
 | ISC-655 | bash | read the three theme files, the token list, the usage texts and the contrast pairs | the five tokens exist in each theme and in the theme editor's sidebar group, the first four reach 4.5 and ignored 3 on the sidebar and its selected row | pnpm test:web tests/styles/themes.test.ts tests/lib/themes.test.ts tests/lib/themeTokenUsage.test.ts tests/styles/tokenUse.test.ts | derived: reported-by-owner | | |
 | ISC-656 | bash | mount the tree with a fake host that returns each status, an ignored folder with children, a tracked folder with one change, an untracked folder, and only an ignored child | the rows carry the red (untracked), green (added), blue, orange (conflicted) and muted classes, children of an ignored folder are muted, a changed folder is blue, an untracked folder is red, and an ignored child colors no parent | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner | | |
-| ISC-657 | bash | drive the tree store with a fake host through a root open, a focus event, a save, a rename, a delete and a watcher event, and answer two requests in and out of order, keep triggering faster than the wait | each event asks for a status, calls are debounced, a call goes out while the triggers go on, and only a reply older than the shown one is dropped | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner | | |
+| ISC-657 | bash | drive the tree store with a fake host through a root open, a focus event, a save, a rename, a delete and a watcher event, and remove a root and turn git off with a request out, keep triggering faster than the wait | each event asks for a status, calls are debounced, a call goes out while the triggers go on, and those late replies are dropped | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner | | |
 | ISC-658 | bash | mount a root with two repositories, change one repository's answer and refresh | each repository's rows follow its own answer and the other's rows do not change | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner | | |
 | ISC-659 | bash | turn `git.enabled` off, then answer with git not found | no row has a status class and no toast or note appears | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner | | |
 | ISC-660 | manual | the owner opens a root of several repositories in `pnpm tauri dev` in Dark, Light and Sepia, selects colored rows, commits in a terminal and switches back | the colors read well, the selected row stays readable, and the tree updates after the switch | Owner review in the real window | derived: reported-by-owner | | |
@@ -901,6 +901,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-831 | bash | rename and move a folder with a workspace folder in it, and copy over such a folder and over a workspace folder with Replace | each is refused, nothing is recycled and the file inside stays | pnpm test:rust holds; pnpm test:web tests/features/treeHolder.test.ts | derived: found-in-review | critical | |
 | ISC-832 | bash | open the menu on such a folder, on a workspace folder seen inside another, on an ordinary folder, and on selections with one and one or two files | no Rename or Delete on the first two; both on the ordinary one; no menu, then Open All alone | pnpm test:web tests/features/treeHolder.test.ts | derived: reported-by-owner |  | |
 | ISC-833 | bash | press Delete, Shift+Delete and F2 on such a folder, and move it and a workspace folder | a warning each time, no question, no name box, and the host is not asked to move | pnpm test:web tests/features/treeHolder.test.ts | derived: reported-by-owner |  | |
+| ISC-834 | bash | with a git that answers only when told, trigger repeatedly with one root and with two | one request per root until its reply, then one more, then none | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner |  | |
 
 ## Features
 
@@ -1785,7 +1786,8 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - [x] ISC-654: A command takes a root, checks it against the open roots, and returns the status of every path under it, or nothing when git is off, not found, or the root is in no repository.
 - [x] ISC-655: Five theme tokens (git added, untracked, conflicted, modified, ignored) exist in Dark, Light and Sepia and in the theme editor's sidebar group with usage text; the first four read at 4.5:1 or more, and ignored at 3:1 or more, on the sidebar and on its selected row.
 - [x] ISC-656: The tree draws an untracked file or folder red, an added one green, a changed one blue, a conflicted one orange and an ignored one muted, everything inside an ignored folder muted, and a folder that holds a change blue unless it has a status of its own, when it has that one; ignored never colors a parent.
-- [x] ISC-657: Status is read when a root opens or is restored, when the window regains focus, after mdmate creates, saves, renames, deletes or moves a file, and on a tree-watcher event; the calls are debounced but never held back for more than 2 seconds, and a reply is dropped when the reply to a newer request is already shown.
+- [x] ISC-657: Status is read when a root opens or is restored, when the window regains focus, after mdmate creates, saves, renames, deletes or moves a file, and on a tree-watcher event; the calls are debounced but never held back for more than 2 seconds, and a reply for a removed root, or to a request made before git was turned off, is dropped.
+- [x] ISC-834: One status request per root is out at a time; whatever asks meanwhile leads to exactly one more request once the reply is in.
 - [x] ISC-658: In a root that holds several repositories each is colored from its own status, and a change in one repository updates only its rows at the next refresh.
 - [x] ISC-659: With `git.enabled` off, or git not found, no row is colored and nothing is said.
 - [x] ISC-660: The owner finds the colors right in the real window in Dark, Light and Sepia, on a root that holds several repositories, on a selected row, and after a commit made in a terminal and a switch back to mdmate.
@@ -2032,8 +2034,10 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: refined: ISC-657 (P9.1-T28, review). It said a reply older than a newer request is dropped, so under steady triggers no reply was shown; together with a wait that restarted on each trigger, git colors stayed stale. Reopened and closed again.
 - 2026-11-28: added ISC-831 (owner: "address the still open issues"): rename and move had no check for a folder holding a workspace folder. A replacing copy could recycle such a folder too, found while fixing this.
 - 2026-11-28: added ISC-832 and ISC-833 (owner: "address the still open issues"): the tree offered a Delete that was then refused.
+- 2026-11-28: added ISC-834 and refined: ISC-657 (P9.1-T28, owner: "address the still open issues"). With one request per root out at a time no reply can overtake a newer one, so the claim names the replies that are still dropped.
 
 ## Verification
+- ISC-834, ISC-657 (2026-11-28): `tests/features/treeGit.test.ts`; the three checks of one request per root failed on the old code. Not run in the real app.
 - ISC-832, ISC-833 (2026-11-28): `tests/features/treeHolder.test.ts`; the checks of the new behaviour failed on the old code. Real app, Windows 11 debug build: the menu of such a folder had no Rename or Delete, and F2 and Shift+Delete warned. The drag was not run there.
 - ISC-831 (2026-11-28): `tests/features/treeHolder.test.ts`, `rename_and_move_refuse_a_folder_that_holds_a_workspace_folder` and `copy_replace_refuses_a_folder_that_holds_or_is_a_workspace_folder`; they failed on the old code. Real app, Windows 11 debug build: Rust refused a rename and a move sent past the page. The replacing copy was not run there.
 - ISC-657 (2026-11-28): `tests/features/treeGit.test.ts`; the two new checks failed on the old code. Not run in the real app.

@@ -838,3 +838,4 @@ Same rules as the table above.
 | Git colours stayed stale while files kept changing | P9.1-T28 | ISC-657 reworded | `features/tree/gitStore.ts` |
 | A rename, a move or a replacing copy could take a workspace folder along | P9.1-T50 | ISC-831 | `refuse_holder` in `workspace/ops.rs`; `mock.ts` |
 | The tree offered Delete and Rename that were then refused | P9.1-T56 | ISC-832, ISC-833 | `holdsRoot` in `features/tree/ops.ts`, `FileTree.vue` |
+| Slow git calls piled up | P9.1-T28 | ISC-834; ISC-657 reworded | `features/tree/gitStore.ts` |
