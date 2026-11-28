@@ -14,10 +14,13 @@ use std::sync::{Mutex, PoisonError};
 pub(crate) const MIN_WIDTH: u32 = 480;
 pub(crate) const MIN_HEIGHT: u32 = 320;
 
-/// How much of the window has to lie on a monitor for it to count as reachable: enough to see and
-/// grab its title bar. Less than this, and the window is brought back to a monitor.
+/// How much of the window has to lie on a monitor for it to count as reachable. Less than this,
+/// and the window is brought back to a monitor.
 const REACH_WIDTH: i64 = 100;
 const REACH_HEIGHT: i64 = 50;
+
+/// How far above a monitor the window's top edge may be with the title bar still there to grab.
+const TOP_SLACK: i64 = 16;
 
 /// Where the window is, in physical pixels. A maximised window carries its normal bounds, and
 /// `maximized` says to maximise it once they are set.
@@ -64,11 +67,22 @@ fn reach(saved: &Geometry, monitor: &Area) -> (i64, i64) {
     )
 }
 
+/// Whether the title bar, the strip along the window's top edge, can be grabbed on a monitor.
+fn title_shows(saved: &Geometry, monitor: &Area) -> bool {
+    let top = i64::from(saved.y);
+    let from = i64::from(monitor.y);
+    let (across, _) = reach(saved, monitor);
+    across >= REACH_WIDTH.min(i64::from(saved.width))
+        && top >= from - TOP_SLACK
+        && top < from + i64::from(monitor.height)
+}
+
 /// What a saved window becomes on the monitors there are now (the first one is the primary).
 ///
-/// A window that is still reachable on a monitor and fits on it stays where it was. One that lies
-/// on no monitor (the one it was on is unplugged), or is larger than the monitor it is on, is
-/// centred on a monitor at its saved size reduced to fit. The size never goes below the minimum.
+/// A window that is still reachable on a monitor, shows its title bar on one and fits stays where it
+/// was. One that lies on no monitor (the one it was on is unplugged), has its title bar off every
+/// monitor, or is larger than the monitor it is on, is centred on a monitor at its saved size
+/// reduced to fit. The size never goes below the minimum.
 pub(crate) fn fit(saved: Geometry, monitors: &[Area]) -> Geometry {
     let width = saved.width.max(MIN_WIDTH);
     let height = saved.height.max(MIN_HEIGHT);
@@ -91,8 +105,9 @@ pub(crate) fn fit(saved: Geometry, monitors: &[Area]) -> Geometry {
         }
     }
     let (across, down) = reach(&saved, best);
-    let reachable =
-        across >= REACH_WIDTH.min(i64::from(width)) && down >= REACH_HEIGHT.min(i64::from(height));
+    let reachable = across >= REACH_WIDTH.min(i64::from(width))
+        && down >= REACH_HEIGHT.min(i64::from(height))
+        && monitors.iter().any(|monitor| title_shows(&saved, monitor));
     let monitor = if reachable { best } else { first };
     let fits = width <= monitor.width && height <= monitor.height;
     if reachable && fits {
@@ -264,6 +279,22 @@ mod tests {
         assert_eq!(fit(saved, &[MAIN]), window(410, 160, 1100, 720));
         let saved = window(300, 1030, 1100, 720);
         assert_eq!(fit(saved, &[MAIN]), window(410, 160, 1100, 720));
+    }
+
+    #[test]
+    fn a_window_whose_title_bar_is_above_the_screen_is_brought_back() {
+        // Most of it still shows, but the strip that moves it does not.
+        for y in [-600, -40] {
+            let saved = window(300, y, 1100, 720);
+            assert_eq!(fit(saved, &[MAIN]), window(410, 160, 1100, 720), "y {y}");
+        }
+        // A few pixels over the top leave enough of the strip to grab.
+        let saved = window(300, -8, 1100, 720);
+        assert_eq!(fit(saved, &[MAIN]), saved);
+        // The strip may show on another monitor than the one that holds most of the window.
+        let above = monitor(0, -1040, 1920, 1040);
+        let saved = window(300, -100, 1100, 720);
+        assert_eq!(fit(saved, &[MAIN, above]), saved);
     }
 
     #[test]

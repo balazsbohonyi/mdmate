@@ -516,3 +516,4 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 
 - **Recycle Bin and workspace folders.** The check the permanent delete had moved into `delete_targets`, so both deletes share it. Rename and move of such a folder are not covered; they wait for the owner.
 - **Preset in use.** A rename now writes only `fonts.preset`. With unsaved `settings.json` edits the whole rename or delete waits for the question, so the file is not touched before the answer. The saved file is read again before the work runs.
+- **Window.** The title bar counts as showing when the top edge is on a monitor, or at most 16 pixels above it.

@@ -834,3 +834,4 @@ Same rules as the table above.
 | A repeated or early failure toast vanished, and Quick Open showed none | P9.1-T35 | ISC-338, ISC-707 | `src/shell/toasts.ts`, `reportOpenFailures` in `src/documents/store.ts`, `PaletteHost.vue`, `eslint.config.js`; commit after P9.1-T54 |
 | A recycled folder took a workspace folder inside it along | P9.1-T50 | ISC-827 | one check in `delete_targets` (`workspace/ops.rs`) for both deletes; `mock.ts` |
 | Renaming the preset in use dropped the overrides, and a cancelled question left it missing | P9.1-T40 | ISC-828, ISC-829 | `features/fontPresets/manage.ts`, `features/settings/store.ts` |
+| A window could come back with its title bar off every screen | P9.1-T17 | ISC-830 | `src-tauri/src/window_state.rs` |
