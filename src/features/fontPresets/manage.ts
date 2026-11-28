@@ -1,5 +1,9 @@
 import { describe, errorKind } from '@/documents/store'
-import { requestFontPreset } from '@/features/settings/store'
+import {
+  holdPresetFileWork,
+  requestFontPreset,
+  requestSettingChange,
+} from '@/features/settings/store'
 import {
   checkPresetDisplayName,
   copyPresetLabel,
@@ -177,7 +181,17 @@ export async function updateFontPresetFromCurrent(id: string): Promise<boolean> 
   return saved
 }
 
-/** Renames a custom preset (updating both its `name` field and filename stem). */
+/** The file stem a rename to `label` gives the preset now in `currentId`. */
+function renamedStem(currentId: string, label: string): string {
+  const others = new Set(fontPresetFileNames().map(presetSlotKey))
+  others.delete(presetSlotKey(currentId))
+  return presetStem(label, others)
+}
+
+/**
+ * Renames a custom preset (updating both its `name` field and filename stem). Renaming the preset in
+ * use waits for the question about unsaved `settings.json` edits, and then answers with the old id.
+ */
 export async function renameFontPreset(id: string, rawName: string): Promise<Checked<string>> {
   if (isBuiltInFontPreset(presetSlotKey(id))) {
     return { ok: false, why: 'A built-in preset cannot be renamed.' }
@@ -193,14 +207,20 @@ export async function renameFontPreset(id: string, rawName: string): Promise<Che
   const inUse = presetSlotKey(settings.fonts.preset) === presetSlotKey(currentId)
   const nextData: FontPresetWriteData = { ...rawDataOf(currentId), name: label }
   const nextText = serializeFontPreset(nextData)
+  const next = renamedStem(currentId, label)
+  if (
+    inUse &&
+    next !== currentId &&
+    (await holdPresetFileWork(next, () => renameFontPreset(currentId, label)))
+  ) {
+    return { ok: true, value: currentId }
+  }
 
   const outcome = await holdFontPresetNotices(async () => {
     const stem = await enqueueFontPresetJob(async (): Promise<string | null> => {
       try {
         const host = await getHost()
-        const others = new Set(fontPresetFileNames().map(presetSlotKey))
-        others.delete(presetSlotKey(currentId))
-        const target = presetStem(label, others)
+        const target = renamedStem(currentId, label)
         await host.fontPresetWrite(currentId, nextText, false)
         if (target !== currentId) {
           await host.fontPresetRename(currentId, target)
@@ -214,7 +234,8 @@ export async function renameFontPreset(id: string, rawName: string): Promise<Che
       }
     })
     if (stem !== null && inUse && stem !== currentId) {
-      await requestFontPreset(stem)
+      // Only the name changed, so the font overrides stay.
+      await requestSettingChange('fonts.preset', stem)
     }
     return stem
   })
@@ -223,13 +244,22 @@ export async function renameFontPreset(id: string, rawName: string): Promise<Che
     : { ok: true, value: outcome }
 }
 
-/** Moves a custom preset file to the Recycle Bin; switches active preset to `system` if deleted. */
+/**
+ * Moves a custom preset file to the Recycle Bin; switches active preset to `system` if deleted.
+ * Deleting the preset in use waits for the question about unsaved `settings.json` edits.
+ */
 export async function deleteFontPreset(id: string): Promise<boolean> {
   if (isBuiltInFontPreset(presetSlotKey(id))) return false
   const slot = userPresetSlotOf(id)
   const fileId = slot?.ok === true ? slot.preset.id : (slot?.id ?? id)
   const label = slot?.ok === true ? slot.preset.label : fileId
   const wasActive = presetSlotKey(settings.fonts.preset) === presetSlotKey(fileId)
+  if (
+    wasActive &&
+    (await holdPresetFileWork(DEFAULT_FONT_PRESET, () => deleteFontPreset(fileId)))
+  ) {
+    return false
+  }
   const gone = await holdFontPresetNotices(async () => {
     const done = await enqueueFontPresetJob(async () => {
       try {

@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 813/826
+progress: 815/828
 started: 2026-11-07T00:30:52Z
 updated: 2026-11-28T02:10:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -895,6 +895,8 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-825 | bash | open a file, turn it binary and oversized on disk, ask for the headings | the scan of the file is refused and the headings are those of the tab | pnpm test:web tests/documents/refusedFiles.test.ts and the Rust test `outline_refuses_a_file_that_cannot_be_loaded` | derived: found-in-review |  | |
 | ISC-826 | bash | Save As to .pdf, .OBJ and .png, then to .log | the first three are refused and write nothing, the last is saved | pnpm test:web tests/documents/refusedFiles.test.ts and the Rust test `save_as_refuses_an_ending_that_is_not_opened` | derived: found-in-review |  | |
 | ISC-827 | bash | recycle a file together with a folder that holds a workspace folder, and a link to that folder | the first is refused with nothing moved; the link goes alone | pnpm test:rust delete_refuses_a_folder_that_holds; pnpm test:web tests/features/fileOps.test.ts | derived: found-in-review | critical | |
+| ISC-828 | bash | rename the preset in use with a body font and a size set | both stay and the setting names the new preset | pnpm test:web tests/features/fontPresets.test.ts | derived: found-in-review |  | |
+| ISC-829 | bash | with an unsaved settings.json, rename and delete the preset in use, then cancel, save or discard | cancel changes nothing and says nothing; the other answers do the work and set the preset | pnpm test:web tests/features/fontPresets.test.ts | derived: found-in-review |  | |
 
 ## Features
 
@@ -1531,6 +1533,8 @@ Why: the look must be yours to change without rebuilding, which is why everythin
 - [x] ISC-735: The owner creates, filters, scrolls, updates, renames, and deletes a custom font preset in `pnpm tauri dev` and finds the workflow right.
 - [x] ISC-736: Native `type="search"` cancel buttons are hidden globally in `tokens.css`, and `Search settings` and `Search shortcuts` use the same thin custom `X` clear button as the preset filter.
 - [x] ISC-737: Renaming the active custom font preset never flashes a transient missing-preset error in `fontPresetProblem`.
+- [x] ISC-828: Renaming the font preset in use keeps the font and size overrides.
+- [x] ISC-829: With unsaved edits in `settings.json`, renaming or deleting the font preset in use asks first; Cancel leaves the preset file and the setting as they were.
 - [x] ISC-738: Mounting `FontPresetCards` brings the active preset card into view inside the preset container without scrolling the outer Settings page.
 - [x] ISC-739: The preset container scrollbar thumb is hidden at rest and appears only while scrolling.
 - [x] ISC-740: When the app has 6 or more presets, the preset grid shows 3 cards per row on desktop widths (`@[46rem]:grid-cols-3`).
@@ -2015,8 +2019,10 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-27: ISC-599's probe depended on the real clock: a drag out ends on a 500 ms timer, and one left by an earlier test could end the next test's drag on a slow machine, which is what failed on CI. The test now fakes the clock. The app is unchanged.
 - 2026-11-28: reopened and closed again: ISC-813 (P9.1-T54, review). Opening an open file that could no longer be loaded raised the reason and then switched tabs, which closed it. The tab is now shown first. Added ISC-825 and ISC-826 from the same review.
 - 2026-11-28: added ISC-827 from a review finding in an older task (owner: "address the older bugs"): a delete to the Recycle Bin took a workspace folder inside a deleted folder along.
+- 2026-11-28: added ISC-828 and ISC-829 from review findings in P9.1-T40: renaming the preset in use cleared the overrides, and a rename or delete moved the file before the question about unsaved settings was answered.
 
 ## Verification
+- ISC-828, ISC-829 (2026-11-28): `tests/features/fontPresets.test.ts`; the five new checks failed on the old code. Not run in the real app.
 - ISC-827 (2026-11-28): `delete_refuses_a_folder_that_holds_a_workspace_folder`, which failed on the old code, and `tests/features/fileOps.test.ts`. Real app, Windows 11 debug build: deleting a folder that held a workspace folder showed the refusal and left it and its file on disk.
 - ISC-813, ISC-825, ISC-826 (2026-11-28): `tests/shell/toasts.test.ts` and `tests/documents/refusedFiles.test.ts`, with the Rust tests `outline_refuses_a_file_that_cannot_be_loaded` and `save_as_refuses_an_ending_that_is_not_opened`; all failed on the old code. Real app (debug build, Windows 11): the outline of a tab held over an oversized file kept its headings, and Keep mine and a save replaced that file. Not driven there: the Save As dialog, and a file change the watcher misses.
 - ISC-815, ISC-817, ISC-821 (2026-11-27): the owner's review in the real window: all pass. The owner also ran the four UAT steps Claude had not run.

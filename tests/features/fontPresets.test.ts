@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { watch } from 'vue'
+import { documentOfTab, followerOfTab, openPath, resetDocuments } from '@/documents/store'
 import { resetDocumentFonts } from '@/editor/documentFonts'
 import {
   createFontPreset,
@@ -25,7 +26,9 @@ import {
 import {
   changeSetting,
   loadSettings,
+  pendingSettingChange,
   resetSettingsState,
+  resolvePendingSettingChange,
   settledSettings,
 } from '@/features/settings/store'
 import { serializeFontPreset } from '@/lib/fontPresetFile'
@@ -38,6 +41,7 @@ import {
   MOCK_SETTINGS_FILE,
   type MockHost,
 } from '@/platform/mock'
+import { resetWorkbench } from '@/workbench/store'
 import { toasts } from '../helpers/toasts'
 
 let host: MockHost
@@ -61,6 +65,8 @@ beforeEach(() => {
 afterEach(() => {
   stopWatch?.()
   stopWatch = undefined
+  resetDocuments()
+  resetWorkbench()
   setHost(undefined)
 })
 
@@ -228,5 +234,92 @@ describe('ISC-731: create, duplicate, update, rename and delete custom presets',
     } finally {
       stop()
     }
+  })
+})
+
+describe('changing the preset in use (P9.1-T40 follow-ups)', () => {
+  const OLD = `${MOCK_FONT_PRESETS_FOLDER}/Old Name.json`
+  const NEW = `${MOCK_FONT_PRESETS_FOLDER}/New Name.json`
+
+  async function startOnOldName(overrides: Record<string, unknown> = {}): Promise<void> {
+    await start({
+      [OLD]: serializeFontPreset({
+        name: 'Old Name',
+        heading: 'Montserrat',
+        body: 'Lora',
+        code: 'JetBrains Mono',
+        size: 18,
+        lineHeight: 1.6,
+        codeSize: 14,
+        codeLineHeight: 1.5,
+        headingScale: PRESET_HEADING_SCALE,
+      }),
+      [MOCK_SETTINGS_FILE]: JSON.stringify({ fonts: { preset: 'Old Name', ...overrides } }),
+    })
+  }
+
+  /** Opens settings.json and leaves an edit in it that is not saved. */
+  async function dirtySettings(): Promise<string> {
+    const tab = await openPath(MOCK_SETTINGS_FILE)
+    const follower = followerOfTab(tab)
+    if (follower === undefined) throw new Error('no editor for settings.json')
+    const typed = '{ "fonts": { "preset": "Old Name", "size": 23 } }\n'
+    follower.dispatch({ changes: { from: 0, to: follower.state.doc.length, insert: typed } })
+    expect(documentOfTab(tab)?.dirty).toBe(true)
+    return tab
+  }
+
+  it('keeps the font overrides when the preset in use is renamed (ISC-828)', async () => {
+    await startOnOldName({ body: 'Georgia', size: 21 })
+    expect((await renameFontPreset('Old Name', 'New Name')).ok).toBe(true)
+    await settledSettings()
+    expect(settings.fonts.preset).toBe('New Name')
+    expect(settings.fonts.body).toBe('Georgia')
+    expect(settings.fonts.size).toBe(21)
+  })
+
+  it.each(['rename', 'delete'])(
+    'leaves the preset alone when the question before a %s is cancelled (ISC-829)',
+    async (what) => {
+      await startOnOldName()
+      await dirtySettings()
+      const before = host.files.read(MOCK_SETTINGS_FILE)
+      if (what === 'rename') await renameFontPreset('Old Name', 'New Name')
+      else await deleteFontPreset('Old Name')
+      expect(pendingSettingChange.value?.key).toBe('fonts.preset')
+      await resolvePendingSettingChange('cancel')
+      await settledSettings()
+      expect(host.files.has(OLD)).toBe(true)
+      expect(host.files.has(NEW)).toBe(false)
+      expect(host.files.read(MOCK_SETTINGS_FILE)).toBe(before)
+      expect(settings.fonts.preset).toBe('Old Name')
+      expect(toasts.messages).toEqual([])
+    },
+  )
+
+  it('renames once the question is answered, keeping what was just saved (ISC-829)', async () => {
+    await startOnOldName()
+    await dirtySettings()
+    await renameFontPreset('Old Name', 'New Name')
+    expect(host.files.has(OLD)).toBe(true)
+    await resolvePendingSettingChange('save')
+    await settledSettings()
+    expect(host.files.has(OLD)).toBe(false)
+    expect(host.files.has(NEW)).toBe(true)
+    expect(settings.fonts.preset).toBe('New Name')
+    expect(settings.fonts.size).toBe(23)
+    expect(pendingSettingChange.value).toBeNull()
+  })
+
+  it('deletes once the question is answered, and only then says so (ISC-829)', async () => {
+    await startOnOldName()
+    await dirtySettings()
+    expect(await deleteFontPreset('Old Name')).toBe(false)
+    expect(toasts.messages).toEqual([])
+    await resolvePendingSettingChange('discard')
+    await settledSettings()
+    expect(host.files.has(OLD)).toBe(false)
+    expect(settings.fonts.preset).toBe('system')
+    expect(toasts.last).toContain('The font preset is System now')
   })
 })

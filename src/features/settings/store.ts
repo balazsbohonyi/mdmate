@@ -378,6 +378,8 @@ export interface PendingSettingChange {
   readonly value: unknown
   /** When true with `key === 'fonts.preset'`, also clears individual heading/body/code overrides. */
   readonly clearFontOverrides?: true
+  /** Work that writes the change itself, done once the question is answered. */
+  readonly run?: () => Promise<unknown>
   /** The document of the tab that holds the edits. */
   readonly docId: number
 }
@@ -467,6 +469,18 @@ export async function requestFontPreset(preset: FontPresetId): Promise<boolean> 
   return applyFontPreset(preset)
 }
 
+/**
+ * Holds work on the file of the preset in use, which then points `fonts.preset` elsewhere, while the
+ * `settings.json` tab has unsaved edits. The file is not touched before the question is answered, so
+ * Cancel leaves the file and the setting in step. Resolves to whether the work must wait.
+ */
+export function holdPresetFileWork(
+  next: FontPresetId,
+  run: () => Promise<unknown>,
+): Promise<boolean> {
+  return holdForUnsavedEdits((docId) => ({ key: 'fonts.preset', value: next, run, docId }))
+}
+
 /** The same for a reset of every setting, which the Advanced page asks for after a confirmation. */
 export async function requestResetAllSettings(): Promise<boolean> {
   if (await holdForUnsavedEdits((docId) => ({ key: null, value: undefined, docId }))) return false
@@ -527,7 +541,11 @@ export async function resolvePendingSettingChange(
       : await revertDocument(pending.docId)
   if (!ready) return
   pendingSettingChange.value = null
-  if (pending.key === null) await resetAllSettings()
+  if (pending.run !== undefined) {
+    // The work asks which preset is in use, which the saved file may just have changed.
+    await onDiskChange()
+    await pending.run()
+  } else if (pending.key === null) await resetAllSettings()
   else if (pending.key === 'fonts.preset' && pending.clearFontOverrides === true) {
     await applyFontPreset(pending.value as FontPresetId)
   } else await changeSetting(pending.key, pending.value as never)
