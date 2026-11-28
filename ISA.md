@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 823/836
+progress: 824/837
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-28T10:31:27Z
+updated: 2026-11-28T11:49:19Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -905,6 +905,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-835 | bash | drop onto a name held by a workspace folder and by a folder with one in it, alone and between two files, and answer Replace for all | no Replace button and the reason shown; those names asked first; the files replaced and the folder untouched | pnpm test:web tests/features/copyDrop.test.ts | derived: reported-by-owner |  | |
 | ISC-836 | bash | drop a file onto a folder and a folder onto a file, alone and between two files, and answer Replace for all | no Replace button and the reason shown; those names asked first; the files replaced and the others untouched | pnpm test:web tests/features/copyDrop.test.ts | derived: reported-by-owner |  | |
 | ISC-837 | bash | with two roots, open a folder four levels down, close one, restore several open folders, and open one as the window gets the focus | one request for that root naming the folder; none for closing; one per root for the restore and for the focus | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner |  | |
+| ISC-838 | bash | for a name held by a file, a folder and a link to a folder, ask for the clashes of a dropped file and a dropped folder, then copy with Replace | a refusal is reported exactly where the copy fails; the file replaces the link; what it leads to is untouched | pnpm test:rust | derived: reported-by-owner |  | |
 
 ## Features
 
@@ -1748,7 +1749,7 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-832: The tree menu offers no Rename and no Delete for a folder that is or holds a workspace folder; a selection with one holds Open All when two or more files are selected, and otherwise no menu.
 - [x] ISC-833: Delete, Shift+Delete and F2 on a folder that holds a workspace folder ask nothing and warn why, and neither it nor a workspace folder can be dragged into another folder.
 - [x] ISC-835: The question about a taken name offers no Replace for a folder that is or holds a workspace folder and says why, and it asks about such names first, so Replace for all never reaches one.
-- [x] ISC-836: The question about a taken name offers no Replace where a file meets a folder, says why, and asks about such names first, so Replace for all never reaches one.
+- [x] ISC-836: The question about a taken name offers no Replace where a file meets a folder, a link counting as no folder, says why, and asks about such names first, so Replace for all never reaches one.
 - [x] ISC-797: The owner finds permanent delete right in the real window.
 
 ### F13 · Workspace index
@@ -1794,6 +1795,7 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - [x] ISC-657: Status is read when a root opens or is restored, when a folder opens, when the window regains focus, after mdmate creates, saves, renames, deletes or moves a file, and on a tree-watcher event; the calls are debounced but never held back for more than 2 seconds, and a reply for a removed root, or to a request made before git was turned off, is dropped.
 - [x] ISC-834: One status request per root is out at a time; whatever asks meanwhile leads to exactly one more request once the reply is in.
 - [x] ISC-837: A folder that opens in the tree asks for the status of its own root only, in a request that names the folder, and closing a folder asks nothing.
+- [x] ISC-838: Whether the question offers Replace follows the copy's own rule: it is left out exactly where the copy would refuse it, so a link to a folder offers it to a dropped file, which replaces the link and leaves what it leads to, and not to a dropped folder.
 - [x] ISC-658: In a root that holds several repositories each is colored from its own status, and a change in one repository updates only its rows at the next refresh.
 - [x] ISC-659: With `git.enabled` off, or git not found, no row is colored and nothing is said.
 - [x] ISC-660: The owner finds the colors right in the real window in Dark, Light and Sepia, on a root that holds several repositories, on a selected row, and after a commit made in a terminal and a switch back to mdmate.
@@ -2045,8 +2047,10 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: `tests/editor/imageResize.test.ts` (the page checks of ISC-157) made the web run exit 1 although every test passed: it faked widths with rectangles that had no top or height, and a view the test had moved on from updated itself a moment later and laid out from them. The fakes are whole rectangles now. The app is unchanged.
 - 2026-11-28: added ISC-836 and refined: ISC-199 (P9.1-T56, owner: "address whatever you mentined last time as Still open"). Replace was offered where a file met a folder and the copy was then reported as failed.
 - 2026-11-28: added ISC-837 and refined: ISC-657 (P9.1-T28, owner: "address whatever you mentined last time as Still open"; it reverses the choice recorded on 2026-11-21). Opening a folder is a trigger now, for its own root, so a repository more than three levels down no longer waits for another one.
+- 2026-11-28: added ISC-838 and refined: ISC-836 (P9.1-T56, owner: "commit both, fix the gap"). The page guessed from a listing, which calls a link to a folder a folder, so it offered Replace to a folder that was then refused, and withheld it from a file that would have replaced the link. Rust now says which names cannot be replaced.
 
 ## Verification
+- ISC-838, ISC-835, ISC-836 (2026-11-28): `pnpm test:rust` (733 passed, 2 ignored), with real junctions on Windows 11 and the test stand-in for the Recycle Bin, and `tests/features/copyDrop.test.ts`, `tests/platform/workspace.test.ts`. A probe on the old code showed the link listed as a folder, a folder refused and a file replacing it. The mock host has no links. Browser, dev server with the mock host: the file onto a folder had no Replace, and Replace for the next name replaced the file. Not run in the real app.
 - ISC-836, ISC-199 (2026-11-28): `tests/features/copyDrop.test.ts`; the three new checks failed on the old code. Browser, dev server with the mock host: a file onto a folder had Keep both, Skip and Cancel with the reason, and Replace for the next name replaced the file. Not run in the real app.
 - ISC-837, ISC-657 (2026-11-28): `tests/features/treeGit.test.ts`; the check of the opened folder failed on the old code, and the other three new checks hold on both. Browser, dev server with the mock host: opening each of four nested folders sent one request for that root naming it, and closing one sent none. Not run in the real app.
 - ISC-157 (2026-11-28): `tests/editor/imageResize.test.ts` passes. With a 30 ms pause after each drag the old fakes failed 3 of 3 runs and the new ones passed 3 of 3. CI has not run the new file.

@@ -12,12 +12,11 @@ import {
   type ClashChoice,
   type DeleteProgress,
   type DeleteReport,
-  type DroppedItem,
   type Moved,
-  type TreeEntry,
+  type ReplaceRefusal,
 } from '@/platform'
 import { requestGitRefresh } from './gitStore'
-import { baseName, joinPath, outermost, parentPath, type Place } from './model'
+import { baseName, outermost, parentPath, type Place } from './model'
 import {
   cancelNaming,
   forgetPath,
@@ -672,27 +671,13 @@ async function runCopy(
   }
 }
 
-/**
- * Why Replace is not offered for the taken name `name` in `into`, or null when it is: replacing a
- * folder that is or holds a workspace folder would take the workspace folder along, and a file and
- * a folder cannot replace each other. `brought` is what was dropped, `held` what `into` lists.
- */
-function replaceProblem(
-  into: string,
-  name: string,
-  brought: readonly DroppedItem[],
-  held: readonly TreeEntry[],
-): string | null {
-  const taken = joinPath(into, name)
-  if (isWorkspaceFolder(taken)) return 'It is a workspace folder, so it cannot be replaced.'
-  if (holdsRoot(taken)) return 'It holds a workspace folder, so it cannot be replaced.'
-  const there = held.find((entry) => samePath(joinPath(into, entry.name), taken))
-  if (there === undefined) return null
-  const unlike = brought.some((item) => baseName(item.path) === name && item.kind !== there.kind)
-  if (!unlike) return null
-  return there.kind === 'folder'
-    ? 'A file cannot replace a folder.'
-    : 'A folder cannot replace a file.'
+/** What the question says where it offers no Replace, by why the copy would refuse one. */
+const REFUSED: Record<ReplaceRefusal, string> = {
+  'file-onto-folder': 'A file cannot replace a folder.',
+  'folder-onto-file': 'A folder cannot replace a file.',
+  'folder-onto-link': 'A folder cannot replace a link.',
+  'workspace-folder': 'It is a workspace folder, so it cannot be replaced.',
+  'holds-workspace-folder': 'It holds a workspace folder, so it cannot be replaced.',
 }
 
 /**
@@ -702,25 +687,23 @@ function replaceProblem(
  * while a question is open is ignored: Rust keeps only the last few drops, and answering the
  * first must not depend on it.
  */
-export async function copyDropInto(into: string, items: readonly DroppedItem[]): Promise<void> {
+export async function copyDropInto(into: string, paths: readonly string[]): Promise<void> {
   if (copyPrompt.value !== null) {
     reportWarning('Answer the question about the earlier drop first.')
     return
   }
   try {
     const host = await getHost()
-    const paths = items.map((item) => item.path)
     const clashes = await host.copyClashes(into, paths)
     if (clashes.length === 0) return await runCopy(into, paths, [])
-    const held = await host.listDir(into)
     const kept = new Map<string, string>()
-    for (const name of clashes) {
-      const why = replaceProblem(into, name, items, held)
-      if (why !== null) kept.set(name, why)
+    for (const { name, refusal } of clashes) {
+      if (refusal !== undefined) kept.set(name, REFUSED[refusal])
     }
+    const names = clashes.map((clash) => clash.name)
     const ordered = [
-      ...clashes.filter((name) => kept.has(name)),
-      ...clashes.filter((name) => !kept.has(name)),
+      ...names.filter((name) => kept.has(name)),
+      ...names.filter((name) => !kept.has(name)),
     ]
     copyPrompt.value = { into, paths, clashes: ordered, kept, answers: [] }
   } catch (error) {

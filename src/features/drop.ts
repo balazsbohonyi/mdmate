@@ -78,7 +78,12 @@ export async function handleDrop(paths: readonly string[], position: Point): Pro
     if (target !== null) {
       // On a row of the tree: copy into that folder, folders whole.
       const copyable = items.filter((item) => item.kind === 'file' || item.kind === 'folder')
-      if (copyable.length > 0) await copyDropInto(target, copyable)
+      if (copyable.length > 0) {
+        await copyDropInto(
+          target,
+          copyable.map((item) => item.path),
+        )
+      }
       return
     }
     for (const item of items) {

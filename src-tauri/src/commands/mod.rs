@@ -19,7 +19,7 @@ use crate::settings::font_presets::{FontPresetEntry, FontPresetStore};
 use crate::settings::themes::{ThemeEntry, ThemeStore};
 use crate::settings::{KeybindingsStore, SettingsStore};
 use crate::window_state::{self, Geometry, WindowMemory};
-use crate::workspace::ops::{self, ClashAnswer, CopyReport, Moved};
+use crate::workspace::ops::{self, Clash, ClashAnswer, CopyReport, Moved};
 use crate::workspace::roots::{self, RootStore};
 use crate::workspace::tree::{self, TreeEntry};
 use crate::workspace::watch::DiskChange;
@@ -1545,14 +1545,15 @@ pub(crate) fn show_folder(state: State<'_, Arc<AppState>>, path: String) -> Resu
     ops::show_folder(&state, &platform::current(), std::path::Path::new(&path))
 }
 
-/// Says which names of a drop already exist in a folder, so the page can ask what to do about
-/// them. Changes nothing. Every path must be one a native drop delivered.
+/// Says which names of a drop already exist in a folder, and which of them cannot be replaced, so
+/// the page can ask what to do about them. Changes nothing. Every path must be one a native drop
+/// delivered.
 #[tauri::command]
 pub(crate) fn copy_clashes(
     state: State<'_, Arc<AppState>>,
     into: String,
     paths: Vec<String>,
-) -> Result<Vec<String>, AppError> {
+) -> Result<Vec<Clash>, AppError> {
     ops::copy_clashes(&state, std::path::Path::new(&into), &paths)
 }
 

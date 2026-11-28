@@ -31,6 +31,7 @@ export { MAX_SEARCH_HITS } from './search'
 export type {
   ClashAnswer,
   ClashChoice,
+  CopyClash,
   CopyReport,
   DeleteProgress,
   DeleteReport,
@@ -43,6 +44,7 @@ export type {
   Moved,
   MovedDocument,
   Point,
+  ReplaceRefusal,
   TreeEntry,
 } from './workspace'
 

@@ -19,6 +19,7 @@ import type { LinkInfo } from './links'
 import { NO_GIT, type FileBranch, type GitReport } from './git'
 import type {
   ClashAnswer,
+  CopyClash,
   CopyReport,
   DeleteReport,
   DroppedItem,
@@ -27,6 +28,7 @@ import type {
   Moved,
   MovedDocument,
   Point,
+  ReplaceRefusal,
 } from './workspace'
 import { DEMO_IMAGES } from './demoImages'
 import { draftLinkUses, rewriteDraftLinks } from '@/documents/draftLinks'
@@ -640,6 +642,17 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
   /** A change to `path` would take a workspace folder along, like Rust's `refuse_holder`. */
   function refuseHolder(path: string): void {
     if (takesRoot(path)) throw hostError('invalid', `${path} holds a workspace folder`)
+  }
+
+  /** Why `source` cannot replace `target`, like Rust's `replace_refusal`. The mock has no links. */
+  function replaceRefusal(source: string, target: string): ReplaceRefusal | undefined {
+    const isFolder = files.isFolder(source)
+    if (files.isFolder(target) !== isFolder) {
+      return isFolder ? 'folder-onto-file' : 'file-onto-folder'
+    }
+    if (!isFolder || !takesRoot(target)) return undefined
+    const isRoot = roots.some((root) => trimmed(root) === trimmed(target))
+    return isRoot ? 'workspace-folder' : 'holds-workspace-folder'
   }
 
   function folderInRoot(path: string): void {
@@ -1605,7 +1618,14 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       return attempt(() => {
         folderInRoot(into)
         requireDropped(paths)
-        return paths.map(nameOf).filter((name) => exists(`${slashes(into)}/${name}`))
+        return paths.flatMap((source): CopyClash[] => {
+          const name = nameOf(source)
+          const target = `${slashes(into)}/${name}`
+          if (!exists(target)) return []
+          const kept = !exists(source) || trimmed(target) === trimmed(source)
+          const refusal = kept ? undefined : replaceRefusal(source, target)
+          return [refusal === undefined ? { name } : { name, refusal }]
+        })
       })
     },
     copyDropped(into, paths, answers: readonly ClashAnswer[]) {
@@ -1638,12 +1658,12 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
               const free = freeName(name, isFolder, (item) => exists(`${slashes(into)}/${item}`))
               target = `${slashes(into)}/${free}`
             } else {
-              if (files.isFolder(target) !== isFolder) {
-                failed.push({ name, message: 'a file and a folder cannot replace each other' })
-                continue
-              }
-              if (takesRoot(target)) {
-                failed.push({ name, message: `${target} holds a workspace folder` })
+              const refusal = replaceRefusal(source, target)
+              if (refusal !== undefined) {
+                const message = refusal.endsWith('workspace-folder')
+                  ? `${target} holds a workspace folder`
+                  : 'a file and a folder cannot replace each other'
+                failed.push({ name, message })
                 continue
               }
               recycled.push(...files.remove(target))

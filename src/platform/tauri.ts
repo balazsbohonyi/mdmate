@@ -23,6 +23,7 @@ import { parseSearchBatch, parseSearchSummary } from './search'
 import { parseThemeEntries } from './themes'
 import { parseWindowGeometry } from './windowGeometry'
 import {
+  parseClashes,
   parseCopyReport,
   parseDeleteProgress,
   parseDeleteReport,
@@ -446,7 +447,7 @@ export const tauriHost: Host = {
     await navigator.clipboard.writeText(text)
   },
   async copyClashes(into, paths) {
-    return parsePaths(await invoke<unknown>('copy_clashes', { into, paths }))
+    return parseClashes(await invoke<unknown>('copy_clashes', { into, paths }))
   },
   async copyDropped(into, paths, answers) {
     return parseCopyReport(await invoke<unknown>('copy_dropped', { into, paths, answers }))

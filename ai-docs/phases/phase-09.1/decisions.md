@@ -531,3 +531,9 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 
 - **Both kinds, in the page.** The drop already says what each dropped path is, and `list_dir` says what holds the name, so neither Rust nor the IPC changed. This supersedes "the page does not know whether a file is meeting a folder" above. A listing calls a link to a folder a folder, while the copy treats the link itself as not one: a folder dropped onto such a link is still offered Replace and reported as not copied, and a file dropped onto it is not offered Replace.
 - **Opening a folder asks git.** Supersedes "opening a folder is not a trigger" (P9.1-T28). Only that folder's root is asked, through the same wait, so a restore stays one question per root. A collapse asks nothing. The page does not filter by depth, since it cannot see what Rust excludes or how far its scan got, so each opened folder costs one status run of that root's repositories.
+
+## P9.1: Rust says when Replace cannot be offered (2026-11-28)
+
+- **Rust answers.** `copy_clashes` returns each taken name with the reason a Replace would be refused, from the same `replace_refusal` the copy calls. This supersedes the page's own check and "neither Rust nor the IPC changed" above, and closes the gap with links to folders recorded there. The page keeps only the wording.
+- **A kind, not a sentence.** The answer carries `file-onto-folder`, `folder-onto-file`, `folder-onto-link`, `workspace-folder` or `holds-workspace-folder`. A kind the page does not know fails the reply.
+- **Unchanged.** What a copy does, and its messages. A copy onto itself still offers Replace and keeps both.

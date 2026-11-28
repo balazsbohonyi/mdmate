@@ -86,6 +86,24 @@ export interface ClashAnswer {
   readonly answer: ClashChoice
 }
 
+const REPLACE_REFUSALS = [
+  'file-onto-folder',
+  'folder-onto-file',
+  'folder-onto-link',
+  'workspace-folder',
+  'holds-workspace-folder',
+] as const
+
+/** Why a Replace of a taken name is refused. Mirrors `workspace::ops::ReplaceRefusal`. */
+export type ReplaceRefusal = (typeof REPLACE_REFUSALS)[number]
+
+/** A name a copy would find taken. Mirrors `workspace::ops::Clash`. */
+export interface CopyClash {
+  readonly name: string
+  /** Absent where Replace would go ahead. */
+  readonly refusal?: ReplaceRefusal
+}
+
 /** What a copy from a drop did. Mirrors `workspace::ops::CopyReport`. */
 export interface CopyReport {
   readonly copied: readonly string[]
@@ -238,6 +256,21 @@ export function parseDeleteReport(value: unknown): DeleteReport {
     destroyed: parsePaths(report.destroyed),
     cancelled,
   }
+}
+
+/** Checks the answer of `copy_clashes`. */
+export function parseClashes(value: unknown): CopyClash[] {
+  if (!Array.isArray(value)) throw new Error('the clashes are not a list')
+  return (value as unknown[]).map((item) => {
+    const entry = record(item)
+    const name = textField(entry, 'name')
+    if (entry.refusal === undefined) return { name }
+    const refusal = REPLACE_REFUSALS.find((known) => known === entry.refusal)
+    if (refusal === undefined) {
+      throw new Error(`unknown refusal ${JSON.stringify(entry.refusal)}`)
+    }
+    return { name, refusal }
+  })
 }
 
 /** Checks the answer of `copy_dropped`. */

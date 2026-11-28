@@ -85,6 +85,44 @@ pub(crate) struct ClashAnswer {
     pub(crate) answer: Answer,
 }
 
+/// Why a Replace of a taken name is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ReplaceRefusal {
+    FileOntoFolder,
+    FolderOntoFile,
+    /// A folder onto a link: a copy never follows a link, so the link is not a folder to it.
+    FolderOntoLink,
+    WorkspaceFolder,
+    HoldsWorkspaceFolder,
+}
+
+impl ReplaceRefusal {
+    /// What an action told to go ahead with `target` reports.
+    fn message(self, target: &Path) -> String {
+        let how = match self {
+            Self::WorkspaceFolder => "is",
+            Self::HoldsWorkspaceFolder => "holds",
+            Self::FileOntoFolder | Self::FolderOntoFile | Self::FolderOntoLink => {
+                return "a file and a folder cannot replace each other".into();
+            }
+        };
+        format!(
+            "{} {how} a workspace folder: remove that from the workspace first",
+            display_path(target)
+        )
+    }
+}
+
+/// A name a copy would find taken.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct Clash {
+    pub(crate) name: String,
+    /// Why Replace would be refused for it, or none when it would go ahead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) refusal: Option<ReplaceRefusal>,
+}
+
 /// An item that could not be copied, with the reason.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct CopyFailure {
@@ -403,25 +441,49 @@ pub(crate) fn delete_permanently(
     Ok(done)
 }
 
-/// Refuses a folder that is a workspace folder or has one below it, which a rename, a move, a
-/// delete or a replacing copy would take along. A link takes only itself, wherever it leads.
-fn refuse_holder(state: &AppState, target: &Path) -> Result<(), AppError> {
+/// Whether a folder is a workspace folder or has one below it, which a rename, a move, a delete
+/// or a replacing copy would take along. A link takes only itself, wherever it leads.
+fn workspace_holder(state: &AppState, target: &Path) -> Result<Option<ReplaceRefusal>, AppError> {
     if !fs::symlink_metadata(target).is_ok_and(|meta| meta.is_dir()) {
-        return Ok(());
+        return Ok(None);
     }
     let access = state.access();
     let folder = access.resolve(target)?;
-    let how = if access.is_root(&folder) {
-        "is"
+    Ok(if access.is_root(&folder) {
+        Some(ReplaceRefusal::WorkspaceFolder)
     } else if access.holds_a_root(&folder) {
-        "holds"
+        Some(ReplaceRefusal::HoldsWorkspaceFolder)
     } else {
-        return Ok(());
-    };
-    Err(AppError::Invalid(format!(
-        "{} {how} a workspace folder: remove that from the workspace first",
-        display_path(target)
-    )))
+        None
+    })
+}
+
+/// Refuses a folder that is a workspace folder or has one below it.
+fn refuse_holder(state: &AppState, target: &Path) -> Result<(), AppError> {
+    match workspace_holder(state, target)? {
+        Some(why) => Err(AppError::Invalid(why.message(target))),
+        None => Ok(()),
+    }
+}
+
+/// Why the taken `target` cannot be replaced by a file, or by a folder when `is_folder`. The
+/// question about a taken name and the copy that follows it both ask here.
+fn replace_refusal(
+    state: &AppState,
+    target: &Path,
+    is_folder: bool,
+) -> Result<Option<ReplaceRefusal>, AppError> {
+    let existing = fs::symlink_metadata(target)?;
+    if existing.is_dir() == is_folder {
+        return workspace_holder(state, target);
+    }
+    Ok(Some(if existing.is_dir() {
+        ReplaceRefusal::FileOntoFolder
+    } else if existing.file_type().is_symlink() {
+        ReplaceRefusal::FolderOntoLink
+    } else {
+        ReplaceRefusal::FolderOntoFile
+    }))
 }
 
 /// What a delete acts on, with the items that are already gone reported as kept. Any other refusal
@@ -547,18 +609,32 @@ fn dropped_sources(state: &AppState, paths: &[String]) -> Result<Vec<PathBuf>, A
         .collect()
 }
 
-/// Which names a copy of `paths` into `into` would find taken. Nothing is changed.
+/// Which names a copy of `paths` into `into` would find taken, and for which of them Replace would
+/// be refused. Nothing is changed.
 pub(crate) fn copy_clashes(
     state: &AppState,
     into: &Path,
     paths: &[String],
-) -> Result<Vec<String>, AppError> {
+) -> Result<Vec<Clash>, AppError> {
     let folder = folder_in_root(state, into)?;
-    Ok(dropped_sources(state, paths)?
-        .iter()
-        .map(|source| name_of(source))
-        .filter(|name| is_taken(&folder.path.join(name)))
-        .collect())
+    let mut clashes = Vec::new();
+    for source in dropped_sources(state, paths)? {
+        let name = name_of(&source);
+        let target = folder.path.join(&name);
+        if !is_taken(&target) {
+            continue;
+        }
+        let refusal = match fs::symlink_metadata(&source) {
+            // A link or a source that is gone is not copied whatever the answer, and a copy onto
+            // itself keeps both.
+            Ok(meta) if !meta.file_type().is_symlink() && !same_file(&source, &target) => {
+                replace_refusal(state, &target, meta.is_dir())?
+            }
+            _ => None,
+        };
+        clashes.push(Clash { name, refusal });
+    }
+    Ok(clashes)
 }
 
 /// Copies what a native drop delivered into a folder of the workspace. Each name that is already
@@ -634,14 +710,9 @@ fn copy_one(
             }
             Answer::KeepBoth => target = free_name(&folder.path, &name, is_folder),
             Answer::Replace => {
-                let existing_is_folder =
-                    fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_dir());
-                if existing_is_folder != is_folder {
-                    return fail("a file and a folder cannot replace each other".into());
-                }
-                match refuse_holder(state, &target) {
-                    Ok(()) => {}
-                    Err(AppError::Invalid(why)) => return fail(why),
+                match replace_refusal(state, &target, is_folder) {
+                    Ok(None) => {}
+                    Ok(Some(why)) => return fail(why.message(&target)),
                     Err(error) => return fail(error.to_string()),
                 }
                 if let Err(error) = platform.move_to_trash(&target) {
@@ -1273,6 +1344,95 @@ mod tests {
         }
     }
 
+    /// What `copy_clashes` says about one dropped item, and whether a Replace of it then fails.
+    fn offered_and_done(w: &Workspace, source: &Path) -> (Option<ReplaceRefusal>, bool) {
+        let paths = dropped(w, &[source]);
+        let clashes = copy_clashes(&w.state, &w.root, &paths).expect("planned");
+        assert_eq!(clashes.len(), 1);
+        let answers = [ClashAnswer {
+            name: clashes[0].name.clone(),
+            answer: Answer::Replace,
+        }];
+        let report = copy_into(&w.state, &w.os, &w.root, &paths, &answers).expect("report");
+        (clashes[0].refusal, !report.failed.is_empty())
+    }
+
+    #[test]
+    fn copy_clashes_say_why_replace_is_refused_exactly_when_the_copy_refuses_it() {
+        use ReplaceRefusal::{FileOntoFolder, FolderOntoFile, FolderOntoLink};
+        // (what holds the name, whether a folder is dropped, what is said)
+        for (held, is_folder, expected) in [
+            ("file", false, None),
+            ("file", true, Some(FolderOntoFile)),
+            ("folder", false, Some(FileOntoFolder)),
+            ("folder", true, None),
+            ("link", false, None),
+            ("link", true, Some(FolderOntoLink)),
+        ] {
+            let w = workspace();
+            write(&w.outside.join("far/keep.md"), "far");
+            let target = w.root.join("taken");
+            match held {
+                "file" => write(&target, "old"),
+                "folder" => write(&target.join("old.md"), "old"),
+                _ => platform::make_folder_link(&w.outside.join("far"), &target).expect("link"),
+            }
+            let source = w.outside.join("taken");
+            if is_folder {
+                write(&source.join("new.md"), "new");
+            } else {
+                write(&source, "new");
+            }
+            let (said, failed) = offered_and_done(&w, &source);
+            assert_eq!(said, expected, "{held}, folder {is_folder}");
+            assert_eq!(failed, expected.is_some(), "{held}, folder {is_folder}");
+            assert_eq!(read(&w.outside.join("far/keep.md")), "far");
+        }
+    }
+
+    #[test]
+    fn copy_clashes_name_a_workspace_folder_and_one_that_holds_it() {
+        for (inside, expected) in [
+            ("holder/inner", ReplaceRefusal::HoldsWorkspaceFolder),
+            ("holder", ReplaceRefusal::WorkspaceFolder),
+        ] {
+            let w = nested(inside);
+            write(&w.outside.join("holder/new.md"), "new");
+            let (said, failed) = offered_and_done(&w, &w.outside.join("holder"));
+            assert_eq!(said, Some(expected), "{inside}");
+            assert!(failed, "{inside}");
+        }
+    }
+
+    #[test]
+    fn copy_clashes_reach_the_page_in_the_shape_it_reads() {
+        let sent = [
+            Clash {
+                name: "a.md".into(),
+                refusal: None,
+            },
+            Clash {
+                name: "taken".into(),
+                refusal: Some(ReplaceRefusal::FolderOntoLink),
+            },
+        ];
+        let kinds = [
+            ReplaceRefusal::FileOntoFolder,
+            ReplaceRefusal::FolderOntoFile,
+            ReplaceRefusal::FolderOntoLink,
+            ReplaceRefusal::WorkspaceFolder,
+            ReplaceRefusal::HoldsWorkspaceFolder,
+        ];
+        assert_eq!(
+            serde_json::to_string(&sent).expect("json"),
+            r#"[{"name":"a.md"},{"name":"taken","refusal":"folder-onto-link"}]"#
+        );
+        assert_eq!(
+            serde_json::to_string(&kinds).expect("json"),
+            r#"["file-onto-folder","folder-onto-file","folder-onto-link","workspace-folder","holds-workspace-folder"]"#
+        );
+    }
+
     #[test]
     fn delete_entry_removes_a_link_and_leaves_what_it_leads_to() {
         let w = workspace();
@@ -1626,9 +1786,13 @@ mod tests {
         write(&w.outside.join("b.md"), "new b");
         write(&w.root.join("a.md"), "old a");
         let paths = dropped(&w, &[&w.outside.join("a.md"), &w.outside.join("b.md")]);
+        let clash = Clash {
+            name: "a.md".into(),
+            refusal: None,
+        };
         assert_eq!(
             copy_clashes(&w.state, &w.root, &paths).expect("planned"),
-            ["a.md"]
+            [clash]
         );
         assert_eq!(read(&w.root.join("a.md")), "old a");
         assert!(!w.root.join("b.md").exists());

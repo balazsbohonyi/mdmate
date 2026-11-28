@@ -11,6 +11,7 @@ import type { SearchBatch, SearchRequest, SearchSummary } from './search'
 import type { WindowGeometry } from './windowGeometry'
 import type {
   ClashAnswer,
+  CopyClash,
   CopyReport,
   DeleteProgress,
   DeleteReport,
@@ -657,10 +658,11 @@ export interface Host {
   /** Puts text on the system clipboard. */
   writeClipboard(text: string): Promise<void>
   /**
-   * Which names of a drop already exist in a folder, so the page can ask what to do about them.
-   * Changes nothing. Rejects with `not-allowed` unless a native drop delivered every path.
+   * Which names of a drop already exist in a folder, so the page can ask what to do about them,
+   * each with why Replace would be refused where it would. Changes nothing. Rejects with
+   * `not-allowed` unless a native drop delivered every path.
    */
-  copyClashes(into: string, paths: readonly string[]): Promise<string[]>
+  copyClashes(into: string, paths: readonly string[]): Promise<CopyClash[]>
   /**
    * Copies the paths of a native drop into a folder of the workspace. A name that is taken is
    * handled by its answer, and skipped when there is none: nothing is replaced unasked. A folder

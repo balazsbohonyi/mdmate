@@ -152,7 +152,7 @@ describe('dropping files on a folder of the tree (ISC-197)', () => {
   it('refuses a path no drop delivered, however the page asks', async () => {
     await start()
     await handleDrop(['/elsewhere/never.md'], { x: 5, y: 5 })
-    await copyDropInto('/work/dest', [{ path: '/elsewhere/never.md', kind: 'file' }])
+    await copyDropInto('/work/dest', ['/elsewhere/never.md'])
     expect(host.files.has('/work/dest/never.md')).toBe(false)
     expect(toasts.last).toContain('not allowed')
   })
@@ -161,7 +161,7 @@ describe('dropping files on a folder of the tree (ISC-197)', () => {
     await start()
     host.simulateDrop(['/outside/new.md'])
     await flush()
-    await copyDropInto('/outside/tree', [{ path: '/outside/new.md', kind: 'file' }])
+    await copyDropInto('/outside/tree', ['/outside/new.md'])
     expect(host.files.has('/outside/tree/new.md')).toBe(false)
     expect(toasts.last).toContain('not allowed')
   })
@@ -406,6 +406,25 @@ describe('a taken name where a file meets a folder (ISC-836)', () => {
     expect(button(banner, 'skip')).not.toBeNull()
     expect(banner.textContent).toContain(why)
     expect(banner.textContent).not.toContain('Recycle Bin')
+  })
+
+  // The mock has no links; Rust's own checks cover which answer a link gets.
+  it('words a folder dropped onto a link as the host reports it', async () => {
+    await start()
+    host.copyClashes = () => Promise.resolve([{ name: 'keep.md', refusal: 'folder-onto-link' }])
+    const banner = mount(CopyBanner)
+    await dropOn(treeRow('/work/dest', 'folder'), ['/outside/keep.md'])
+    expect(button(banner, 'replace')).toBeNull()
+    expect(banner.textContent).toContain('A folder cannot replace a link')
+  })
+
+  it('offers Replace wherever the host refuses none, whatever the listing shows', async () => {
+    await start({ files: MIXED })
+    // A file onto a link to a folder: the listing calls it a folder, and the copy replaces it.
+    host.copyClashes = () => Promise.resolve([{ name: 'sub' }])
+    const banner = mount(CopyBanner)
+    await dropOn(treeRow('/work/dest', 'folder'), ['/outside/Sub'])
+    expect(button(banner, 'replace')).not.toBeNull()
   })
 
   it('asks about those names first, so Replace for all never reaches one', async () => {
