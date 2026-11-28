@@ -355,8 +355,8 @@ fn deletable(state: &AppState, path: &Path) -> Result<PathBuf, AppError> {
 }
 
 /// Sends files and folders to the Recycle Bin as one operation, with one total and one Cancel
-/// ([`AppState::cancel_delete`]). A path outside the workspace refuses all of them before anything
-/// moves. An item that is already gone, or that stays, is reported with the reason. Rust keeps an
+/// ([`AppState::cancel_delete`]). A path outside the workspace, a workspace folder or a folder that
+/// holds one refuses all of them before anything moves. An item that is already gone, or that stays, is reported with the reason. Rust keeps an
 /// open document of a deleted file, so a later save brings the file back.
 pub(crate) fn delete_entries(
     state: &AppState,
@@ -381,8 +381,7 @@ pub(crate) fn delete_entries(
 }
 
 /// Removes files and folders for good, without the Recycle Bin. It takes the same turn and Cancel
-/// as [`delete_entries`], and refuses what that refuses, and also a folder that holds a workspace
-/// folder. `deleted` in the answer is what is gone.
+/// as [`delete_entries`], and refuses what that refuses. `deleted` in the answer is what is gone.
 pub(crate) fn delete_permanently(
     state: &AppState,
     platform: &dyn Platform,
@@ -393,18 +392,6 @@ pub(crate) fn delete_permanently(
         return Err(AppError::Invalid("another delete is still running".into()));
     };
     let (targets, mut done) = delete_targets(state, paths)?;
-    for target in &targets {
-        // A link takes only itself, wherever it leads.
-        if fs::symlink_metadata(target).is_ok_and(|meta| meta.is_dir()) {
-            let access = state.access();
-            if access.holds_a_root(&access.resolve(target)?) {
-                return Err(AppError::Invalid(format!(
-                    "{} holds a workspace folder: remove that from the workspace first",
-                    display_path(target)
-                )));
-            }
-        }
-    }
     let report = purge::run(platform, &targets, &turn.cancel, progress);
     // A folder that stayed may have lost some of its files.
     for target in targets.iter().filter(|target| is_taken(target)) {
@@ -412,6 +399,22 @@ pub(crate) fn delete_permanently(
     }
     record(state, &targets, report, &mut done);
     Ok(done)
+}
+
+/// Refuses a folder with a workspace folder below it, which would go along with it. A link takes
+/// only itself, wherever it leads.
+fn refuse_holder(state: &AppState, target: &Path) -> Result<(), AppError> {
+    if !fs::symlink_metadata(target).is_ok_and(|meta| meta.is_dir()) {
+        return Ok(());
+    }
+    let access = state.access();
+    if access.holds_a_root(&access.resolve(target)?) {
+        return Err(AppError::Invalid(format!(
+            "{} holds a workspace folder: remove that from the workspace first",
+            display_path(target)
+        )));
+    }
+    Ok(())
 }
 
 /// What a delete acts on, with the items that are already gone reported as kept. Any other refusal
@@ -424,7 +427,10 @@ fn delete_targets(
     let mut targets = Vec::new();
     for path in paths {
         match deletable(state, path) {
-            Ok(target) => targets.push(target),
+            Ok(target) => {
+                refuse_holder(state, &target)?;
+                targets.push(target);
+            }
             Err(AppError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
                 done.kept.push(KeptEntry {
                     path: display_path(path),
@@ -1187,6 +1193,28 @@ mod tests {
         assert_eq!(refused.kind(), "not-allowed");
         assert!(w.os.trashed().is_empty());
         assert!(w.root.exists() && w.outside.join("o.md").exists());
+    }
+
+    #[test]
+    fn delete_refuses_a_folder_that_holds_a_workspace_folder() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        write(&w.root.join("holder/inner/in.md"), "in");
+        w.state
+            .access()
+            .grant_root(&w.root.join("holder/inner"))
+            .expect("granted");
+        let refused = delete_all(&w, &[w.root.join("a.md"), w.root.join("holder")])
+            .expect_err("holds a root");
+        assert_eq!(refused.kind(), "invalid");
+        assert!(w.os.trashed().is_empty());
+        assert!(w.root.join("a.md").exists() && w.root.join("holder/inner/in.md").exists());
+        // A link to such a folder takes only itself.
+        platform::make_folder_link(&w.root.join("holder"), &w.root.join("near-link"))
+            .expect("link");
+        delete_all(&w, &[w.root.join("near-link")]).expect("ran");
+        assert_eq!(w.os.trashed(), [w.root.join("near-link")]);
+        assert!(w.root.join("holder/inner/in.md").exists());
     }
 
     #[test]

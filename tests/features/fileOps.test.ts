@@ -728,6 +728,20 @@ describe('asking before a delete (ISC-227)', () => {
     expect(toasts.lastLevel).toBe('warning')
     expect(host.recycled).toEqual([])
   })
+
+  it('keeps a folder that holds a workspace folder (ISC-827)', async () => {
+    const files = { ...FILES, '/work/holder/inner/in.md': 'in' }
+    host = createMockHost({ files, roots: ['/work', '/work/holder/inner'] })
+    setHost(host)
+    await restoreWorkspace([])
+    await flush()
+    await requestDelete('/work/holder')
+    await confirmDelete()
+    await flush()
+    expect(toasts.last).toContain('holds a workspace folder')
+    expect(host.recycled).toEqual([])
+    expect(host.files.has('/work/holder/inner/in.md')).toBe(true)
+  })
 })
 
 describe('deleting closes the tabs (ISC-228)', () => {

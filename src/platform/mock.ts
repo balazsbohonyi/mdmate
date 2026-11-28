@@ -631,6 +631,13 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     if (!exists(path)) throw hostError('not-found', `${path} does not exist`)
   }
 
+  /** A delete would take along a workspace folder that lies below. */
+  function refuseHolder(path: string): void {
+    if (roots.some((root) => trimmed(root).startsWith(`${trimmed(path)}/`))) {
+      throw hostError('invalid', `${path} holds a workspace folder`)
+    }
+  }
+
   function folderInRoot(path: string): void {
     if (!insideRoot(path)) throw hostError('not-allowed', `access to ${path} is not allowed`)
     if (!files.isFolder(path)) throw hostError('invalid', `${path} is not a folder`)
@@ -1417,6 +1424,7 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
             return false
           }
           entryInRoot(path)
+          refuseHolder(path)
           return true
         })
         onProgress({ phase: 'counting', percent: null })
@@ -1430,9 +1438,7 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
         // Every path is checked before the first is removed.
         for (const path of paths) {
           entryInRoot(path)
-          if (roots.some((root) => trimmed(root).startsWith(`${trimmed(path)}/`))) {
-            throw hostError('invalid', 'it holds a workspace folder')
-          }
+          refuseHolder(path)
         }
         onProgress({ phase: 'counting', percent: null })
         onProgress({ phase: 'removing', percent: 100 })

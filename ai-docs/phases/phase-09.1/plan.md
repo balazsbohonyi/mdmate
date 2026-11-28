@@ -832,3 +832,4 @@ Same rules as the table above.
 | A fill of their own for the sticky headings | P9.1-T47 | ISC-807, ISC-808 | token `sticky-background`: theme files, `tokens.css`, `themeTokens.ts`, `themeTokenUsage.ts` |
 | A drag-out test failed on the slower CI machine | P9.1-T10 | ISC-599 | `tests/features/dragOut.test.ts` fakes the clock |
 | A repeated or early failure toast vanished, and Quick Open showed none | P9.1-T35 | ISC-338, ISC-707 | `src/shell/toasts.ts`, `reportOpenFailures` in `src/documents/store.ts`, `PaletteHost.vue`, `eslint.config.js`; commit after P9.1-T54 |
+| A recycled folder took a workspace folder inside it along | P9.1-T50 | ISC-827 | one check in `delete_targets` (`workspace/ops.rs`) for both deletes; `mock.ts` |

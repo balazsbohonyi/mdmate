@@ -577,7 +577,8 @@ export interface Host {
   /**
    * Sends several files and folders of the workspace to the Recycle Bin as one operation.
    * `onProgress` hears each phase. What stayed, and anything removed for good, is in the answer.
-   * Rejects with nothing deleted for a path outside the workspace, or while another delete runs.
+   * Rejects with nothing deleted for a path outside the workspace, a workspace folder or a folder
+   * that holds one, or while another delete runs.
    */
   deleteEntries(
     paths: readonly string[],
@@ -586,7 +587,7 @@ export interface Host {
   /**
    * Removes files and folders of the workspace for good, without the Recycle Bin. A link goes
    * itself and what it leads to stays. `deleted` in the answer is what is gone. Rejects as
-   * `deleteEntries` does, and also for a folder that holds a workspace folder.
+   * `deleteEntries` does.
    */
   deletePermanently(
     paths: readonly string[],

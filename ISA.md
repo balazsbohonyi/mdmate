@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 812/825
+progress: 813/826
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-27T22:20:00Z
+updated: 2026-11-28T02:10:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -894,6 +894,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-824 | bash | turn an open file with no edits into one that cannot be loaded | the notice reads that the file no longer matches the text | pnpm test:web tests/documents/refusedFiles.test.ts | derived: reported-by-owner |  | |
 | ISC-825 | bash | open a file, turn it binary and oversized on disk, ask for the headings | the scan of the file is refused and the headings are those of the tab | pnpm test:web tests/documents/refusedFiles.test.ts and the Rust test `outline_refuses_a_file_that_cannot_be_loaded` | derived: found-in-review |  | |
 | ISC-826 | bash | Save As to .pdf, .OBJ and .png, then to .log | the first three are refused and write nothing, the last is saved | pnpm test:web tests/documents/refusedFiles.test.ts and the Rust test `save_as_refuses_an_ending_that_is_not_opened` | derived: found-in-review |  | |
+| ISC-827 | bash | recycle a file together with a folder that holds a workspace folder, and a link to that folder | the first is refused with nothing moved; the link goes alone | pnpm test:rust delete_refuses_a_folder_that_holds; pnpm test:web tests/features/fileOps.test.ts | derived: found-in-review | critical | |
 
 ## Features
 
@@ -1729,6 +1730,7 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-794: A confirmed permanent delete removes the files without the Recycle Bin, in the same progress dialog, which shows how much is gone and whose Cancel stops the rest, keeping what is already removed.
 - [x] ISC-795: Anti: a permanent delete never follows a symlink or a junction; it removes the link and leaves the target.
 - [x] ISC-796: Anti: a permanent delete refuses a workspace root and any path outside the roots.
+- [x] ISC-827: Anti: a delete to the Recycle Bin refuses a folder that holds a workspace folder, and nothing moves.
 - [x] ISC-797: The owner finds permanent delete right in the real window.
 
 ### F13 · Workspace index
@@ -2012,8 +2014,10 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-27: refined: added ISC-822 to ISC-824 (P9.1-T54, owner request). The real-app run showed a restore naming a file twice with no reason, and a conflict notice speaking of edits where there were none. One test in `session.test.ts` expected the two notices and now expects one.
 - 2026-11-27: ISC-599's probe depended on the real clock: a drag out ends on a 500 ms timer, and one left by an earlier test could end the next test's drag on a slow machine, which is what failed on CI. The test now fakes the clock. The app is unchanged.
 - 2026-11-28: reopened and closed again: ISC-813 (P9.1-T54, review). Opening an open file that could no longer be loaded raised the reason and then switched tabs, which closed it. The tab is now shown first. Added ISC-825 and ISC-826 from the same review.
+- 2026-11-28: added ISC-827 from a review finding in an older task (owner: "address the older bugs"): a delete to the Recycle Bin took a workspace folder inside a deleted folder along.
 
 ## Verification
+- ISC-827 (2026-11-28): `delete_refuses_a_folder_that_holds_a_workspace_folder`, which failed on the old code, and `tests/features/fileOps.test.ts`. Real app, Windows 11 debug build: deleting a folder that held a workspace folder showed the refusal and left it and its file on disk.
 - ISC-813, ISC-825, ISC-826 (2026-11-28): `tests/shell/toasts.test.ts` and `tests/documents/refusedFiles.test.ts`, with the Rust tests `outline_refuses_a_file_that_cannot_be_loaded` and `save_as_refuses_an_ending_that_is_not_opened`; all failed on the old code. Real app (debug build, Windows 11): the outline of a tab held over an oversized file kept its headings, and Keep mine and a save replaced that file. Not driven there: the Save As dialog, and a file change the watcher misses.
 - ISC-815, ISC-817, ISC-821 (2026-11-27): the owner's review in the real window: all pass. The owner also ran the four UAT steps Claude had not run.
 - ISC-822, ISC-823, ISC-824 (2026-11-27): `tests/documents/refusedFiles.test.ts`, the new checks failed on the old code; real app (debug build, Windows 11): the new conflict words, and after a restart one sentence for each of two refused files, with the reason, and the recovery file for the one with unsaved text.

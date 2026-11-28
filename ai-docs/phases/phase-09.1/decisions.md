@@ -511,3 +511,7 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 - **Save and Keep mine.** The save compared by reading the whole file, and Keep mine judged and hashed in two reads. Both go through `fs::judge` now. No test can force the old race or watch the memory, so the existing `open_refused_while_open` is what covers them.
 - **Heading scan.** A refused scan by path is asked again with the tab's text.
 - **Save As.** Refuses the binary endings, images included. A default chosen without the owner, who can take it back.
+
+## P9.1: older review findings (2026-11-28)
+
+- **Recycle Bin and workspace folders.** The check the permanent delete had moved into `delete_targets`, so both deletes share it. Rename and move of such a folder are not covered; they wait for the owner.
