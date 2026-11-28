@@ -8,7 +8,14 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { PARSE_AHEAD, parsedUpTo, parseLater, parseToward, SHOW_BUDGET_MS } from '@/editor/parsed'
+import {
+  PARSE_AHEAD,
+  parsedChars,
+  parsedUpTo,
+  parseLater,
+  parseToward,
+  SHOW_BUDGET_MS,
+} from '@/editor/parsed'
 import { previewShown } from '@/editor/previewMode'
 import { revealMarkEffect } from '@/editor/revealMark'
 import { syncAnnotation, type FollowerLink } from '@/editor/sync'
@@ -83,14 +90,26 @@ export class Follower implements FollowerLink {
   prepare(budget: number, reach: 'shown' | 'all' = 'shown'): boolean {
     const state = this.state
     if (!previewShown(state)) return true
-    const place = this.#revealOnShow ?? this.#seen ?? state.selection.main.head
-    const upto = reach === 'all' ? state.doc.length : place + PARSE_AHEAD
+    const upto = reach === 'all' ? state.doc.length : this.#shownEnd(state)
     if (parsedUpTo(state, upto)) return true
     if (!parseToward(state, upto, budget)) return false
     const annotations = syncAnnotation.of(true)
     if (this.#view !== null) this.#view.dispatch({ annotations })
     else this.#state = state.update({ annotations }).state
     return true
+  }
+
+  /** How much of the parse the place this tab shows next needs is done, from 0 to 1. */
+  parseShare(): number {
+    const state = this.state
+    const upto = Math.min(this.#shownEnd(state), state.doc.length)
+    if (!previewShown(state) || upto === 0) return 1
+    return Math.min(1, parsedChars(state) / upto)
+  }
+
+  /** How far the text must be parsed before the place this tab shows next can be drawn. */
+  #shownEnd(state: EditorState): number {
+    return (this.#revealOnShow ?? this.#seen ?? state.selection.main.head) + PARSE_AHEAD
   }
 
   /** Puts this state in `view`, which must not be showing another follower. */

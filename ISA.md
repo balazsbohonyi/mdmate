@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 854/904
+progress: 858/904
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-28T22:16:40Z
+updated: 2026-11-28T22:35:25Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -909,7 +909,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-839 | bash | show a large document for the first time with the caret deep in it, after a restore, in a second tab and after a move to another pane | the first drawn state is rendered around the caret each time | pnpm test:web tests/documents/firstShow.test.ts; Real app run | derived: reported-by-owner |  |  |
 | ISC-840 | bash | open a large file that no tab shows at a line near its end | the first drawn state is rendered around the line | pnpm test:web tests/documents/firstShow.test.ts | derived: reported-by-owner |  |  |
 | ISC-841 | bash | on a freshly shown large document jump to its end by each way | rendered at the target each time | pnpm test:web tests/documents/firstShow.test.ts; Real app run | derived: reported-by-owner |  |  |
-| ISC-842 | screenshot | in a release build restart with several large tabs and click one at once | the tab marked and an empty editor area, then rendered text | Real app run | derived: reported-by-owner |  |  |
+| ISC-842 | screenshot | in a release build restart with several large tabs and click one at once | the tab marked and an editor area empty but for the progress bar, then rendered text | Real app run | derived: reported-by-owner |  |  |
 | ISC-843 | bash | restore several tabs in two panes and let the idle work run | every tab parsed to its end, the shown ones first | pnpm test:web tests/documents/prepare.test.ts | derived: reported-by-owner |  |  |
 | ISC-844 | bash | type while tabs are still to be prepared | no preparing runs until the typing stops | pnpm test:web tests/documents/prepare.test.ts | derived: reported-by-owner |  |  |
 | ISC-845 | bash | start the release build on a session with several large tabs | under 1500 ms | pnpm perf startup-large-session | derived: reported-by-owner |  |  |
@@ -1015,10 +1015,10 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-870: A text file that is not Markdown is coloured up to 10 MiB and is plain from one byte more.
 - [x] ISC-871: Anti: a `settings.json` that holds `files.largeFileMB` loads with no notice and keeps that line.
 - [x] ISC-872: Neither the Settings screen nor the default settings file offers a plain-source size limit.
-- [ ] ISC-873: A pane that has waited 200 ms to draw a tab shows a percentage progress bar in the middle of its empty editor area as soon as at least 300 ms of parsing is still expected, and keeps it until the tab is drawn.
-- [ ] ISC-874: Anti: a tab drawn within 200 ms never shows the progress bar.
-- [ ] ISC-875: The percentage of the progress bar follows the parse and never goes down.
-- [ ] ISC-909: Anti: while less than 300 ms of parsing is expected to remain, a progress bar not yet shown does not appear.
+- [x] ISC-873: A pane that has waited 200 ms to draw a tab shows a percentage progress bar in the middle of its empty editor area as soon as at least 300 ms of parsing is still expected, and keeps it until the tab is drawn.
+- [x] ISC-874: Anti: a tab drawn within 200 ms never shows the progress bar.
+- [x] ISC-875: The percentage of the progress bar follows the parse and never goes down.
+- [x] ISC-909: Anti: while less than 300 ms of parsing is expected to remain, a progress bar not yet shown does not appear.
 - [ ] ISC-876: On a Markdown tab above the size limit, Toggle Raw Markdown draws that tab in live preview, once its whole text is parsed behind the progress bar.
 - [ ] ISC-877: On a rendered tab above the limit, the same command brings back plain source.
 - [ ] ISC-878: The same command during such a render cancels it and leaves plain source.
@@ -1160,7 +1160,7 @@ Why: this is the reason mdmate exists; you read the rendered page and edit it in
 - [x] ISC-839: The first show of a Markdown tab within the size limit in live preview paints no source wherever its caret is, whether the tab was restored, newly opened, a second tab on an open document or moved to another pane: Markdown syntax is hidden and blocks are drawn from the first frame, and only images and code colours may follow.
 - [x] ISC-840: Opening a file within the size limit at a line, from a link or a search result, paints no source.
 - [x] ISC-841: A jump far inside an open document within the size limit, by Go to line, the outline or the caret keys, paints no source.
-- [x] ISC-842: While a tab that is not ready is being drawn, it is highlighted at once and its editor area is empty, with no spinner, the previous tab or source.
+- [x] ISC-842: While a tab that is not ready is being drawn, it is highlighted at once and its editor area holds nothing but the progress bar of ISC-873: no spinner, previous tab or source.
 - [x] ISC-843: After startup, restored tabs are parsed to the end in idle time, the visible tabs first.
 - [x] ISC-844: Preparing restored tabs pauses while the owner types.
 - [x] ISC-845: Anti: with large restored tabs, preparing them does not break the startup gate (ISC-4).
@@ -2195,8 +2195,14 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: defaults the owner was not asked, open to change: a rendered tab above the limit ignores the raw mode of its pane (ISC-880); a file that is not Markdown above the limit gets no strip and Ctrl+E does what it does today; switching away pauses a render and coming back resumes it.
 - 2026-11-28: refined: ISC-873 and added ISC-909 (P9.1-T63, owner answer), so `progress` goes from 851/904 to 851/905. A plain 200 ms rule would flash the bar on a 3 MB tab clicked right after a restart (22 frames, ISC-842), so after 200 ms the bar shows only while at least 300 ms of parsing is expected to remain. A short guess that proves wrong still shows it later.
 - 2026-11-29: refined: ISC-8 and dropped ISC-364 (P9.1-T62, owner decision of 2026-11-28). The limit is 10 MiB and fixed, so no setting is left to claim.
+- 2026-11-29: refined: ISC-842 (P9.1-T63). The editor area of a tab that is being drawn may now hold the progress bar of ISC-873; a previous tab, source and a spinner stay ruled out. A 3 MB tab clicked right after a restart is drawn about 0.75 s later, so the rule agreed for ISC-873 shows the bar there for about 0.4 s. The decision of 2026-11-28 expected it not to; the numbers are the owner's to change.
 
 ## Verification
+- ISC-842 (2026-11-29): Real app, Windows 11 release build, restart then a click on a large tab at once, every frame recorded: no frame held source in eight runs (10 MiB twice, 3 MB four times, 1.4 MB and 700 KB once each), and the shot taken after the bar went shows rendered text; the bar was the only thing in the empty area.
+- ISC-873 (2026-11-29): `tests/workbench/largeProgress.test.ts` (failed before the change). Real app, Windows 11 release build, tab clicked at once after a restart with its caret at the end: a 10,485,760-byte file showed the bar from 250 ms until it was drawn at 1791 ms (10% to 99%, 71 frames, centred); screenshots in the dark and light themes.
+- ISC-874 (2026-11-29): `tests/workbench/largeProgress.test.ts`.
+- ISC-875 (2026-11-29): `tests/workbench/largeProgress.test.ts`, one case on the real parser. Real app: no recorded percentage was lower than the one before it, 10% to 99% in even steps on 10 MiB.
+- ISC-909 (2026-11-29): `tests/workbench/largeProgress.test.ts`. Real app: tabs of 700 KB and 1.4 MB, drawn 244 ms and 397 ms after the click, showed no bar.
 - ISC-869, ISC-870, ISC-8 (2026-11-29): `tests/documents/largeFile.test.ts`, whose new checks failed on the old code. Real app, Windows 11 release build, files cut to the byte: a Markdown file of 10,485,760 bytes opened in live preview and one a byte longer as plain source with the notice; a JSON file of each size was coloured and plain.
 - ISC-871 (2026-11-29): `tests/lib/settingsFile.test.ts`. Real app, Windows 11 release build, a copy of a settings file that set `files.largeFileMB` to 11: no notice, and the file on disk still held the line after the run.
 - ISC-872 (2026-11-29): `tests/features/settingsView.test.ts`, `tests/lib/fileTemplate.test.ts`; both failed on the old code. Real app: Files & Workspace in Settings showed no such row.

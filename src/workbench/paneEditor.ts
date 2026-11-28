@@ -7,6 +7,10 @@ import { previewEffect } from '@/editor/previewMode'
 const QUICK_MS = 40
 /** One slice of that parsing: short, so another tab can be chosen meanwhile. */
 const SLICE_MS = 30
+/** A wait this long shows how far the parse is, */
+const BAR_AFTER_MS = 200
+/** but only while at least this much of it is still expected, so a short wait does not flash. */
+const BAR_LEFT_MS = 300
 
 /**
  * The editor of one pane. The view is made once and lives as long as the pane; each tab's state
@@ -14,7 +18,7 @@ const SLICE_MS = 30
  * preview or raw Markdown belongs to the pane, not to a tab, so it is applied again every time a
  * tab is shown: a tab that was last shown in another pane, or before the toggle, still comes up in
  * the pane's mode. A tab whose text is not parsed far enough to be drawn rendered leaves the pane
- * empty until it is.
+ * empty until it is, and a long wait reports how far the parse has got.
  */
 export class PaneEditor {
   readonly #parent: HTMLElement
@@ -26,8 +30,12 @@ export class PaneEditor {
   /** Whether that tab is to take the keyboard, and what had it when it was asked for. */
   #focusWanted: { from: Element | null } | null = null
 
-  constructor(parent: HTMLElement) {
+  /** Takes the percentage the progress bar is to show, or null to take the bar away. */
+  readonly #report: (percent: number | null) => void
+
+  constructor(parent: HTMLElement, report: (percent: number | null) => void = () => undefined) {
     this.#parent = parent
+    this.#report = report
   }
 
   /** The view, once a tab has been shown. */
@@ -48,12 +56,14 @@ export class PaneEditor {
     this.#shown = follower
     this.#focusWanted = focus || had ? { from: document.activeElement } : null
     this.#applyMode()
+    const began = performance.now()
+    const from = follower.parseShare()
     if (follower.prepare(QUICK_MS)) {
       this.#put(follower)
       return
     }
     this.#view?.setState(blankState())
-    this.#waitFor(follower)
+    this.#waitFor(follower, began, from)
   }
 
   /** Switches the pane between raw Markdown and live preview. */
@@ -97,14 +107,37 @@ export class PaneEditor {
     }
   }
 
-  #waitFor(follower: Follower): void {
+  /** Parses `follower` in slices, from a wait that began at `began` with `from` of it done. */
+  #waitFor(follower: Follower, began: number, from: number): void {
     let timer: ReturnType<typeof setTimeout> | undefined
+    /** The percentage on screen, or null while there is no bar. */
+    let told: number | null = null
+    const tell = (): void => {
+      const share = follower.parseShare()
+      if (told === null) {
+        const waited = performance.now() - began
+        if (waited < BAR_AFTER_MS) return
+        // At the rate so far. With nothing done the wait has no end in sight.
+        const left = share > from ? ((1 - share) * waited) / (share - from) : Infinity
+        if (left < BAR_LEFT_MS) return
+      }
+      // 100 is the tab on screen. An edit made elsewhere can set the parse back, never the figure.
+      const percent: number = Math.max(told ?? 0, Math.min(99, Math.floor(share * 100)))
+      if (percent === told) return
+      told = percent
+      this.#report(percent)
+    }
+    const end = (): void => {
+      this.#stopWaiting = null
+      if (told !== null) this.#report(null)
+    }
     const step = (): void => {
       if (!follower.prepare(SLICE_MS)) {
+        tell()
         timer = setTimeout(step)
         return
       }
-      this.#stopWaiting = null
+      end()
       this.#put(follower)
     }
     // A frame first, so the marked tab and the empty area are painted before the parsing starts.
@@ -114,7 +147,7 @@ export class PaneEditor {
     this.#stopWaiting = () => {
       cancelAnimationFrame(frame)
       clearTimeout(timer)
-      this.#stopWaiting = null
+      end()
     }
   }
 

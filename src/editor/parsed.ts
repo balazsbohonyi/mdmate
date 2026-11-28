@@ -4,7 +4,7 @@
  * whatever is about to show a place further on parses up to it first.
  */
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
-import { Annotation, EditorState, type Extension } from '@codemirror/state'
+import { Annotation, EditorState, type Extension, type Text } from '@codemirror/state'
 import { previewShown } from './previewMode'
 
 /** Characters parsed past the place shown: more than a screen holds, on any window. */
@@ -18,12 +18,32 @@ export function parsedUpTo(state: EditorState, upto: number): boolean {
   return syntaxTree(state).length >= Math.min(upto, state.doc.length)
 }
 
+/** The text `parseToward` is working on, or null between its calls. */
+let parsing: Text | null = null
+/** How far the parser got in a text. The tree of a state grows only once a parse ends. */
+const reached = new WeakMap<Text, number>()
+
+/** The Markdown parser tells how far it is after each step (`markdownSupport.ts`). */
+export function noteParsed(pos: number): void {
+  if (parsing !== null && pos > (reached.get(parsing) ?? 0)) reached.set(parsing, pos)
+}
+
+/** The characters of `state` the parser has been through, in its tree or on the way to it. */
+export function parsedChars(state: EditorState): number {
+  return Math.max(syntaxTree(state).length, reached.get(state.doc) ?? 0)
+}
+
 /**
  * Parses toward `upto` for about `budget` milliseconds, keeping the progress. True once the parser
  * got there, and then the next transaction made from `state` carries the longer tree.
  */
 export function parseToward(state: EditorState, upto: number, budget: number): boolean {
-  return ensureSyntaxTree(state, Math.min(upto, state.doc.length), budget) !== null
+  parsing = state.doc
+  try {
+    return ensureSyntaxTree(state, Math.min(upto, state.doc.length), budget) !== null
+  } finally {
+    parsing = null
+  }
 }
 
 /** On a jump in a state no view draws: whoever shows it parses first. */

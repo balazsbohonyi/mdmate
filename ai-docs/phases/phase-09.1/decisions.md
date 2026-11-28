@@ -601,3 +601,12 @@ The owner then dropped the task (above). Nothing was changed: the default stays 
 - **No silencing code.** An unknown key in `settings.json` was already left alone, so removing the key is all ISC-871 needed. Its test fails on the old code only because the key was known there.
 - **Limit and measured size.** The app's limit is 10 MiB; the speed harness keeps its own 3 MiB constant. None of the five restored tabs of `startup-large-session` is above that.
 - **Other perf runs.** `journal-cost` opens the 3 MB fixture, 406 bytes above 3 MiB, which now renders. No gate uses it.
+
+## P9.1-T63: progress bar (2026-11-29)
+
+- **How far a parse is.** A state's tree grows only when its parse ends. A parser wrapper saw nothing meanwhile: the code-language parse of `lang-markdown` is wrapped around the base parse and reports no position until it ends. A block rule that reads nothing is asked at every block start and gives the position (`editor/markdownSupport.ts`).
+- **99% at most.** The tab on screen is the 100. What is parsed after the base parse, the code inside fences, is not counted; no stall at the top was seen at 10 MiB.
+- **Before restore.** The window is shown after `restoreOnStart()` returns (`App.vue`), so a pane without its document is never painted.
+- **Test list.** The bar's fill is in the allow list of `tests/styles/colorPairs.test.ts`: no text sits on it.
+- **3 MB does show the bar.** The agreed rule expected a 3 MB tab clicked right after a restart not to. Measured in the release build: drawn 720 to 780 ms after the click, bar from about 240 to 620 ms, in four runs. The estimate was right and the wait is longer than the plan assumed. The rule is as agreed; the numbers (`BAR_AFTER_MS`, `BAR_LEFT_MS` in `workbench/paneEditor.ts`) are the owner's to change.
+- **Speed gates after the change** (Windows 11, release, 5 runs): `typing-1mb` 7.0 ms p95 against 16, `startup-large-session` 1361 ms against 1500, `tab-switch` 24.7 ms p95 against 50.
