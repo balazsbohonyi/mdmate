@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
+mod devtools;
 mod shell_bin;
 
 #[derive(Debug)]
@@ -278,6 +279,18 @@ impl Platform for Native {
         // Explorer exits with 1 even when it worked, so the result is not read.
         std::thread::spawn(move || child.wait());
         Ok(())
+    }
+
+    fn remember_web_view(&self, window: &tauri::WebviewWindow) {
+        devtools::remember(window);
+    }
+
+    fn devtools_shown(&self, _window: &tauri::WebviewWindow) -> bool {
+        devtools::shown()
+    }
+
+    fn close_devtools(&self, _window: &tauri::WebviewWindow) {
+        devtools::close();
     }
 
     fn disable_browser_keys(&self, window: &tauri::WebviewWindow) {

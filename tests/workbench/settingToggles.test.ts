@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Toggle Word Wrap and Toggle Developer Tools (P8-T1f: ISC-370, ISC-394, and the command half of
- * ISC-249). A toggle command shows whether the setting is on, in the menu and in the palette's
- * rows, and flips it through the same change path as the Settings screen, so unsaved edits in the
+ * ISC-249). A toggle command shows On or Off in the menu and in the palette's rows (word wrap by
+ * its setting, the developer tools by their window, see devtools.test.ts), and flips it through the same change path as the Settings screen, so unsaved edits in the
  * settings.json tab are asked about first and a change is never lost.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -32,6 +32,7 @@ import {
   runCommand,
 } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
+import { resetDevtools } from '@/workbench/devtools'
 import { resetWorkbench, settingsTabId } from '@/workbench/store'
 import { activeTabId } from '@/workbench/tabMenu'
 import { parseJsonc } from '../helpers/jsonc'
@@ -57,6 +58,7 @@ const paletteState = (id: string): boolean | null | undefined =>
   commandRows('').find((row) => row.key === id)?.state
 
 beforeEach(() => {
+  resetDevtools()
   resetSettings()
   resetSettingsState()
 })
@@ -127,9 +129,9 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
   it('follows a hand edit of the file too, since the state reads the live setting', async () => {
     await start()
     const { applySettingsText } = await import('@/features/settings/store')
-    applySettingsText('{"devtools": true}')
-    expect(menuState(COMMAND_IDS.toggleDevtools)).toBe(true)
-    expect(isToggleOn('devtools')).toBe(true)
+    applySettingsText('{"editor": {"wordWrap": false}}')
+    expect(menuState(COMMAND_IDS.toggleWordWrap)).toBe(false)
+    expect(isToggleOn('editor.wordWrap')).toBe(false)
   })
 
   it('gives no state to a command that is not a toggle', async () => {

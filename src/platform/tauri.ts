@@ -375,6 +375,12 @@ export const tauriHost: Host = {
   async devtoolsOpen() {
     await invoke('devtools_open')
   },
+  async devtoolsClose() {
+    await invoke('devtools_close')
+  },
+  async devtoolsShown() {
+    return invoke<boolean>('devtools_shown')
+  },
   async rewritePlan(path, change, buffers, onProgress) {
     const channel = new Channel<number>()
     channel.onmessage = onProgress

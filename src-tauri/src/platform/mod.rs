@@ -152,6 +152,19 @@ pub(crate) trait Platform {
     /// like), so only the app's keybindings act. Developer tools stay reachable through
     /// `open_devtools`. Where the web view has no such shortcuts, this does nothing.
     fn disable_browser_keys(&self, _window: &tauri::WebviewWindow) {}
+
+    /// Takes note, once at start, of what finding this web view's developer tools later needs.
+    fn remember_web_view(&self, _window: &tauri::WebviewWindow) {}
+
+    /// Whether the developer tools of this web view are open, however they were opened or closed.
+    fn devtools_shown(&self, window: &tauri::WebviewWindow) -> bool {
+        window.is_devtools_open()
+    }
+
+    /// Closes the developer tools of this web view, and no other window.
+    fn close_devtools(&self, window: &tauri::WebviewWindow) {
+        window.close_devtools();
+    }
 }
 
 /// The trash crate's call, for macOS and Linux. Windows has its own (`windows/shell_bin.rs`).

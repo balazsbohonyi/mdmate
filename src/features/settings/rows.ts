@@ -336,7 +336,8 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     key: 'devtools',
     category: 'advanced',
     label: 'Developer tools',
-    description: 'Allow opening the web inspector (F12). Off by default.',
+    description:
+      'Allow the web inspector: F12 opens and closes it, and turning this off closes it. Off by default.',
     control: { kind: 'switch' },
   },
 ]

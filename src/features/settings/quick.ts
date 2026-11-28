@@ -8,29 +8,25 @@ import { pendingSettingChange, requestSettingChange } from './store'
  * or a picker. With unsaved edits in the settings.json tab the store holds the change and asks a
  * question, and that question lives on the Settings screen, so the screen is shown rather than
  * leaving the command to do nothing with no word. Resolves to whether the change was written.
+ * `after` runs once it is, now or when the question is answered.
  */
 export async function changeSettingFromCommand<K extends SettingKey>(
   key: K,
   value: SettingValueMap[K],
+  after?: () => Promise<unknown>,
 ): Promise<boolean> {
-  const written = await requestSettingChange(key, value)
+  const written = await requestSettingChange(key, value, after)
   if (!written && pendingSettingChange.value !== null) openSettingsTab()
   return written
 }
 
 /** The settings that are one plain on or off, and have a command that flips them. */
 export type ToggleKey =
-  | 'editor.wordWrap'
-  | 'editor.lineNumbers'
-  | 'editor.stickyHeadings'
-  | 'editor.limitContentWidth'
-  | 'devtools'
+  'editor.wordWrap' | 'editor.lineNumbers' | 'editor.stickyHeadings' | 'editor.limitContentWidth'
 
 /** Whether a toggle is on now. Reads the live settings, so a computed or a command state follows it. */
 export function isToggleOn(key: ToggleKey): boolean {
   switch (key) {
-    case 'devtools':
-      return settings.devtools
     case 'editor.wordWrap':
       return settings.editor.wordWrap
     case 'editor.lineNumbers':

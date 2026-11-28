@@ -1009,16 +1009,20 @@ pub(crate) fn watch_settings(
 /// Takes the settings Rust acts on from the page, which has validated the file: where a pasted
 /// image goes, how many recent files are kept, which folders the index skips, and whether the
 /// developer tools may open. Rust checks them again and refuses the lot if one is wrong. A changed
-/// exclusion list makes every open folder's index walk again.
+/// exclusion list makes every open folder's index walk again, and turning the developer tools off
+/// closes them.
 #[tauri::command]
 pub(crate) fn settings_apply(
     state: State<'_, Arc<AppState>>,
     recent: State<'_, Arc<RecentStore>>,
+    window: tauri::WebviewWindow,
     applied: crate::settings::runtime::Applied,
 ) -> Result<(), AppError> {
     let checked = crate::settings::runtime::check(&applied)?;
     state.runtime().set_paste_folder(&checked.paste_folder);
-    state.runtime().set_devtools(checked.devtools);
+    if state.runtime().set_devtools(checked.devtools) {
+        platform::current().close_devtools(&window);
+    }
     state
         .runtime()
         .set_git(checked.git_enabled, &checked.git_path);
@@ -1043,6 +1047,18 @@ pub(crate) fn devtools_open(
     }
     window.open_devtools();
     Ok(())
+}
+
+/// Closes the developer tools of this window, whatever the setting says.
+#[tauri::command]
+pub(crate) fn devtools_close(window: tauri::WebviewWindow) {
+    platform::current().close_devtools(&window);
+}
+
+/// Whether the developer tools of this window are open.
+#[tauri::command]
+pub(crate) fn devtools_shown(window: tauri::WebviewWindow) -> bool {
+    platform::current().devtools_shown(&window)
 }
 
 /// The installed font families, for the font fields in Settings: each once, sorted. Reading the

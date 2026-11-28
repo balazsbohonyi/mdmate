@@ -64,6 +64,7 @@ pub fn run() {
             // Reload, view source and the zoom keys belong to a browser, not to this app.
             if let Some(window) = app.get_webview_window("main") {
                 platform::current().disable_browser_keys(&window);
+                platform::current().remember_web_view(&window);
             }
             Ok(())
         })
@@ -184,6 +185,8 @@ pub fn run() {
         commands::watch_font_presets,
         commands::font_presets_folder_open,
         commands::devtools_open,
+        commands::devtools_close,
+        commands::devtools_shown,
         commands::rewrite_plan,
         commands::find_references,
         commands::search_folders,
@@ -293,6 +296,8 @@ pub fn run() {
         commands::watch_font_presets,
         commands::font_presets_folder_open,
         commands::devtools_open,
+        commands::devtools_close,
+        commands::devtools_shown,
         commands::rewrite_plan,
         commands::find_references,
         commands::search_folders,

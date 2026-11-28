@@ -545,3 +545,12 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 - **Back to the editor.** The focus returns once the answered bar is gone, also when another bar over the same tab still waits.
 - **Back to the control.** When the control that asked in Settings is gone or disabled after the answer, the focus goes to the category button.
 - **Not covered.** Closing a popup with Escape can leave the focus on the page, as before this task.
+
+## P9.1-T59: developer tools toggle (2026-11-28)
+
+- **Spike passed.** The window is a top-level `Chrome_WidgetWin_1` of mdmate's WebView2 browser process, titled `DevTools` and then `DevTools - <address>`. In the release build it showed with no title about 40 ms after the open call, was titled about 0.2 s after it and had its full title by about 0.6 s. `WM_CLOSE` closed it in about 20 ms and it reopened three times. F12 posted to the window as a key message closed it; an F12 sent over the debugging port did not.
+- **Finding it.** The browser process ID is read once at start (`ICoreWebView2::BrowserProcessId`). A window counts when process, class, visibility and title match. The title stayed the same with the app started in German and in Romanian. Until the window is titled, about 0.2 s after an open, the setting turned off, a toggle or a second F12 closes nothing. Matching an untitled window as well was left out, since another popup of the same process could pass for it.
+- **Where the close lives.** Rust `settings_apply` closes when the setting goes from on to off. A window opened while the setting was off, as a debug build allows, stays until the toggle.
+- **State.** The toggle and F12 ask Rust when they run. The menu and the command list ask when they open.
+- **Held change.** With unsaved `settings.json` edits the toggle's change and its window both wait for the question.
+- **Name.** The F12 command is now "Open or Close Developer Tools". Not part of the plan; the owner can take it back.

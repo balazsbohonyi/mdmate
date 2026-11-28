@@ -191,6 +191,8 @@ export interface MockHost extends Host {
     /** Every set `settingsApply` accepted, in order. */
     readonly calls: AppliedSettings[]
     devtoolsOpened: number
+    /** Whether the developer tools window is open. A test closes it as its own button would. */
+    devtoolsShown: boolean
     /** Every level `setZoom` was given, in order. */
     readonly zooms: number[]
   }
@@ -580,6 +582,7 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       devtools: false,
     },
     devtoolsOpened: 0,
+    devtoolsShown: false,
     zooms: [],
   }
   const windowState: MockHost['windowState'] = { geometry: null, restored: [] }
@@ -1402,6 +1405,8 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
           throw hostError('invalid', 'workspace.excludedFolders: use a folder name, not a path')
         const gitPath = SETTING_DEFS['git.path'].check(values.gitPath)
         if (!gitPath.ok) throw hostError('invalid', `git.path: ${gitPath.why}`)
+        // Turning the setting off closes the window.
+        if (runtime.values.devtools && !values.devtools) runtime.devtoolsShown = false
         runtime.values = { ...values, pasteFolder: folder.value, gitPath: gitPath.value }
         runtime.calls.push(runtime.values)
         // Lowering a limit shows at once.
@@ -1414,7 +1419,16 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
         if (!runtime.values.devtools)
           throw hostError('not-allowed', 'the developer tools while the setting is off')
         runtime.devtoolsOpened += 1
+        runtime.devtoolsShown = true
       })
+    },
+    devtoolsClose() {
+      return attempt(() => {
+        runtime.devtoolsShown = false
+      })
+    },
+    devtoolsShown() {
+      return attempt(() => runtime.devtoolsShown)
     },
     rewritePlan(path, change, buffers, onProgress) {
       return planRewrite(path, change, buffers, onProgress)

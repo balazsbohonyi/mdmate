@@ -8,6 +8,7 @@ import DeleteDialog from '@/features/tree/DeleteDialog.vue'
 import DeleteProgressDialog from '@/features/tree/DeleteProgressDialog.vue'
 import { runCommand } from '@/workbench/commands'
 import { registerDefaultCommands } from '@/workbench/defaultCommands'
+import { refreshDevtools } from '@/workbench/devtools'
 import { installKeybindings } from '@/workbench/keyboard'
 import { installZoomWheel } from '@/workbench/zoomWheel'
 import { activeTabId } from '@/workbench/tabMenu'
@@ -47,9 +48,13 @@ function runMenuEntry(id: string): void {
   })
 }
 
-/** Opening the menu is the moment to look again at what it shows: recent files, and a file that may be gone. */
+/**
+ * Opening the menu is the moment to look again at what it shows: recent files, a file that may be
+ * gone, and whether the developer tools are open.
+ */
 function menuOpened(): void {
   void refreshRecent()
+  void refreshDevtools()
   const doc = activeDocument()
   if (doc !== undefined) void refreshMissing(doc.id)
 }

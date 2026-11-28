@@ -45,6 +45,7 @@ import { openSettingsTab, splitActivePane, workbenchLayout } from './store'
 import { toggleRaw } from './rawMode'
 import { showSidebar, toggleSidebar } from './sidebar'
 import { canCycleTabs, cycleTabs, stepTabs } from './tabCycle'
+import { devtoolsShown, openOrCloseDevtools, toggleDevtools } from './devtools'
 import { activeTabId, findTabReferences, renameTab, tabMenuState, tabPath } from './tabMenu'
 
 export const COMMAND_IDS = {
@@ -299,23 +300,19 @@ export function registerDefaultCommands(): () => void {
     registerCommand({
       id: COMMAND_IDS.openDevtools,
       group: 'App',
-      title: 'Open Developer Tools',
+      title: 'Open or Close Developer Tools',
       keybinding: 'F12',
-      // Off until the `devtools` setting turns it on; Rust refuses the call too while it is off.
+      // Off until the `devtools` setting turns it on; Rust refuses to open them too while it is off.
       enabled: () => settings.devtools,
-      run: async () => {
-        await (await getHost()).devtoolsOpen()
-      },
+      run: openOrCloseDevtools,
     }),
     registerCommand({
       id: COMMAND_IDS.toggleDevtools,
       group: 'App',
       title: 'Toggle Developer Tools',
-      // The setting that lets F12 open the tools; the command that opens them is above.
-      state: () => isToggleOn('devtools'),
-      run: async () => {
-        await flipSetting('devtools')
-      },
+      // On while the window is open. It moves the setting that lets F12 open it along with it.
+      state: devtoolsShown,
+      run: toggleDevtools,
     }),
     registerCommand({
       id: COMMAND_IDS.toggleWordWrap,

@@ -380,6 +380,8 @@ export interface PendingSettingChange {
   readonly clearFontOverrides?: true
   /** Work that writes the change itself, done once the question is answered. */
   readonly run?: () => Promise<unknown>
+  /** Work that follows the change once it is written. Cancel drops it. */
+  readonly after?: () => Promise<unknown>
   /** The document of the tab that holds the edits. */
   readonly docId: number
 }
@@ -449,9 +451,18 @@ async function unsavedSettingsDocument(): Promise<number | undefined> {
 export async function requestSettingChange<K extends SettingKey>(
   key: K,
   value: SettingValueMap[K],
+  after?: () => Promise<unknown>,
 ): Promise<boolean> {
-  if (await holdForUnsavedEdits((docId) => ({ key, value, docId }))) return false
-  return changeSetting(key, value)
+  const held = await holdForUnsavedEdits((docId) => ({
+    key,
+    value,
+    docId,
+    ...(after === undefined ? {} : { after }),
+  }))
+  if (held) return false
+  const written = await changeSetting(key, value)
+  if (written) await after?.()
+  return written
 }
 
 /** Applies a font preset from the screen, asking first when the `settings.json` tab has unsaved edits. */
@@ -548,7 +559,7 @@ export async function resolvePendingSettingChange(
   } else if (pending.key === null) await resetAllSettings()
   else if (pending.key === 'fonts.preset' && pending.clearFontOverrides === true) {
     await applyFontPreset(pending.value as FontPresetId)
-  } else await changeSetting(pending.key, pending.value as never)
+  } else if (await changeSetting(pending.key, pending.value as never)) await pending.after?.()
 }
 
 /** Whether a key currently differs from its default. */

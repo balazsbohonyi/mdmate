@@ -549,8 +549,15 @@ export interface Host {
   watchFontPresets(onChange: () => void): Promise<() => void>
   /** Makes the font-presets folder when missing and shows it in the file manager. */
   fontPresetsFolderOpen(): Promise<void>
-  /** Opens the developer tools. Rejects with `not-allowed` while the `devtools` setting is off. */
+  /**
+   * Opens the developer tools. Rejects with `not-allowed` while the `devtools` setting is off.
+   * Turning the setting off through `settingsApply` closes them.
+   */
   devtoolsOpen(): Promise<void>
+  /** Closes the developer tools window of this app, if there is one. */
+  devtoolsClose(): Promise<void>
+  /** Whether the developer tools window is open now, however it was opened or closed. */
+  devtoolsShown(): Promise<boolean>
   /**
    * Checks a rename or move and reads the workspace for the links it would change, without
    * changing anything. `onProgress` hears how many files were read so far. `buffers` are the open

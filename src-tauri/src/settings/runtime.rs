@@ -218,8 +218,9 @@ impl Runtime {
         self.devtools.load(Ordering::Relaxed)
     }
 
-    pub(crate) fn set_devtools(&self, on: bool) {
-        self.devtools.store(on, Ordering::Relaxed);
+    /// Takes the setting, and says whether this turned it off, which closes the developer tools.
+    pub(crate) fn set_devtools(&self, on: bool) -> bool {
+        self.devtools.swap(on, Ordering::Relaxed) && !on
     }
 
     /// Whether git may be run to read file status (`git.enabled`).
@@ -337,6 +338,16 @@ mod tests {
             change(&mut bad);
             assert!(check(&bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn devtools_are_closed_only_by_turning_the_setting_off() {
+        let runtime = Runtime::default();
+        assert!(!runtime.set_devtools(false), "off at the start stays off");
+        assert!(!runtime.set_devtools(true));
+        assert!(!runtime.set_devtools(true));
+        assert!(runtime.set_devtools(false));
+        assert!(!runtime.set_devtools(false));
     }
 
     #[test]

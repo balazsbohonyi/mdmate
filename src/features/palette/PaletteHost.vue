@@ -6,6 +6,7 @@ import { parseLineTarget } from '@/editor/goToLine'
 import { getHost } from '@/platform'
 import type { QuickOpenAnswer } from '@/platform/quickOpen'
 import { commandForEvent, runCommand } from '@/workbench/commands'
+import { refreshDevtools } from '@/workbench/devtools'
 import { focusActiveEditor } from '@/workbench/focus'
 import { detectPlatform } from '@/workbench/keybinding'
 import { changeSettingFromCommand } from '@/features/settings/quick'
@@ -33,6 +34,8 @@ const platform = detectPlatform()
 // Made as the box opens, so it knows where the caret and the scroll were before the first jump.
 const jump = mode === 'line' ? startLineJump() : null
 let accepted = false
+// The command list shows whether the developer tools are open, which can change behind its back.
+if (mode === 'commands') void refreshDevtools()
 
 const rows = computed<PickRow[]>(() =>
   mode === 'files'
