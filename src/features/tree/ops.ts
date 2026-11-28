@@ -61,9 +61,31 @@ export function newFolderIn(parent: string, root?: string | null): Promise<void>
   return startNaming({ kind: 'new-folder', parent, root: root ?? undefined, error: null })
 }
 
-/** Starts renaming a file or folder in place. A workspace root is not renamed here. */
+function isWorkspaceFolder(path: string): boolean {
+  return workspaceRoots.value.some((root) => samePath(root, path))
+}
+
+/**
+ * True when `path` is a workspace folder or has one below it, so that renaming, moving or deleting
+ * it would take the workspace folder along.
+ */
+export function holdsRoot(path: string): boolean {
+  return workspaceRoots.value.some((root) => isUnder(root, path))
+}
+
+/** Says why a folder with a workspace folder inside it stays as it is. */
+function keepHolder(path: string): Promise<void> {
+  reportWarning(`${baseName(path)} holds a workspace folder: remove that from the workspace first.`)
+  return Promise.resolve()
+}
+
+/**
+ * Starts renaming a file or folder in place. A workspace root is not renamed here, and a folder
+ * that holds one is not renamed at all.
+ */
 export function renameRow(path: string, root?: string | null): Promise<void> {
-  if (workspaceRoots.value.some((candidate) => samePath(candidate, path))) return Promise.resolve()
+  if (isWorkspaceFolder(path)) return Promise.resolve()
+  if (holdsRoot(path)) return keepHolder(path)
   return startNaming({ kind: 'rename', path, root: root ?? undefined, error: null })
 }
 
@@ -142,6 +164,8 @@ function afterMove(from: string, moved: Moved, reveal = true): void {
 
 /** Why a drag of `path` onto `folder` cannot move it, or null when it can. */
 export function moveProblem(path: string, folder: string): string | null {
+  if (isWorkspaceFolder(path)) return 'It is a workspace folder.'
+  if (holdsRoot(path)) return 'It holds a workspace folder: remove that from the workspace first.'
   if (isUnder(folder, path)) return 'A folder cannot be moved into itself.'
   const holder = parentPath(path)
   if (holder !== null && samePath(holder, folder)) return 'It is already in that folder.'
@@ -224,8 +248,7 @@ export async function moveRows(paths: readonly string[], folder: string): Promis
  */
 export function selectedTargets(): { paths: string[]; roots: string[] } {
   const places = selectedPlaces.value
-  const isRoot = (place: Place): boolean =>
-    workspaceRoots.value.some((root) => samePath(root, place.path))
+  const isRoot = (place: Place): boolean => isWorkspaceFolder(place.path)
   const rest = outermost(
     places.filter((place) => !isRoot(place)),
     pathKey,
@@ -279,7 +302,8 @@ function keepRoots(): Promise<void> {
  * root gets no question: a warning says to use Remove Folder.
  */
 export function requestDelete(path: string, permanent = false): Promise<void> {
-  if (workspaceRoots.value.some((root) => samePath(root, path))) return keepRoots()
+  if (isWorkspaceFolder(path)) return keepRoots()
+  if (holdsRoot(path)) return keepHolder(path)
   const row = treeRows.value.find(
     (r) => (r.kind === 'file' || r.kind === 'folder') && samePath(r.path, path),
   )
@@ -569,13 +593,16 @@ export const TREE_DELETE_PERMANENTLY_KEYS = `Shift+${TREE_DELETE_KEY}`
 
 /**
  * Asks to delete the selected rows, for the Delete key and the menu: one row as it always did, and
- * several with a single question. With a workspace folder among them nothing is deleted.
+ * several with a single question. With a workspace folder among them, or a folder that holds one,
+ * nothing is deleted.
  */
 export function deleteSelected(permanent = false): Promise<void> {
   const path = selectedPath.value
   if (path === null) return Promise.resolve()
   const { paths, roots } = selectedTargets()
   if (roots.length > 0) return keepRoots()
+  const holder = paths.find(holdsRoot)
+  if (holder !== undefined) return keepHolder(holder)
   if (selectedPlaces.value.length <= 1) return requestDelete(path, permanent)
   const [only] = paths
   if (paths.length === 1 && only !== undefined) return requestDelete(only, permanent)

@@ -522,5 +522,5 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 ## P9.1: folders that hold a workspace folder (2026-11-28)
 
 - **Refused, not followed.** A rename or move of such a folder is refused. Carrying the workspace folder to its new path would mean rewriting `workspace.json`, the grants and the watchers.
-- **One check.** Rust `refuse_holder` serves rename, move, both deletes and a replacing copy.
+- **One check.** Rust `refuse_holder` serves rename, move, both deletes and a replacing copy. The page hides the actions through `holdsRoot`; Rust stays the backstop for what the page cannot see, such as a link.
 - **Replacing copy.** The question about a taken name still offers Replace; choosing it for such a folder reports the item as not copied.

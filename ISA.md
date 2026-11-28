@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 817/830
+progress: 819/832
 started: 2026-11-07T00:30:52Z
 updated: 2026-11-28T03:30:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -899,6 +899,8 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-829 | bash | with an unsaved settings.json, rename and delete the preset in use, then cancel, save or discard | cancel changes nothing and says nothing; the other answers do the work and set the preset | pnpm test:web tests/features/fontPresets.test.ts | derived: found-in-review |  | |
 | ISC-830 | bash | fit a window above the screen, a few pixels over its top, and with its title bar on a monitor above | the first is centred, the others stay | pnpm test:rust window_state | derived: found-in-review |  | |
 | ISC-831 | bash | rename and move a folder with a workspace folder in it, and copy over such a folder and over a workspace folder with Replace | each is refused, nothing is recycled and the file inside stays | pnpm test:rust holds; pnpm test:web tests/features/treeHolder.test.ts | derived: found-in-review | critical | |
+| ISC-832 | bash | open the menu on such a folder, on a workspace folder seen inside another, on an ordinary folder, and on selections with one and one or two files | no Rename or Delete on the first two; both on the ordinary one; no menu, then Open All alone | pnpm test:web tests/features/treeHolder.test.ts | derived: reported-by-owner |  | |
+| ISC-833 | bash | press Delete, Shift+Delete and F2 on such a folder, and move it and a workspace folder | a warning each time, no question, no name box, and the host is not asked to move | pnpm test:web tests/features/treeHolder.test.ts | derived: reported-by-owner |  | |
 
 ## Features
 
@@ -1739,6 +1741,8 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-796: Anti: a permanent delete refuses a workspace root and any path outside the roots.
 - [x] ISC-827: Anti: a delete to the Recycle Bin refuses a folder that holds a workspace folder, and nothing moves.
 - [x] ISC-831: Anti: a rename or move of a folder that holds a workspace folder, and a copy that would replace a folder that is or holds one, is refused, and nothing moves.
+- [x] ISC-832: The tree menu offers no Rename and no Delete for a folder that is or holds a workspace folder; a selection with one holds Open All when two or more files are selected, and otherwise no menu.
+- [x] ISC-833: Delete, Shift+Delete and F2 on a folder that holds a workspace folder ask nothing and warn why, and neither it nor a workspace folder can be dragged into another folder.
 - [x] ISC-797: The owner finds permanent delete right in the real window.
 
 ### F13 · Workspace index
@@ -2027,8 +2031,10 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: added ISC-830 from a review finding in P9.1-T17: a window could come back with its title bar above every screen.
 - 2026-11-28: refined: ISC-657 (P9.1-T28, review). It said a reply older than a newer request is dropped, so under steady triggers no reply was shown; together with a wait that restarted on each trigger, git colors stayed stale. Reopened and closed again.
 - 2026-11-28: added ISC-831 (owner: "address the still open issues"): rename and move had no check for a folder holding a workspace folder. A replacing copy could recycle such a folder too, found while fixing this.
+- 2026-11-28: added ISC-832 and ISC-833 (owner: "address the still open issues"): the tree offered a Delete that was then refused.
 
 ## Verification
+- ISC-832, ISC-833 (2026-11-28): `tests/features/treeHolder.test.ts`; the checks of the new behaviour failed on the old code. Real app, Windows 11 debug build: the menu of such a folder had no Rename or Delete, and F2 and Shift+Delete warned. The drag was not run there.
 - ISC-831 (2026-11-28): `tests/features/treeHolder.test.ts`, `rename_and_move_refuse_a_folder_that_holds_a_workspace_folder` and `copy_replace_refuses_a_folder_that_holds_or_is_a_workspace_folder`; they failed on the old code. Real app, Windows 11 debug build: Rust refused a rename and a move sent past the page. The replacing copy was not run there.
 - ISC-657 (2026-11-28): `tests/features/treeGit.test.ts`; the two new checks failed on the old code. Not run in the real app.
 - ISC-830 (2026-11-28): `a_window_whose_title_bar_is_above_the_screen_is_brought_back`, which failed on the old code. Real app, Windows 11 debug build: a window saved 600 pixels above the screen opened centred.

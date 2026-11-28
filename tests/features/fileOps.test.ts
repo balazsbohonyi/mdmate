@@ -735,10 +735,9 @@ describe('asking before a delete (ISC-227)', () => {
     setHost(host)
     await restoreWorkspace([])
     await flush()
-    await requestDelete('/work/holder')
-    await confirmDelete()
-    await flush()
-    expect(toasts.last).toContain('holds a workspace folder')
+    await expect(host.deleteEntries(['/work/holder'], () => undefined)).rejects.toMatchObject({
+      kind: 'invalid',
+    })
     expect(host.recycled).toEqual([])
     expect(host.files.has('/work/holder/inner/in.md')).toBe(true)
   })

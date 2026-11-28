@@ -40,6 +40,7 @@ import {
 import {
   commitNaming,
   requestDelete,
+  holdsRoot,
   deleteSelected,
   moveProblem,
   moveRow,
@@ -174,8 +175,9 @@ function onContextMenu(event: MouseEvent): void {
   }
   // A row inside the selection keeps it, so the menu acts on all of it; any other row is selected alone.
   if (!isSelectedPlace(row.root, row.path)) select(row.path, row.root)
-  // Workspace folders selected with other rows: only Open All could act on them all.
-  if (manyRows.value && mixedRoots.value && !canOpenAll.value) {
+  // Workspace folders, or folders that hold one, selected with other rows: only Open All could act
+  // on them all.
+  if (manyRows.value && (mixedRoots.value || holderSelected.value) && !canOpenAll.value) {
     event.preventDefault()
     event.stopPropagation()
     menuRow.value = null
@@ -195,6 +197,14 @@ const targets = computed(selectedTargets)
 const onlyRoots = computed(() => targets.value.paths.length === 0)
 /** Workspace folders are selected together with other rows, which rules out Delete and Remove. */
 const mixedRoots = computed(() => targets.value.roots.length > 0 && !onlyRoots.value)
+/** A selected folder holds a workspace folder, which rules out Delete. */
+const holderSelected = computed(() => targets.value.paths.some(holdsRoot))
+/** Rename and Delete are offered for a row that takes no workspace folder with it. */
+const menuMovable = computed(() => {
+  const row = menuRow.value
+  if (row === null || row.kind === 'root') return false
+  return row.kind !== 'folder' || !holdsRoot(row.path)
+})
 const removeRootsLabel = computed(() => {
   const count = targets.value.roots.length
   return `Remove ${String(count)} Folder${count === 1 ? '' : 's'} from Workspace`
@@ -722,7 +732,7 @@ function rowHint(row: TreeRow): string | null {
             <ContextMenuShortcut>Enter</ContextMenuShortcut>
           </ContextMenuItem>
         </template>
-        <template v-if="targets.roots.length === 0">
+        <template v-if="targets.roots.length === 0 && !holderSelected">
           <ContextMenuSeparator v-if="canOpenAll" />
           <ContextMenuItem @select="menuDelete()">
             Delete {{ selectedPlaces.length }} items
@@ -740,7 +750,7 @@ function rowHint(row: TreeRow): string | null {
           <ContextMenuItem @select="menuNewFolder">New Folder</ContextMenuItem>
           <ContextMenuSeparator />
         </template>
-        <template v-if="menuRow?.kind !== 'root'">
+        <template v-if="menuMovable">
           <ContextMenuItem @select="menuRename">
             Rename...
             <ContextMenuShortcut>{{

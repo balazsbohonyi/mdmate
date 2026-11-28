@@ -837,3 +837,4 @@ Same rules as the table above.
 | A window could come back with its title bar off every screen | P9.1-T17 | ISC-830 | `src-tauri/src/window_state.rs` |
 | Git colours stayed stale while files kept changing | P9.1-T28 | ISC-657 reworded | `features/tree/gitStore.ts` |
 | A rename, a move or a replacing copy could take a workspace folder along | P9.1-T50 | ISC-831 | `refuse_holder` in `workspace/ops.rs`; `mock.ts` |
+| The tree offered Delete and Rename that were then refused | P9.1-T56 | ISC-832, ISC-833 | `holdsRoot` in `features/tree/ops.ts`, `FileTree.vue` |
