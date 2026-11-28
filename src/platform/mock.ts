@@ -362,6 +362,31 @@ export interface MockHostOptions {
   readonly noRecycleBin?: boolean
 }
 
+/** The extensions Rust's `fs::kind` calls binary, images aside. */
+const BINARY_NAMES =
+  /\.(o|obj|a|lib|rlib|rmeta|exe|dll|so|dylib|pdb|ilk|class|jar|pyc|wasm|zip|gz|tgz|bz2|xz|7z|rar|pdf|mp3|mp4|mov|avi|mkv|wav|flac|woff2?|ttf|otf|eot)$/i
+/** The images among Rust's binary extensions. An SVG is text. */
+const BINARY_IMAGES = /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i
+const MAX_TEXT_BYTES = 32 * 1024 * 1024
+
+/** Why Rust would not load this file as text, or null. Like `fs::read_document`. */
+function mockRefusal(path: string, raw: string): MockHostError | null {
+  if (mockKindOf(path) === 'image') return null
+  const name = path.split('/').pop() ?? path
+  const binary = (): MockHostError =>
+    hostError('binary-file', `${name} is not a text file, so mdmate cannot open it`)
+  if (BINARY_NAMES.test(path)) return binary()
+  // UTF-8 is at most three bytes for each UTF-16 unit, so a short string needs no encoding.
+  const size = raw.length * 3 > MAX_TEXT_BYTES ? new TextEncoder().encode(raw).length : 0
+  if (size > MAX_TEXT_BYTES) {
+    const shown = (Math.ceil((size * 10) / (1024 * 1024)) / 10).toFixed(1)
+    return hostError('too-large', `${name} is ${shown} MB, larger than the 32 MB mdmate opens`)
+  }
+  // The two UTF-16 byte-order marks, as the mock's text files would hold their bytes.
+  const marked = /^(\u00ff\u00fe|\u00fe\u00ff)/.test(raw)
+  return !marked && raw.slice(0, 8192).includes('\u0000') ? binary() : null
+}
+
 /** What a file opens as, by name. Like Rust's `fs::kind`, and just as small. */
 function mockKindOf(path: string): FileKind {
   if (/.(md|markdown|mdown|mkd|mdx)$/i.test(path)) return 'markdown'
@@ -1556,6 +1581,8 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       if (request.text !== undefined) return Promise.resolve(mockOutline(request.id, request.text))
       const file = request.path === undefined ? undefined : files.read(request.path)
       if (file === undefined) return Promise.reject(new Error('That file is not open.'))
+      const refused = mockRefusal(request.path ?? '', file)
+      if (refused !== null) return Promise.reject(refused)
       return Promise.resolve(mockOutline(request.id, file))
     },
     writeClipboard(text) {
@@ -1709,6 +1736,9 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       if (raw === undefined || canonical === undefined) {
         return Promise.reject(hostError('not-found', `${path} does not exist`))
       }
+      // Like Rust, the content is judged before the path is looked up, open or not.
+      const refused = mockRefusal(canonical, raw)
+      if (refused !== null) return Promise.reject(refused)
       const key = canonical.toLowerCase()
       let id = ids.get(key)
       if (id === undefined) {
@@ -1727,6 +1757,17 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       const doc: Open = { path: canonical, readOnly, known: mockHash(raw), reported: null }
       open.set(id, doc)
       return Promise.resolve(describe(id, doc, raw))
+    },
+    heldDocument(path) {
+      const raw = files.read(path)
+      const canonical = files.canonicalPath(path)
+      if (raw === undefined || canonical === undefined) {
+        return Promise.reject(hostError('not-found', `${path} does not exist`))
+      }
+      const id = ids.get(canonical.toLowerCase())
+      if (id === undefined || !open.has(id)) return Promise.resolve(null)
+      const refused = mockRefusal(canonical, raw)?.message ?? null
+      return Promise.resolve({ id, hash: mockHash(raw), refused })
     },
     newUntitled(number) {
       if ([...draftNumbers.values()].includes(number)) {
@@ -1767,7 +1808,16 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       }
       const canonical = files.canonicalPath(target) ?? target
       const key = canonical.toLowerCase()
-      if (key === doc?.path.toLowerCase()) {
+      const own = key === doc?.path.toLowerCase()
+      if (!own && (BINARY_NAMES.test(target) || BINARY_IMAGES.test(target))) {
+        return Promise.reject(
+          hostError(
+            'invalid',
+            `invalid request: mdmate could not open ${nameOf(target)} again; choose another file ending`,
+          ),
+        )
+      }
+      if (own) {
         // The document's own file: an ordinary save, and an unwritable original is never replaced.
         if (doc.readOnly !== null) {
           return Promise.reject(
@@ -1918,10 +1968,26 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       if (raw === undefined) {
         return Promise.reject(hostError('not-found', `${doc.path} does not exist`))
       }
+      const refused = mockRefusal(doc.path, raw)
+      if (refused !== null) return Promise.reject(refused)
       doc.known = mockHash(raw)
       doc.reported = null
       doc.readOnly = files.isUnsupported(doc.path) ? 'unsupported-encoding' : null
       return Promise.resolve(describe(id, doc, raw))
+    },
+    keepOverDisk(id) {
+      const doc = open.get(id)
+      if (doc === undefined) return Promise.reject(hostError('not-open', `no open document ${id}`))
+      const raw = files.read(doc.path)
+      if (raw === undefined) {
+        return Promise.reject(hostError('not-found', `${doc.path} does not exist`))
+      }
+      if (mockRefusal(doc.path, raw) === null) {
+        return Promise.reject(hostError('invalid', 'invalid request: the file can be loaded'))
+      }
+      doc.known = mockHash(raw)
+      doc.reported = null
+      return Promise.resolve(doc.known)
     },
     watchChanges(onChange) {
       listener = onChange

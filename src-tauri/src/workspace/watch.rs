@@ -10,7 +10,7 @@
 use crate::access::display_path;
 use crate::documents::{AppState, hash_hex};
 use crate::error::AppError;
-use crate::fs::{self, document::content_hash};
+use crate::fs;
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher as _};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -199,8 +199,8 @@ fn check_all(state: &AppState) -> Vec<DiskChange> {
 /// nothing: the tab keeps its text, and the next event or save sorts it out.
 fn check_document(state: &AppState, id: u32) -> Option<DiskChange> {
     let path = state.documents().get(id)?.path.clone();
-    let bytes = fs::read_bytes_settled(&path).ok()?;
-    let hash = content_hash(&bytes);
+    // In pieces: the file may have grown far past what a document holds.
+    let hash = fs::hash_file(&path).ok()?;
     let mut documents = state.documents();
     let entry = documents.get_mut(id)?;
     if hash == entry.known_hash {
@@ -223,6 +223,7 @@ mod tests {
     use super::*;
     use crate::documents::{close_document, open_document, reload_document, save_document_with};
     use crate::fs::atomic::Stage;
+    use crate::fs::document::content_hash;
     use crate::fs::eol::{Ending, Endings};
     use crate::fs::frame;
     use serde_json::Map;

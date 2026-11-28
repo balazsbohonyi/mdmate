@@ -10,8 +10,12 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { resetDocuments, openPath } from '@/documents/store'
 import { setHost } from '@/platform'
 import { createMockHost } from '@/platform/mock'
+import { activeTabId } from '@/workbench/tabMenu'
 import AppShell from '@/shell/AppShell.vue'
 import { resetWorkbench } from '@/workbench/store'
+
+// The app's own reports must reach the real Toaster here too.
+vi.unmock('@/shell/toasts')
 
 type Toasts = typeof import('@/shell/toasts')
 let toasts: Toasts
@@ -203,6 +207,23 @@ describe('toasts for things that went wrong', () => {
     await vi.advanceTimersByTimeAsync(1000)
     await flush()
     expect(shown()).toEqual([])
+  })
+
+  it('still says why when a file that is open and refused is opened again (ISC-813)', async () => {
+    const host = createMockHost({ files: { '/work/a.md': 'a\n', '/work/b.md': 'b\n' } })
+    setHost(host)
+    await mountShell()
+    const a = await openPath('/work/a.md')
+    await openPath('/work/b.md')
+    await flush()
+    // The watcher said nothing, so opening the file is what finds the change.
+    host.withoutEvents(() => host.files.write('/work/a.md', '\u0000'))
+    const done = openPath('/work/a.md')
+    await vi.advanceTimersByTimeAsync(1000)
+    await done
+    await flush()
+    expect(activeTabId()).toBe(a)
+    expect(shown()).toEqual([['warning', expect.stringContaining('cannot be loaded')]])
   })
 
   it('keeps a toast when the active tab stays the same', async () => {

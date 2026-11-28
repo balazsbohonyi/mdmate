@@ -2,6 +2,7 @@ import type { Host } from './host'
 
 export type {
   DiskChange,
+  HeldDocument,
   Host,
   NewUntitled,
   OpenedFile,

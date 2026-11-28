@@ -1,5 +1,5 @@
 import { headingSource } from '@/editor/stickyHeadings'
-import { outlineRequest } from './outlineRequest'
+import { scanHeadings } from './outlineRequest'
 import type { OutlineAnswer, OutlineRequest } from '@/platform'
 import { redo, undo } from '@codemirror/commands'
 import {
@@ -160,7 +160,8 @@ export class Document implements FollowerHost {
   #master: EditorState
   /** True for a non-Markdown file small enough to be colored by its extension. */
   readonly #colorable: boolean
-  #saved: { doc: Text; endings: Endings }
+  /** What the file holds, or no text when that cannot be loaded (see `keepOverDisk`). */
+  #saved: { doc: Text | null; endings: Endings }
   #dirty = false
   readonly #followers = new Map<string, Follower>()
   readonly #options: DocumentOptions
@@ -268,7 +269,7 @@ export class Document implements FollowerHost {
     if (scan === undefined) return Promise.reject(new Error('there is no heading scan'))
     const text = this.#master.doc
     if (this.#scanning?.text === text) return this.#scanning.answer
-    const answer = scan(outlineRequest(this, ++headingScans))
+    const answer = scanHeadings(this, scan, () => ++headingScans)
     const entry = { text, answer }
     this.#scanning = entry
     const done = (): void => {
@@ -560,6 +561,18 @@ export class Document implements FollowerHost {
     this.#refreshDirty()
   }
 
+  /**
+   * Counts a disk content that cannot be loaded as the one the document is in step with, for when
+   * the user keeps their text over it. There is nothing to compare the text with, so the document
+   * is edited until a save replaces the file, even if it holds what was last saved.
+   */
+  keepOverDisk(hash: string): void {
+    this.diskHash = hash
+    if (this.readOnly === null) this.#saved = { doc: null, endings: this.#saved.endings }
+    this.#touched()
+    this.#refreshDirty()
+  }
+
   /** Follows a change in whether the file can be saved, in the master and in every follower. */
   #applyReadOnly(readOnly: ReadOnlyReason | null): void {
     if ((this.readOnly !== null) === (readOnly !== null)) {
@@ -584,6 +597,7 @@ export class Document implements FollowerHost {
 
   #refreshDirty(): void {
     const dirty =
+      this.#saved.doc === null ||
       !this.#master.doc.eq(this.#saved.doc) ||
       !endingsEqual(endingsOf(this.#master), this.#saved.endings)
     if (dirty === this.#dirty) return

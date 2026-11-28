@@ -7,7 +7,7 @@ use crate::access::{Access, Resolved, display_path};
 use crate::drafts::Drafts;
 use crate::drops::DropRegistry;
 use crate::error::AppError;
-use crate::fs::document::{Opened, ReadOnlyReason, content_hash};
+use crate::fs::document::{Opened, ReadOnlyReason, open_bytes};
 use crate::fs::encoding::Format;
 use crate::fs::kind::kind_of;
 use crate::fs::{self, Saved, atomic, frame};
@@ -71,6 +71,11 @@ impl Documents {
             },
         );
         id
+    }
+
+    /// The document that has the file with this key open.
+    pub(crate) fn id_of(&self, key: &str) -> Option<u32> {
+        self.by_key.get(key).copied()
     }
 
     /// Gives an untitled document an id. It has no path, so a save by id refuses it; only Save As
@@ -511,7 +516,7 @@ pub(crate) fn read_allowed(state: &AppState, path: &Path) -> Result<Vec<u8>, App
 /// Opens a file the page was given access to, registers it, and returns the frame to send back.
 pub(crate) fn open_document(state: &AppState, path: &Path) -> Result<Vec<u8>, AppError> {
     let resolved = state.access().check(path)?;
-    let opened = fs::open_path(&resolved.path)?;
+    let opened = open_bytes(&fs::read_document(&resolved.path)?);
     let id = state
         .documents()
         .register(&resolved, opened.format, opened.hash);
@@ -530,7 +535,7 @@ pub(crate) fn reload_document(state: &AppState, id: u32) -> Result<Vec<u8>, AppE
         .get(id)
         .cloned()
         .ok_or(AppError::NotOpen(id))?;
-    let opened = fs::open_path(&entry.path)?;
+    let opened = open_bytes(&fs::read_document(&entry.path)?);
     {
         let mut documents = state.documents();
         // The document may have closed while the file was read.
@@ -544,6 +549,49 @@ pub(crate) fn reload_document(state: &AppState, id: u32) -> Result<Vec<u8>, AppE
         key: entry.key,
     };
     Ok(open_frame(id, &resolved, &opened))
+}
+
+/// An open document whose file the page asked about without loading it.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct Held {
+    pub(crate) id: u32,
+    /// The hash of the content now on disk, 32 hex digits.
+    pub(crate) hash: String,
+    /// Why that content cannot be loaded, or nothing when it can.
+    pub(crate) refused: Option<String>,
+}
+
+/// What the file at `path` is to the document that has it open, or nothing when none has. This
+/// is how the page finds the tab of a file that grew or turned binary since it was opened. Nothing
+/// is recorded, so a save still sees the change.
+pub(crate) fn held_document(state: &AppState, path: &Path) -> Result<Option<Held>, AppError> {
+    let resolved = state.access().check(path)?;
+    let Some(id) = state.documents().id_of(&resolved.key) else {
+        return Ok(None);
+    };
+    let (hash, refused) = fs::judge(&resolved.path)?;
+    Ok(Some(Held {
+        id,
+        hash: hash_hex(hash),
+        refused: refused.map(|why| why.to_string()),
+    }))
+}
+
+/// Records a file that cannot be loaded as the one the document is in step with, for when the user
+/// keeps their own text over it. The next save then replaces the file. Only for such a file: any
+/// other is read with [`reload_document`], so the page has seen what it replaces.
+pub(crate) fn keep_over_disk(state: &AppState, id: u32) -> Result<String, AppError> {
+    let path = state
+        .documents()
+        .get(id)
+        .map(|entry| entry.path.clone())
+        .ok_or(AppError::NotOpen(id))?;
+    let (hash, refused) = fs::judge(&path)?;
+    if refused.is_none() {
+        return Err(AppError::Invalid("the file can be loaded".into()));
+    }
+    state.documents().set_known_hash(id, hash);
+    Ok(hash_hex(hash))
 }
 
 fn open_frame(id: u32, resolved: &Resolved, opened: &Opened) -> Vec<u8> {
@@ -614,8 +662,9 @@ pub(crate) fn save_document_with(
             // Saving over a file that changed behind the app's back would lose that change, so it
             // is refused and the page asks the user. A file that cannot be read (it is gone, or
             // locked) is not a reason to refuse: the save recreates it or fails on its own.
-            if let Ok(current) = fs::read_bytes_settled(&entry.path)
-                && content_hash(&current) != entry.known_hash
+            // The file is hashed in pieces: after "keep mine" it may be one too large to hold.
+            if let Ok(current) = fs::hash_file(&entry.path)
+                && current != entry.known_hash
             {
                 return Err(AppError::DiskChanged);
             }
@@ -657,7 +706,132 @@ pub(crate) fn close_document(state: &AppState, id: u32) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fs::document::content_hash;
     use crate::fs::eol::{Ending, Endings};
+
+    /// The size cap, written out so the test says what the owner chose.
+    const CAP: usize = 32 * 1024 * 1024;
+
+    /// A granted file with these bytes, in a fresh state.
+    fn granted(dir: &Path, name: &str, bytes: &[u8]) -> (AppState, PathBuf) {
+        let state = AppState::new(false);
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).expect("written");
+        state.access().grant_file(&path).expect("grants");
+        (state, path)
+    }
+
+    /// The error kind and message opening this file gives.
+    fn refusal(name: &str, bytes: &[u8]) -> (&'static str, String) {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (state, path) = granted(dir.path(), name, bytes);
+        let error = open_document(&state, &path).expect_err(name);
+        assert_eq!(
+            state.documents().entries().count(),
+            0,
+            "{name}: nothing is registered"
+        );
+        (error.kind(), error.to_string())
+    }
+
+    #[test]
+    fn open_refuses_binary() {
+        // A known extension is refused whatever the file holds: text proves it is not looked at.
+        for name in ["a.zip", "B.ZIP", "c.7z", "d.rar", "e.exe", "F.Pdf", "g.dll"] {
+            let (kind, message) = refusal(name, b"plain text");
+            assert_eq!(kind, "binary-file", "{name}");
+            assert!(message.contains(name), "{message}");
+        }
+        // Anything else is judged by a NUL in its first bytes.
+        for name in ["blob.dat", "noext", "note.md"] {
+            assert_eq!(refusal(name, b"need\0le").0, "binary-file", "{name}");
+        }
+        // A NUL after the first bytes is not looked for.
+        let mut late = vec![b'a'; 8192];
+        late.push(0);
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (state, path) = granted(dir.path(), "late.dat", &late);
+        open_document(&state, &path).expect("opens");
+    }
+
+    #[test]
+    fn open_still_opens() {
+        let cases: [(&str, &[u8]); 5] = [
+            ("wide.txt", b"\xFF\xFEa\0b\0"),
+            ("latin1.txt", b"caf\xE9\r\n"),
+            ("empty.txt", b""),
+            ("pic.png", b"\x89PNG\0\0"),
+            ("vector.svg", b"<svg/>"),
+        ];
+        for (name, bytes) in cases {
+            let dir = tempfile::tempdir().expect("temp dir");
+            let (state, path) = granted(dir.path(), name, bytes);
+            open_document(&state, &path).expect(name);
+        }
+    }
+
+    #[test]
+    fn open_refused_while_open() {
+        for change in [b"\0\x01\x02".to_vec(), vec![b'a'; CAP + 1]] {
+            let dir = tempfile::tempdir().expect("temp dir");
+            let (state, path) = granted(dir.path(), "a.md", b"one\r\n");
+            let bytes = open_document(&state, &path).expect("opens");
+            let id = frame::decode(&bytes).expect("a frame").header["id"]
+                .as_u64()
+                .and_then(|id| u32::try_from(id).ok())
+                .expect("an id");
+            let other = dir.path().join("b.md");
+            std::fs::write(&other, b"x").expect("written");
+            state.access().grant_file(&other).expect("grants");
+            assert!(held_document(&state, &other).expect("answers").is_none());
+            // A file that can be loaded is only ever read, never skipped over.
+            assert_eq!(
+                keep_over_disk(&state, id).expect_err("loadable").kind(),
+                "invalid"
+            );
+
+            std::fs::write(&path, &change).expect("written");
+            let known = state.documents().get(id).expect("open").known_hash;
+            assert!(open_document(&state, &path).is_err());
+            assert!(reload_document(&state, id).is_err());
+            let held = held_document(&state, &path)
+                .expect("answers")
+                .expect("held");
+            assert_eq!(held.id, id);
+            assert_eq!(held.hash, hash_hex(content_hash(&change)));
+            assert!(held.refused.expect("a reason").contains("a.md"));
+            assert_eq!(
+                state.documents().get(id).expect("open").known_hash,
+                known,
+                "asking records nothing"
+            );
+            let mine = frame::encode(Map::new(), &Endings::uniform(Ending::CrLf), "mine\n");
+            assert_eq!(
+                save_document(&state, id, &mine)
+                    .expect_err("changed")
+                    .kind(),
+                "disk-changed"
+            );
+
+            assert_eq!(keep_over_disk(&state, id).expect("keeps"), held.hash);
+            save_document(&state, id, &mine).expect("saves");
+            assert_eq!(std::fs::read(&path).expect("readable"), b"mine\r\n");
+        }
+    }
+
+    #[test]
+    fn open_refuses_oversize() {
+        let (kind, message) = refusal("big.txt", &vec![b'a'; CAP + 1]);
+        assert_eq!(kind, "too-large");
+        assert!(
+            message.contains("big.txt") && message.contains("32.1 MB"),
+            "{message}"
+        );
+        assert!(message.contains("32 MB"), "{message}");
+        let dir = tempfile::tempdir().expect("temp dir");
+        let (state, path) = granted(dir.path(), "cap.txt", &vec![b'a'; CAP]);
+        open_document(&state, &path).expect("a file of exactly the cap opens");
+    }
 
     fn state_with(dir: &Path, names: &[&str]) -> AppState {
         let state = AppState::new(false);

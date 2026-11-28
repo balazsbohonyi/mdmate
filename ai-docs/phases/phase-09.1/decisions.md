@@ -440,3 +440,59 @@ The owner's list of 2026-11-26, settled by grilling. No code yet. The owner keep
 - **No line numbers.** A row is its heading’s source line alone, still aligned with the text of the document.
 - **Fill.** New token `sticky-background`: a step lighter than the page in Dark and Monochrome, darker in Light and Sepia. A hovered row uses `--accent`, since `--muted` is almost the new fill in the dark themes. A custom theme that leaves the token out takes its base theme’s value, whatever page color it set.
 - **Owner.** ISC-756 and ISC-808 passed in the real window, and the changes were accepted as they are, the hover shade and the custom theme behaviour included.
+
+## P9.1-T54 to T56: planning (2026-11-27)
+
+Settled with the owner by grilling.
+
+- **Binaries.** Shown in the tree, refused on open (not hidden, not handed to the system).
+- **Detection.** The known-binary list, then the first bytes. The byte check covers Markdown files too.
+- **Hiding.** `*.ext` inside Hidden names, no second setting, nothing new hidden by default.
+- **Size cap.** Measure first, then one fixed number above 10 MB. No setting and no "open anyway".
+- **Open file that becomes refused.** Keeps its text; saving asks as for any change on disk.
+- **Workspace folders selected.** Alone: Remove N Folders only. Mixed: no Delete, no Remove, no menu unless Open All applies. Delete keys warn.
+- **Three tasks.** The first item of the owner's list is two tasks, since the hide pattern does not depend on the open guard.
+- **Testing.** The real app is driven through `.docs/uat-phase-09.1.md` after the build.
+
+## P9.1-T54: size cap spike (2026-11-27, Windows 11)
+
+Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures folder pointed at generated plain-source files (the 10 MB fixture repeated). Sizes are MiB.
+
+| Size | Warm open (cold) | Key work p95, status bar mounted | Page held per session write with unsaved edits, median (max) |
+|---|---|---|---|
+| 10 | 154 ms (209) | 3 ms | 113 ms (143) |
+| 25 | 347 ms (420) | 3 ms | 350 ms (370) |
+| 50 | 676 ms (746) | 4 ms | 680 ms (815) |
+| 100 | 1586 ms (1785) | 5 ms, one key at 1013 ms | 1424 ms (1534) |
+| 200 | 2857 ms (3172) | not run with the status bar (3 ms bare) | not run |
+
+- **Open and typing do not limit the size.** What does is the session write: it holds the page one second after typing pauses, and at most every five seconds while typing goes on, for as long as the document has unsaved edits.
+- **Not measured:** memory, other content shapes, a slower machine.
+
+## P9.1-T54: Refuse binary and oversized files (2026-11-27)
+
+- **Cap: 32 MiB** (owner, after the spike above). `fs::MAX_TEXT_BYTES`; the mock holds the same number. Shown as "32 MB".
+- **Where the guard is.** `fs::read_document`, used by `open_document` and `reload_document`. `fs::open_path` is unguarded (the outline uses it). The byte check moved from `links/walk.rs` to `fs/kind.rs`.
+- **Two new commands.** `held_document` finds the open document of a refused path, so its tab can be focused; `keep_over_disk` records a file that cannot be loaded so the next save replaces it, and refuses one that can be loaded.
+- **Keep mine.** As for any change on disk: it writes at once when the question came from a save, otherwise the next save writes. ISC-813 says so. The document counts as edited until that save, even when its text equals what was last saved.
+- **Clean tab.** A refused change raises the same question as one with edits, with a warning once. A tab that is already asking about an earlier change gets no second warning; Load theirs gives the reason.
+- **Watcher.** It now hashes a changed file in pieces (`fs::hash_file`) instead of reading it whole. Not in the plan.
+- **Fail-first.** `open_refused_while_open` was written with its two commands, so it never failed on old code. The other new tests did.
+
+## P9.1-T54 to T56: real-app run (2026-11-27)
+
+- **Load theirs gave no reason.** The conflict notice does not show `saveError`, so a refusal is told in a warning again.
+- **Check in `pnpm dev` replaced.** The planned browser check on the mock host was not run; the real app was driven instead.
+- **Left as is, for the owner to judge.** The conflict notice says "you have edits the disk does not have" for a refused file with no edits. The restart notice says "could not be opened" twice and gives no reason.
+
+## P9.1: follow-ups before the commit (2026-11-27)
+
+- **Conflict notice.** Now "changed on disk and no longer matches your text", for every conflict, since it holds with or without edits.
+- **Restart notice.** One notice for each file. A refused file gives the host's reason; any other failure still says "could not be opened".
+
+## P9.1-T54: review fixes (2026-11-28)
+
+- **Review.** `/code-review high` gave ten findings. Five were in the new refusal work and are fixed here. Five are in earlier tasks and wait for the owner.
+- **Save and Keep mine.** The save compared by reading the whole file, and Keep mine judged and hashed in two reads. Both go through `fs::judge` now. No test can force the old race or watch the memory, so the existing `open_refused_while_open` is what covers them.
+- **Heading scan.** A refused scan by path is asked again with the tab's text.
+- **Save As.** Refuses the binary endings, images included. A default chosen without the owner, who can take it back.

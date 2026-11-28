@@ -394,6 +394,31 @@ pub(crate) fn close_document(state: State<'_, Arc<AppState>>, id: u32) {
 /// Reads an open document's file again and returns it as a frame, like `open_file`. The document
 /// is then in step with what is on disk, so no change is reported for it.
 #[tauri::command]
+pub(crate) async fn held_document(
+    state: State<'_, Arc<AppState>>,
+    path: String,
+) -> Result<Option<documents::Held>, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        documents::held_document(&state, &PathBuf::from(path))
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Keeps the document's text over a file that cannot be loaded; see [`documents::keep_over_disk`].
+#[tauri::command]
+pub(crate) async fn keep_over_disk(
+    state: State<'_, Arc<AppState>>,
+    id: u32,
+) -> Result<String, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || documents::keep_over_disk(&state, id))
+        .await
+        .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+#[tauri::command]
 pub(crate) async fn reload_document(
     state: State<'_, Arc<AppState>>,
     id: u32,

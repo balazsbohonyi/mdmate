@@ -92,6 +92,15 @@ export interface WindowControls {
 /** Why a document cannot be saved. Mirrors the Rust `ReadOnlyReason`. */
 export type ReadOnlyReason = 'unsupported-encoding' | 'not-round-trippable'
 
+/** An open document as Rust sees its file now, without loading it. */
+export interface HeldDocument {
+  readonly id: number
+  /** Hash of the bytes now on disk. */
+  readonly hash: string
+  /** Why that content cannot be loaded, or null when it can. */
+  readonly refused: string | null
+}
+
 /** A file as Rust opened it: decoded text with a plain newline as its only break, and the ending of every break. */
 export interface OpenedFile {
   /** Rust's id for the open document. Saves and closes name the document by it. */
@@ -264,9 +273,15 @@ export interface Host {
   /**
    * Opens a file the user chose. Opening the same file again returns the same document id.
    * `remember` puts the file on the Open Recent list, for a file the user chose to open; a
-   * restored session does not pass it.
+   * restored session does not pass it. Rejects with `binary-file` or `too-large` for a file that is
+   * not opened as text.
    */
   openFile(path: string, remember?: boolean): Promise<OpenedFile>
+  /**
+   * The open document that has this file, or null when none has: for a file `openFile` refused, which
+   * may be open from before it grew or turned binary. Records nothing.
+   */
+  heldDocument(path: string): Promise<HeldDocument | null>
   /**
    * Gives a new untitled tab its document id and its draft folder. The document has no file until
    * `saveAs`. `number` is the one in its name (`Untitled-3`), which keys the folder: a restored tab
@@ -309,8 +324,14 @@ export interface Host {
   /**
    * Reads an open document's file again. Rust then counts the document as in step with what it
    * read, so the page decides what to do with it: show it, or only remember it as the disk's.
+   * Rejects as `openFile` does for a file that can no longer be loaded.
    */
   reloadDocument(id: number): Promise<OpenedFile>
+  /**
+   * Counts a file that cannot be loaded as the one an open document is in step with, so that the
+   * next save replaces it. Resolves to its hash; rejects with `invalid` for a file that can be loaded.
+   */
+  keepOverDisk(id: number): Promise<string>
   /**
    * Calls `onChange` for each change another program makes to the file of an open document.
    * Returns the function that stops listening. Only one listener is live at a time.

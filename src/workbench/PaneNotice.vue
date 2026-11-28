@@ -134,7 +134,7 @@ function resolve(choice: 'save' | 'discard' | 'cancel'): void {
     class="flex shrink-0 items-center gap-3 border-b border-border bg-muted px-3 py-1.5 text-chrome text-muted-foreground"
   >
     <span class="min-w-0 flex-1 truncate">
-      {{ meta?.name }} changed on disk, and you have edits the disk does not have.
+      {{ meta?.name }} changed on disk and no longer matches your text.
     </span>
     <button
       type="button"

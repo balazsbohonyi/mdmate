@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 794/807
+progress: 806/819
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-27T18:47:03Z
+updated: 2026-11-27T22:20:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -876,6 +876,18 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-806 | bash | draw the stack with line numbers on | a row holds the heading text and nothing else | pnpm test:web tests/editor/stickyHeadings.test.ts | derived: reported-by-owner | | |
 | ISC-807 | bash | read the page and sticky fills of every built-in theme and the editor theme rule | lighter in dark, darker in light, a contrast with the page between 1.04 and 1.25, and the stack and its hover use the tokens | pnpm test:web tests/styles/stickyFill.test.ts tests/styles/themes.test.ts | derived: reported-by-owner | | |
 | ISC-808 | manual | the owner scrolls a long document in each theme and opens the boxes and menus over it | the owner finds it right | Owner review in the real window | derived: reported-by-owner | | |
+| ISC-809 | bash | open a zip, a 7z, a rar, an exe and a pdf in upper and lower case, by each way in | each is refused unread with a message that names it, and no tab appears | pnpm test:rust open_refuses_binary; pnpm test:web tests/documents/refusedFiles.test.ts tests/features/palette.test.ts tests/shell/toasts.test.ts | derived: reported-by-owner | critical | |
+| ISC-810 | bash | open a .dat and an extensionless file with a NUL in the head, and one with a NUL only after the head | the first two are refused, the third opens as before | pnpm test:rust open_refuses_binary | derived: reported-by-owner |  | |
+| ISC-811 | bash | open each kind | each opens as it did before | pnpm test:rust open_still_opens | derived: reported-by-owner | critical | |
+| ISC-812 | bash | open files one byte over and exactly at the cap | the first is refused with both numbers, the second opens | pnpm test:rust open_refuses_oversize | derived: reported-by-owner |  | |
+| ISC-813 | bash | change an open file on disk both ways, with and without edits, then open it again, save, keep mine and load theirs | nothing is lost, the tab is focused, keep mine writes, load theirs is refused with the reason | pnpm test:rust open_refused_while_open; pnpm test:web tests/documents/refusedFiles.test.ts tests/shell/toasts.test.ts | derived: reported-by-owner | critical | |
+| ISC-814 | bash | restore a snapshot with a buffer for a refused file | the buffer is recovered and a notice says where | pnpm test:web tests/documents/refusedFiles.test.ts | derived: reported-by-owner | critical | |
+| ISC-815 | manual | the owner clicks a zip, an exe, a very large file and ordinary notes | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  | |
+| ISC-822 | bash | restore a snapshot with a file that is gone or refused, with and without unsaved text | one notice for each file | pnpm test:web tests/documents/refusedFiles.test.ts tests/documents/session.test.ts | derived: reported-by-owner |  | |
+| ISC-823 | bash | restore a snapshot with a binary file and an oversized one | each notice holds the reason the host gave | pnpm test:web tests/documents/refusedFiles.test.ts | derived: reported-by-owner |  | |
+| ISC-824 | bash | turn an open file with no edits into one that cannot be loaded | the notice reads that the file no longer matches the text | pnpm test:web tests/documents/refusedFiles.test.ts | derived: reported-by-owner |  | |
+| ISC-825 | bash | open a file, turn it binary and oversized on disk, ask for the headings | the scan of the file is refused and the headings are those of the tab | pnpm test:web tests/documents/refusedFiles.test.ts and the Rust test `outline_refuses_a_file_that_cannot_be_loaded` | derived: found-in-review |  | |
+| ISC-826 | bash | Save As to .pdf, .OBJ and .png, then to .log | the first three are refused and write nothing, the last is saved | pnpm test:web tests/documents/refusedFiles.test.ts and the Rust test `save_as_refuses_an_ending_that_is_not_opened` | derived: found-in-review |  | |
 
 ## Features
 
@@ -1683,6 +1695,18 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-785: A folder deleted to the Recycle Bin is one entry there that restores whole.
 - [x] ISC-786: Deleting a multi-selection is one operation with one total and one Cancel.
 - [x] ISC-803: Anti: deleting a symlink or a junction from the tree sends the link itself to the Recycle Bin and leaves what it leads to unchanged.
+- [x] ISC-809: Anti: a file that is not an image and has a known binary extension is never read or given a tab, from the tree, Quick Open, Open All, the open dialog, a drop, a link that opens in the app or a recent file; a toast names it.
+- [x] ISC-810: A file with an extension not on the list, or none, whose first bytes hold a NUL and no UTF-16 mark is refused the same way, and only those first bytes are read.
+- [x] ISC-811: Anti: the refusal never reaches UTF-16 text with a byte-order mark, Latin-1 text (still read-only), empty files or images.
+- [x] ISC-812: A text file larger than the size cap, which is above 10 MB, is refused before its content is read, with a toast that names its size and the cap; a file of exactly the cap opens.
+- [x] ISC-813: An open document whose file grows past the cap or turns binary keeps its tab, text and edits: opening it again focuses the tab, a notice says the new version cannot be loaded, a save asks first, and keeping mine lets the next save write the file, at once when the question came from a save.
+- [x] ISC-814: Anti: restoring a session never loses the unsaved text of a file that is now refused: the text goes to recovery.
+- [x] ISC-815: The owner finds, in the real window, that binary and oversized files are refused with a clear message and text files open as before.
+- [x] ISC-822: A restore names each text file that cannot come back in one notice only, which says where its unsaved text went when it had some.
+- [x] ISC-823: The restore notice for a file refused as binary or oversized gives that reason.
+- [x] ISC-824: The notice over a tab whose file changed on disk says that the file no longer matches the text, and claims no typing that may not have happened.
+- [x] ISC-825: A heading scan never reads a file that mdmate would not load: a tab that keeps its text over such a file lists the headings of that text.
+- [x] ISC-826: Save As refuses a name with an ending that mdmate does not open as text, and writes nothing.
 - [x] ISC-787: A progress dialog appears only when a delete has run for 2 seconds, and a faster delete shows none.
 - [x] ISC-788: The dialog shows a bar styled as the indexing bar and longer: with no figure before the system counts, with the percent while it counts, and with no figure while moving, when Cancel is disabled.
 - [x] ISC-789: While the dialog is open the rest of the app takes no click or shortcut.
@@ -1969,8 +1993,16 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-27: refined: reworded ISC-784 and its probe on the owner's choice. It promised that nothing is ever removed for good; the size check covers the volume's setting and a volume with no bin. Between what Windows really takes and that setting (3685 to 3749 MB on the measured drive), or where the setting cannot be read, only Windows' own warning stands in front.
 - 2026-11-27: refined: reworded ISC-714 to the 0.5em the owner accepted (set by 901578c in P9.1-T37, which left the claim and test at 0.4em). Its second half, estimates matching the drawn rows, did not hold when measured (body 39px against 33, header 41.5px against 38, at 15.2px table text), so it is now ISC-804 and open.
 - 2026-11-27: refined: added ISC-805 to ISC-808 from the owner’s second checks. ISC-805 is a bug no claim covered: the stack’s z-index of 210 competed with the whole page, above every overlay at 50. ISC-806 and ISC-807 change the look P9.1-T47 chose (numbers where the gutter has them, on the page colour). ISC-808 is the second look at it.
+- 2026-11-27: refined: added ISC-809 to ISC-821 for P9.1-T54 to T56 (owner list, settled by grilling; answers in `ai-docs/phases/phase-09.1/decisions.md`). Older claims are reworded by the task that changes the behaviour: ISC-106 (T54), ISC-645 (T55), ISC-591 and ISC-594 (T56).
+- 2026-11-27: refined: ISC-813 (P9.1-T54). Keeping mine behaves as for any change on disk: it writes at once when the question came from a save, otherwise the next save writes. The first wording said only that it writes.
+- 2026-11-27: refined: added ISC-822 to ISC-824 (P9.1-T54, owner request). The real-app run showed a restore naming a file twice with no reason, and a conflict notice speaking of edits where there were none. One test in `session.test.ts` expected the two notices and now expects one.
+- 2026-11-28: reopened and closed again: ISC-813 (P9.1-T54, review). Opening an open file that could no longer be loaded raised the reason and then switched tabs, which closed it. The tab is now shown first. Added ISC-825 and ISC-826 from the same review.
 
 ## Verification
+- ISC-813, ISC-825, ISC-826 (2026-11-28): `tests/shell/toasts.test.ts` and `tests/documents/refusedFiles.test.ts`, with the Rust tests `outline_refuses_a_file_that_cannot_be_loaded` and `save_as_refuses_an_ending_that_is_not_opened`; all failed on the old code. Real app (debug build, Windows 11): the outline of a tab held over an oversized file kept its headings, and Keep mine and a save replaced that file. Not driven there: the Save As dialog, and a file change the watcher misses.
+- ISC-822, ISC-823, ISC-824 (2026-11-27): `tests/documents/refusedFiles.test.ts`, the new checks failed on the old code; real app (debug build, Windows 11): the new conflict words, and after a restart one sentence for each of two refused files, with the reason, and the recovery file for the one with unsaved text.
+- ISC-809, ISC-810, ISC-811, ISC-812: the Rust tests `open_refuses_binary`, `open_still_opens` and `open_refuses_oversize`, and `tests/documents/refusedFiles.test.ts`; real app: each listed kind refused by name from the tree, Quick Open and Open All, a file exactly at 32 MiB opened, one byte over was refused naming both sizes, no opener command ran.
+- ISC-813, ISC-814: `open_refused_while_open` and `refusedFiles.test.ts`; real app: a grown file and one turned binary kept their text, nothing was written until Keep mine and a save, and after a window close and restart the unsaved text was in the `recovered` folder that the notice named.
 - Owner checks of the sticky heading follow-ups (2026-11-27): the owner reported ISC-756 and ISC-808 as passed in the real window (progress 794/807).
 - P9.1-T47 follow-ups (2026-11-27), sticky headings: ISC-805, ISC-806 and ISC-807 closed (progress 791/807); ISC-756 and ISC-808 are the owner's checks in the real window. Fail-first: 7 new or turned checks failed on the old code. In `pnpm dev`, hit tests where each overlay meets the stack went from none of the points to all of them: Go to line 225, Quick Open 375, command palette 375, tab list 165, tab menu 180; the line number strip no longer covers a box either. Rows seen in the four built-in themes with line numbers on, and a row click still scrolls to its heading. `pnpm check` exit 0; `pnpm test:web` 4332 of 4332 passed, with the one unhandled editor error in `imageResize.test.ts` also seen at P9.1-T51 and T52. No Rust changed. Not looked at: the real window.
 - Owner checks, second set (2026-11-27): the owner reported ISC-579, ISC-633, ISC-664, ISC-668, ISC-671, ISC-677, ISC-681, ISC-684, ISC-686, ISC-697, ISC-703, ISC-705, ISC-713, ISC-743, ISC-747, ISC-751, ISC-761, ISC-768, ISC-775, ISC-778, ISC-780 and ISC-802 as passed, and ISC-709 afterwards (progress 789/803). ISC-756 stays open: Go to line reaches the line, but its box is drawn under the sticky headings. With ISC-768 the owner asked for changes to the sticky headings, which get claims of their own.
@@ -2181,7 +2213,7 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - ISC-199: `pnpm test:web tests/features/copyDrop.test.ts` (19 tests): the banner names the file and offers Replace, Keep both, Skip and Cancel; nothing is copied until every taken name is answered; Replace recycles the old file first, Keep both numbers the copy, Skip leaves it; apply to all, Cancel and a never-answered clash behave as decided. Real window: Keep both gave `taken (2).md` with the new text and the old file unchanged; Replace put the new text in place and the old file was in the Recycle Bin (P6-T2).
 - ISC-219: `pnpm test:rust open_documents_follow` (4 tests: a rename, a move, a folder renamed or moved, a case-only rename): the open document's path follows, so a save writes the new path. Real window: after a rename and after a move, an edit saved to the new path and nothing came back at the old one (P6-T2).
 - Breaks on purpose in Rust and in the page each failed a test (P6-T2).
-- ISC-106: `pnpm test:web tests/documents/kinds.test.ts`: a .txt and a .rs file open in a text tab as plain source with no Markdown parser; Markdown stays live. Real window: `todo.txt` opened from its tree row, and `blob.bin` opened read-only under the existing encoding notice (P6-T3).
+- ISC-106: `pnpm test:web tests/documents/kinds.test.ts`: a .txt and a .rs file open in a text tab as plain source with no Markdown parser; Markdown stays live. Real window: `todo.txt` opened from its tree row, and `blob.bin` opened read-only under the existing encoding notice (P6-T3). Since P9.1-T54 a binary file is refused instead (ISC-809, ISC-810).
 - ISC-107: `pnpm test:web tests/documents/kinds.test.ts` (an image holds no document in Rust, one tab per image per pane, the host is told when the last tab closes) and `pnpm test:rust an_image_command`. Real window: `pic.png` opened from its tree row and drew at its own width (P6-T3).
 - ISC-108: Claude in Chrome on `pnpm dev`: the 2400 x 1600 `big.png` opened fitted whole to the pane at 42% (screenshot saved); `pnpm test:web tests/workbench/imageView.test.ts` pins the fit rule (P6-T3).
 - ISC-109: Claude in Chrome on `pnpm dev`: five wheel ticks took the view from 42% to 89%, and the status strip shows the new scale; the zoom keeps the pointer's spot fixed (unit test) (P6-T3).

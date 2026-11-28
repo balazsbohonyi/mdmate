@@ -21,7 +21,7 @@
 
 use crate::documents::AppState;
 use crate::error::AppError;
-use crate::fs;
+use crate::fs::{self, document::open_bytes};
 use crate::search::lines;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -169,7 +169,8 @@ pub(crate) fn answer(state: &Arc<AppState>, request: &Request) -> Result<Answer,
         // The same guard every read of the user's files goes through: only a file or a folder the
         // user opened.
         let resolved = state.access().check(&PathBuf::from(path))?;
-        let opened = fs::open_path(&resolved.path)?;
+        // A file the editor would not load is not read here either.
+        let opened = open_bytes(&fs::read_document(&resolved.path)?);
         scan(&opened.text)
     } else {
         return Err(AppError::Invalid(
@@ -406,6 +407,26 @@ mod tests {
         assert!(cases.len() >= 20, "the table has {} cases", cases.len());
         for case in cases {
             assert_eq!(plain(&case.text), case.headings, "case: {}", case.name);
+        }
+    }
+
+    #[test]
+    fn outline_refuses_a_file_that_cannot_be_loaded() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        for (bytes, kind) in [
+            (b"# one\n\0".to_vec(), "binary-file"),
+            (vec![b'#'; 32 * 1024 * 1024 + 1], "too-large"),
+        ] {
+            let path = dir.path().join("a.md");
+            std::fs::write(&path, bytes).expect("written");
+            let state = Arc::new(AppState::new(false));
+            state.access().grant_file(&path).expect("grants");
+            let request = Request {
+                id: 1,
+                text: None,
+                path: Some(path.to_string_lossy().into_owned()),
+            };
+            assert_eq!(answer(&state, &request).expect_err(kind).kind(), kind);
         }
     }
 }

@@ -312,7 +312,7 @@ describe('unsaved edits', () => {
     const report = await restoreSession()
 
     expect(host.recovered).toEqual([{ name: 'b.md', text: 'unsaved one\r\ntwo\r\nthree\r\n' }])
-    expect(report?.notices).toHaveLength(2) // the tab, and the text that was kept
+    expect(report?.notices).toHaveLength(1) // one notice for the file and its kept text (ISC-822)
     expect(report?.notices.join(' ')).toContain('b.md')
     expect(allTabs(workbenchLayout.value)).toEqual([a])
     // The snapshot is rewritten without it, so the next start does not recover it again.

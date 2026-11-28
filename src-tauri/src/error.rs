@@ -90,6 +90,16 @@ pub(crate) enum AppError {
     /// The OS could not hand a target to its app.
     #[error("could not open the link: {0}")]
     Open(String),
+    /// A file that is not text, by its extension or its first bytes. Holds its name.
+    #[error("{0} is not a text file, so mdmate cannot open it")]
+    BinaryFile(String),
+    /// A text file above the size cap.
+    #[error("{name} is {size}, larger than the {cap} mdmate opens")]
+    TooLarge {
+        name: String,
+        size: String,
+        cap: String,
+    },
     /// A file or folder with that name is already there.
     #[error("{0} already exists")]
     Exists(String),
@@ -116,6 +126,8 @@ impl AppError {
             Self::NeedsConfirmation(_) => "needs-confirmation",
             Self::Open(_) => "open",
             Self::Exists(_) => "exists",
+            Self::BinaryFile(_) => "binary-file",
+            Self::TooLarge { .. } => "too-large",
         }
     }
 }

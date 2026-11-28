@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, watch } from 'vue'
 import { uniformEndings, type Endings } from '@/lib/endings'
 import { bumpImageEpoch, refreshPictures } from '@/editor/livePreview/blocks'
 import { refreshFullWidth } from '@/editor/documentWidth'
@@ -22,6 +22,7 @@ import { docIdOf, isPanelTab } from '@/workbench/tabs'
 import { Document } from './document'
 import type { Follower } from './follower'
 import { clearDocMeta, docMeta, patchDocMeta, removeDocMeta, setDocMeta } from './meta'
+import { isRefusal } from './refusal'
 import { suggestedFileName } from './suggest'
 import { reportError, reportWarning } from '@/shell/toasts'
 
@@ -203,6 +204,23 @@ export async function openDocument(
 }
 
 /**
+ * `openDocument` for a tab, with the hash of what the file holds now. A file that is open and can no
+ * longer be loaded still comes back as the document it is, so its tab can be shown.
+ */
+async function openOrHeld(path: string): Promise<{ doc: Document; hash: string; isNew: boolean }> {
+  try {
+    const { doc, opened, isNew } = await openDocument(path, true)
+    return { doc, hash: opened.hash, isNew }
+  } catch (error) {
+    if (!isRefusal(error)) throw error
+    const held = await (await getHost()).heldDocument(path)
+    const doc = held === null ? undefined : documents.get(held.id)
+    if (held === null || doc === undefined) throw error
+    return { doc, hash: held.hash, isNew: false }
+  }
+}
+
+/**
  * Says which workspace folder holds a file, for the images a document may climb up to. The tree
  * provides it (it already imports this store, so this store cannot import it). Until then, and
  * for a file in no workspace folder, an image may not leave the document's own folder.
@@ -335,22 +353,21 @@ export async function openPath(path: string, paneId?: PaneId): Promise<TabId> {
   if (!isMarkdownName(path) && (await (await getHost()).fileKind(path)) === 'image') {
     return openImage(path, paneId)
   }
-  const { doc, opened, isNew } = await openDocument(path, true)
+  const { doc, hash, isNew } = await openOrHeld(path)
   lastFolder = folderOf(doc.path) ?? lastFolder
+  const existing = isNew ? undefined : tabToFocus(doc.id, paneId)
+  if (existing !== undefined) selectTab(existing)
+  const tab = existing ?? openTabFor({ kind: doc.kind, docId: doc.id }, paneId)
   if (!isNew) {
+    // A toast goes when the active tab changes, so the tab is shown before anything is told.
+    await nextTick()
     // The file may have changed since this document last read it, with no event to say so (the
     // watcher missed it, or it is not running). The host keeps what it recorded; the page decides.
-    const present = doc
-    await noticeDiskChange(present, opened.hash).catch((error: unknown) => {
-      reportSyncFailure(present, error)
+    await noticeDiskChange(doc, hash).catch((error: unknown) => {
+      reportSyncFailure(doc, error)
     })
-    const existing = tabToFocus(doc.id, paneId)
-    if (existing !== undefined) {
-      selectTab(existing)
-      return existing
-    }
   }
-  return openTabFor({ kind: doc.kind, docId: doc.id }, paneId)
+  return tab
 }
 
 /**
@@ -527,14 +544,39 @@ function reportSyncFailure(doc: Document, error: unknown): void {
   reportError(`Could not read ${doc.name} after it changed on disk: ${describe(error)}`)
 }
 
+function reportRefusedChange(doc: Document, reason: string): void {
+  reportWarning(`The new version of ${doc.name} cannot be loaded: ${reason}. Your text is kept.`)
+}
+
+/** Says that the file behind a document that has just been asked about cannot be loaded, if so. */
+async function warnIfRefused(doc: Document): Promise<void> {
+  const host = await getHost()
+  // The question is already up, so a file that cannot be looked at adds nothing to say.
+  const held = await host.heldDocument(doc.path).catch(() => null)
+  const reason = held?.refused
+  if (typeof reason === 'string' && documents.get(doc.id) === doc) reportRefusedChange(doc, reason)
+}
+
 async function syncFromDisk(doc: Document): Promise<void> {
   if (doc.dirty || conflictOf(doc.id) !== null) {
+    const asked = conflictOf(doc.id) !== null
     raiseConflict(doc)
+    if (!asked) await warnIfRefused(doc)
     return
   }
   const before = doc.master.doc
   const host = await getHost()
-  const opened = await host.reloadDocument(doc.id)
+  let opened: OpenedFile
+  try {
+    opened = await host.reloadDocument(doc.id)
+  } catch (error) {
+    if (!isRefusal(error)) throw error
+    if (documents.get(doc.id) !== doc || conflictOf(doc.id) !== null) return
+    // The tab keeps the text it has, and the user decides whether it goes back over the file.
+    raiseConflict(doc)
+    reportRefusedChange(doc, describe(error))
+    return
+  }
   // The tab may have closed, or an earlier read may already have brought this content in.
   if (documents.get(doc.id) !== doc || opened.hash === doc.diskHash) return
   // Typing while the file was read makes this a choice after all.
@@ -543,6 +585,22 @@ async function syncFromDisk(doc: Document): Promise<void> {
     return
   }
   doc.reload(opened)
+}
+
+/** Reads the disk's side of a conflict into the document, as the user chose. */
+async function takeDisk(doc: Document, choice: 'mine' | 'theirs'): Promise<void> {
+  const host = await getHost()
+  try {
+    const opened = await host.reloadDocument(doc.id)
+    if (documents.get(doc.id) !== doc) return
+    if (choice === 'theirs') doc.reload(opened)
+    else doc.adoptDisk(opened)
+  } catch (error) {
+    // A file that cannot be loaded can still be written over.
+    if (choice !== 'mine' || !isRefusal(error)) throw error
+    const hash = await host.keepOverDisk(doc.id)
+    if (documents.get(doc.id) === doc) doc.keepOverDisk(hash)
+  }
 }
 
 /**
@@ -556,14 +614,13 @@ export async function resolveConflict(docId: number, choice: 'mine' | 'theirs'):
   const conflict = conflictOf(docId)
   if (doc === undefined || conflict === null) return
   try {
-    const host = await getHost()
-    const opened = await host.reloadDocument(docId)
+    await takeDisk(doc, choice)
     if (documents.get(docId) !== doc) return
-    if (choice === 'theirs') doc.reload(opened)
-    else doc.adoptDisk(opened)
     patchDocMeta(docId, { conflict: null, saveError: null })
   } catch (error) {
     patchDocMeta(docId, { saveError: `Could not read the file: ${describe(error)}` })
+    // The conflict notice does not show that error, so a refusal is told again here.
+    if (isRefusal(error)) reportRefusedChange(doc, describe(error))
     return
   }
   if (choice === 'mine' && conflict === 'save') await saveDocument(docId)

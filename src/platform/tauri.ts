@@ -4,6 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { decodeFrame, encodeFrame, openedFromFrame } from './frame'
 import type {
   DiskChange,
+  HeldDocument,
   Host,
   NewUntitled,
   PerfConfig,
@@ -464,6 +465,9 @@ export const tauriHost: Host = {
       decodeFrame(await invoke<ArrayBuffer>('open_file', { path, remember: remember === true })),
     )
   },
+  async heldDocument(path) {
+    return invoke<HeldDocument | null>('held_document', { path })
+  },
   async newUntitled(number) {
     return invoke<NewUntitled>('document_new_untitled', { number })
   },
@@ -506,6 +510,9 @@ export const tauriHost: Host = {
   },
   async reloadDocument(id) {
     return openedFromFrame(decodeFrame(await invoke<ArrayBuffer>('reload_document', { id })))
+  },
+  async keepOverDisk(id) {
+    return invoke<string>('keep_over_disk', { id })
   },
   async loadSession() {
     return invoke<string | null>('session_load')

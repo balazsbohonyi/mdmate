@@ -47,9 +47,11 @@ import {
 import { docIdOf, type TabRecord } from '@/workbench/tabs'
 import type { Caret, Document } from './document'
 import { patchDocMeta } from './meta'
+import { isRefusal } from './refusal'
 import {
   allDocuments,
   createUntitled,
+  describe,
   discardUnused,
   documentById,
   onDocumentsTouched,
@@ -618,13 +620,20 @@ export async function restoreSession(): Promise<RestoreReport | null> {
   }
   const opened = new Map<string, { doc: Document; file: OpenedFile }>()
   const images = new Map<string, ImageInfo>()
+  /** Why a file did not open: the reason it was refused for, or only that it could not be. */
+  const unopened = new Map<string, string>()
+  const whyNot = (path: string): string =>
+    unopened.get(path) ?? `${fileName(path)} could not be opened`
+  /** Files already named in a notice, with their unsaved text: their tabs have nothing to add. */
+  const named = new Set<string>()
   await Promise.all([
     ...paths.map(async (path) => {
       try {
         const { doc, opened: file } = await openDocument(path)
         opened.set(path, { doc, file })
-      } catch {
-        // Reported below, for tabs and buffers alike.
+      } catch (error) {
+        // Reported below, once for the file: with its unsaved text, or for its tab.
+        if (isRefusal(error)) unopened.set(path, describe(error))
       }
     }),
     ...imagePaths.map(async (path) => {
@@ -678,7 +687,8 @@ export async function restoreSession(): Promise<RestoreReport | null> {
     }
     const entry = opened.get(buffer.path)
     if (entry === undefined) {
-      await recover(buffer, `${fileName(buffer.path)} could not be opened`)
+      await recover(buffer, whyNot(buffer.path))
+      named.add(buffer.path)
       continue
     }
     const { doc, file } = entry
@@ -701,6 +711,8 @@ export async function restoreSession(): Promise<RestoreReport | null> {
     }
   }
 
+  const unnamed = paths.filter((path) => !opened.has(path) && !named.has(path))
+  notices.push(...unnamed.map((path) => `${whyNot(path)}.`))
   const tabs = restoreTabs(snapshot, opened, untitledDocs, images, notices)
   // A new file whose tab did not come back (a damaged layout) must not keep its text only in memory.
   for (const [number, doc] of untitledDocs) {
@@ -744,10 +756,7 @@ function restoreTabs(
       continue
     }
     const entry = opened.get(tab.path)
-    if (entry === undefined) {
-      notices.push(`${fileName(tab.path)} could not be opened.`)
-      continue
-    }
+    if (entry === undefined) continue // said above
     records.set(tab.id, { kind: entry.doc.kind, docId: entry.doc.id })
   }
 
