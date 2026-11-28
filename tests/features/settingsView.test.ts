@@ -546,6 +546,16 @@ describe('ISC-351: a hand edit shows on the open screen', () => {
   })
 })
 
+describe('ISC-872: no plain-source size limit is offered', () => {
+  it('has no row for it among the file settings, also for a file that still names it', async () => {
+    const screen = await mountScreen('files', '{"files": {"largeFileMB": 11}}')
+    expect(screen.querySelector('[data-setting-row="recent.files"]')).not.toBeNull()
+    expect(screen.querySelector('[data-setting-row="files.largeFileMB"]')).toBeNull()
+    expect(screen.textContent).not.toMatch(/large file/i)
+    expect(document.querySelector('[data-settings-banner]')).toBeNull()
+  })
+})
+
 describe('ISC-352: a file that is not JSON puts a banner on the screen', () => {
   it('names the line, keeps the values, and clears when the file is fixed', async () => {
     await mountScreen('editor', '{"editor": {"wordWrap": false}}')
@@ -572,16 +582,16 @@ describe('ISC-352: a file that is not JSON puts a banner on the screen', () => {
 
 describe('ISC-353: a value of the wrong type or range is flagged on its row', () => {
   it('flags the row, names why, and keeps the last good value in use', async () => {
-    await mountScreen('files', '{"files": {"largeFileMB": 20}}')
-    expect(inputOf('files.largeFileMB').value).toBe('20')
-    host.files.write(MOCK_SETTINGS_FILE, '{"files": {"largeFileMB": "big"}}')
+    await mountScreen('files', '{"recent": {"folders": 12}}')
+    expect(inputOf('recent.folders').value).toBe('12')
+    host.files.write(MOCK_SETTINGS_FILE, '{"recent": {"folders": "big"}}')
     await flush()
-    expect(settings.files.largeFileMB).toBe(20)
-    expect(inputOf('files.largeFileMB').value).toBe('20')
-    expect(errorOf('files.largeFileMB')).toContain('Use a number')
+    expect(settings.recent.folders).toBe(12)
+    expect(inputOf('recent.folders').value).toBe('12')
+    expect(errorOf('recent.folders')).toContain('Use a number')
     host.files.write(MOCK_SETTINGS_FILE, '{"recent": {"files": 400}}')
     await flush()
-    expect(errorOf('files.largeFileMB')).toBeNull()
+    expect(errorOf('recent.folders')).toBeNull()
     expect(errorOf('recent.files')).toContain('0 to 50')
     expect(settings.recent.files).toBe(10)
   })

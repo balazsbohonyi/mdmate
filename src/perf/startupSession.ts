@@ -13,7 +13,7 @@ import { selectTab, workbenchLayout } from '@/workbench/store'
 import type { ScenarioContext, ScenarioOutput } from './params'
 import { epochNow, framePresented, sleep } from './support'
 
-/** The largest text under the size limit first: it is the one left on screen. */
+/** The largest text within the measured size first: it is the one left on screen. */
 export const LARGE_SESSION = [
   'realistic-limit.md',
   'realistic-2mb.md',

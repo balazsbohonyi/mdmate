@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 851/905
+progress: 854/904
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-28T21:41:26Z
+updated: 2026-11-28T22:16:40Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -289,7 +289,6 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-361 | bash | save the keys empty | the built-in families are in use | pnpm test:web tests/editor/documentFonts.test.ts tests/features/settingsView.test.ts; Real app run | derived: configurable | | |
 | ISC-362 | bash | save size 20 and a scale | body 20 px, H1 to H6 at size times their multiplier | pnpm test:web tests/editor/documentFonts.test.ts tests/features/settingsView.test.ts; Real app run | derived: configurable | | |
 | ISC-363 | bash | save codeSize 18 | code blocks are 18 px, inline code and body unchanged | pnpm test:web tests/editor/documentFonts.test.ts tests/features/settingsView.test.ts; Real app run | derived: configurable | | |
-| ISC-364 | bash | save 1, open a 2 MB file | plain-text mode | pnpm test:web tests/features/settings.test.ts | derived: configurable | | |
 | ISC-365 | bash | save 3 and 2, open more than that | the lists hold 3 and 2 | pnpm test:rust recent | derived: configurable | | |
 | ISC-366 | bash | add a folder name, search for text inside it | no hits, index rebuilt once | pnpm test:web tests/features/settings.test.ts; pnpm test:rust exclude; Real window: quick open after the change | derived: configurable | | |
 | ISC-367 | bash | edit the list, press reset | the key is gone, the built-in names show (the page's list equals the one in `fs/exclude.rs`) | pnpm test:web tests/features/settingsView.test.ts | derived: configurable | | |
@@ -988,7 +987,7 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-5: A 1 MB Markdown file opens within 100 ms.
 - [x] ISC-6: Switching to a tab that is ready, its text parsed as far as it shows, completes within 50 ms.
 - [x] ISC-7: Typing stays under 16 ms per key on the 1 MB fixture.
-- [x] ISC-8: Files above 3 MB open as plain source with a notice.
+- [x] ISC-8: Files above 10 MB open as plain source with a notice.
 - [x] ISC-9: `cfg(windows)` and `target_os` appear only inside `platform/`.
 - [x] ISC-10: `cargo check` passes on macOS in CI.
 - [x] ISC-11: `cargo check` passes on Linux in CI.
@@ -1012,10 +1011,10 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [ ] ISC-848: [DROPPED — see Decisions 2026-11-28]
 - [ ] ISC-849: [DROPPED — see Decisions 2026-11-28]
 - [ ] ISC-850: [DROPPED — see Decisions 2026-11-28]
-- [ ] ISC-869: A Markdown file of exactly 10 MiB opens in live preview, and one byte more opens as plain source.
-- [ ] ISC-870: A text file that is not Markdown is coloured up to 10 MiB and is plain from one byte more.
-- [ ] ISC-871: Anti: a `settings.json` that holds `files.largeFileMB` loads with no notice and keeps that line.
-- [ ] ISC-872: Neither the Settings screen nor the default settings file offers a plain-source size limit.
+- [x] ISC-869: A Markdown file of exactly 10 MiB opens in live preview, and one byte more opens as plain source.
+- [x] ISC-870: A text file that is not Markdown is coloured up to 10 MiB and is plain from one byte more.
+- [x] ISC-871: Anti: a `settings.json` that holds `files.largeFileMB` loads with no notice and keeps that line.
+- [x] ISC-872: Neither the Settings screen nor the default settings file offers a plain-source size limit.
 - [ ] ISC-873: A pane that has waited 200 ms to draw a tab shows a percentage progress bar in the middle of its empty editor area as soon as at least 300 ms of parsing is still expected, and keeps it until the tab is drawn.
 - [ ] ISC-874: Anti: a tab drawn within 200 ms never shows the progress bar.
 - [ ] ISC-875: The percentage of the progress bar follows the parse and never goes down.
@@ -1420,7 +1419,7 @@ Why: the look must be yours to change without rebuilding, which is why everythin
 - [x] ISC-361: An empty `fonts.*` family uses the built-in stack.
 - [x] ISC-362: `fonts.size` sets the body size and each heading level follows `fonts.headingScale`.
 - [x] ISC-363: `fonts.codeSize` sets the size of code blocks; inline code does not read it (refined 2026-11-20, see Decisions).
-- [x] ISC-364: `files.largeFileMB` sets the size above which the next opened file uses plain-text mode.
+- [ ] ISC-364: [DROPPED — see Decisions 2026-11-29]
 - [x] ISC-365: `recent.files` and `recent.folders` cap the two recent lists.
 - [x] ISC-366: A changed `workspace.excludedFolders` re-indexes the open folders and search skips a newly added name.
 - [x] ISC-367: Reset to built-in list restores the built-in excluded folders (21 today).
@@ -2195,8 +2194,13 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: refined: large files, after the owner tried 3, 5 and 10 MB files in the real app (grilled and agreed the same day). P9.1-T58 is dropped with ISC-848 to ISC-850, and ❌ DEAD END for now: a 5 MiB default missed the typing bar (p99 83 ms on the synthetic fixture). P9.1-T62 to T68 and ISC-869 to ISC-908 are added open, so `progress` goes from 851/867 to 851/904. Agreed: (1) a fixed limit of 10 MiB for rendering and colouring, with no setting; T62 rewords ISC-8 and drops ISC-364. (2) The speed gates stay on files of at most 3 MiB (Constraints). (3) A progress bar after 200 ms; T63 rewords ISC-842, which says no spinner. (4) Ctrl+E renders one tab above the limit, up to the 32 MiB opening cap; a restart restores it, an unfinished render does not come back, closing forgets it, and idle preparing stops at the limit. (5) An amber strip at the bottom of the pane. (6) Exact find counts; T67 rewords ISC-260 and ISC-310. (7) The Ctrl+End wait on a just-opened large file stays as it is. (8) One time-limited attempt at scrollbar dragging, last; if it is not clearly better it leaves the phase as a proposal.
 - 2026-11-28: defaults the owner was not asked, open to change: a rendered tab above the limit ignores the raw mode of its pane (ISC-880); a file that is not Markdown above the limit gets no strip and Ctrl+E does what it does today; switching away pauses a render and coming back resumes it.
 - 2026-11-28: refined: ISC-873 and added ISC-909 (P9.1-T63, owner answer), so `progress` goes from 851/904 to 851/905. A plain 200 ms rule would flash the bar on a 3 MB tab clicked right after a restart (22 frames, ISC-842), so after 200 ms the bar shows only while at least 300 ms of parsing is expected to remain. A short guess that proves wrong still shows it later.
+- 2026-11-29: refined: ISC-8 and dropped ISC-364 (P9.1-T62, owner decision of 2026-11-28). The limit is 10 MiB and fixed, so no setting is left to claim.
 
 ## Verification
+- ISC-869, ISC-870, ISC-8 (2026-11-29): `tests/documents/largeFile.test.ts`, whose new checks failed on the old code. Real app, Windows 11 release build, files cut to the byte: a Markdown file of 10,485,760 bytes opened in live preview and one a byte longer as plain source with the notice; a JSON file of each size was coloured and plain.
+- ISC-871 (2026-11-29): `tests/lib/settingsFile.test.ts`. Real app, Windows 11 release build, a copy of a settings file that set `files.largeFileMB` to 11: no notice, and the file on disk still held the line after the run.
+- ISC-872 (2026-11-29): `tests/features/settingsView.test.ts`, `tests/lib/fileTemplate.test.ts`; both failed on the old code. Real app: Files & Workspace in Settings showed no such row.
+- ISC-845 (2026-11-29, P9.1-T62): `pnpm perf startup-large-session` (release build, Windows 11, five runs): launch to rendered text 1356 ms against 1500 (1348 to 1431, repeatable), its largest tab still 3 MiB less a line.
 - ISC-868 (2026-11-28): `tests/styles/fontAssets.test.ts`, which failed before the fix. Real app, Windows 11, all 135 bundled font faces loaded on request: the old release build refused two JetBrains Mono subsets under `font-src 'self'` and they did not load; a debug build of the fixed tree, with the production policy, loaded all 135 with no refusal.
 - ISC-847 (2026-11-28): owner review in the real window: passed.
 - ISC-858 (2026-11-28): owner review in the real window: passed.

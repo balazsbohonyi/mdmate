@@ -150,6 +150,10 @@ describe('ISC-425: the settings template holds every setting and reads as no ent
     expect(template.block(['theme'])).toBeUndefined()
   })
 
+  it('ISC-872: offers no plain-source size limit', () => {
+    expect(template.text).not.toMatch(/largeFile|large file/i)
+  })
+
   it('is comments only inside braces, and reads as an empty object', () => {
     const read = readRoot(template.text, FILE)
     expect(read.ok && read.root).toEqual({})

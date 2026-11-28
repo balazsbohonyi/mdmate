@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { language } from '@codemirror/language'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { Document } from '@/documents/document'
@@ -11,6 +12,7 @@ import {
   resetDocuments,
   saveDocument,
 } from '@/documents/store'
+import { createView } from '@/editor/create'
 import { setHost } from '@/platform'
 import { createMockHost, type MockHost } from '@/platform/mock'
 import { allTabs } from '@/workbench/splitTree'
@@ -42,6 +44,10 @@ function hasParser(tab: string): boolean {
 }
 
 beforeEach(() => {
+  // jsdom has no layout, and CodeMirror asks a text range for its boxes when it measures.
+  if (!('getClientRects' in Range.prototype)) {
+    Object.assign(Range.prototype, { getClientRects: () => [] })
+  }
   resetWorkbench()
   resetDocuments()
   resetSession()
@@ -55,10 +61,10 @@ afterEach(() => {
 })
 
 describe('the size cutoff', () => {
-  it('is 3 MiB, and a file of exactly that size is not above it', () => {
-    expect(LARGE_FILE_BYTES).toBe(3 * MIB)
-    expect(isLargeFile(3 * MIB)).toBe(false)
-    expect(isLargeFile(3 * MIB + 1)).toBe(true)
+  it('is 10 MiB, and a file of exactly that size is not above it', () => {
+    expect(LARGE_FILE_BYTES).toBe(10 * MIB)
+    expect(isLargeFile(10 * MIB)).toBe(false)
+    expect(isLargeFile(10 * MIB + 1)).toBe(true)
     expect(isLargeFile(0)).toBe(false)
   })
 
@@ -69,38 +75,38 @@ describe('the size cutoff', () => {
     expect(docMeta(documentOfTab(tab)?.id ?? -1)?.plainSource).toBe(false)
   })
 
-  it('opens a file of exactly 3 MiB with the parser', async () => {
-    useFiles({ '/f/edge.md': markdownOfSize(3 * MIB) })
+  it('ISC-869: opens a file of exactly 10 MiB with the parser', async () => {
+    useFiles({ '/f/edge.md': markdownOfSize(10 * MIB) })
     const tab = await openPath('/f/edge.md')
     expect(hasParser(tab)).toBe(true)
     expect(docMeta(documentOfTab(tab)?.id ?? -1)?.plainSource).toBe(false)
   })
 
-  it('opens a file one byte above 3 MiB as plain source with a notice', async () => {
-    useFiles({ '/f/over.md': markdownOfSize(3 * MIB + 1) })
+  it('ISC-869: opens a file one byte above 10 MiB as plain source with a notice', async () => {
+    useFiles({ '/f/over.md': markdownOfSize(10 * MIB + 1) })
     const tab = await openPath('/f/over.md')
     expect(hasParser(tab)).toBe(false)
     expect(docMeta(documentOfTab(tab)?.id ?? -1)?.plainSource).toBe(true)
-    expect(largeFileNotice()).toContain('3 MB')
+    expect(largeFileNotice()).toContain('10 MB')
   })
 
-  it('opens a 5 MB file as plain source with every character of it', async () => {
-    const raw = markdownOfSize(5 * MIB)
-    useFiles({ '/f/five.md': raw })
-    const tab = await openPath('/f/five.md')
+  it('opens an 11 MB file as plain source with every character of it', async () => {
+    const raw = markdownOfSize(11 * MIB)
+    useFiles({ '/f/eleven.md': raw })
+    const tab = await openPath('/f/eleven.md')
     expect(hasParser(tab)).toBe(false)
     expect(documentOfTab(tab)?.master.doc.toString()).toBe(raw)
   })
 
   it('counts the bytes on disk, not the characters: multi-byte text is larger than it looks', async () => {
-    // 1.1 million three-byte characters are 3.3 MB on disk but only 1.1 million characters.
-    useFiles({ '/f/wide.md': '€'.repeat(1_100_000) })
+    // 3.6 million three-byte characters are 10.3 MiB on disk but only 3.6 million characters.
+    useFiles({ '/f/wide.md': '€'.repeat(3_600_000) })
     const tab = await openPath('/f/wide.md')
     expect(hasParser(tab)).toBe(false)
   })
 
   it('still edits and saves a large file byte for byte, line endings included', async () => {
-    const raw = markdownOfSize(4 * MIB, '\r\n')
+    const raw = markdownOfSize(11 * MIB, '\r\n')
     useFiles({ '/f/big.md': raw })
     const tab = await openPath('/f/big.md')
     followerOfTab(tab)?.dispatch({ changes: { from: 0, insert: 'TYPED ' } })
@@ -110,7 +116,7 @@ describe('the size cutoff', () => {
   })
 
   it('keeps a large file plain when its unsaved edits are restored after a restart', async () => {
-    const raw = markdownOfSize(4 * MIB)
+    const raw = markdownOfSize(11 * MIB)
     useFiles({ '/f/big.md': raw })
     const tab = await openPath('/f/big.md')
     followerOfTab(tab)?.dispatch({ changes: { from: 0, insert: 'KEPT ' } })
@@ -135,6 +141,44 @@ describe('the size cutoff', () => {
   })
 })
 
+/** True once the colours of its language reached a plain-source tab. */
+async function coloured(path: string): Promise<boolean> {
+  const tab = await openPath(path)
+  const follower = followerOfTab(tab)
+  if (follower === undefined) throw new Error(`no editor for ${tab}`)
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const view = createView(parent, follower.state)
+  follower.show(view)
+  try {
+    await expect.poll(() => view.state.facet(language) !== null, { timeout: 3000 }).toBe(true)
+    return true
+  } catch {
+    return false
+  } finally {
+    follower.park()
+    view.destroy()
+    parent.remove()
+  }
+}
+
+describe('ISC-870: the cutoff for colouring a file that is not Markdown', () => {
+  /** One JSON string of exactly `bytes` bytes. */
+  const jsonOfSize = (bytes: number): string => `{"a": "${'x'.repeat(bytes - 10)}"}\n`
+
+  it('colours a code file of exactly 10 MiB', { timeout: 20_000 }, async () => {
+    const raw = jsonOfSize(10 * MIB)
+    expect(raw.length).toBe(10 * MIB)
+    useFiles({ '/f/edge.json': raw })
+    expect(await coloured('/f/edge.json')).toBe(true)
+  })
+
+  it('leaves a code file one byte above 10 MiB plain', { timeout: 20_000 }, async () => {
+    useFiles({ '/f/over.json': jsonOfSize(10 * MIB + 1) })
+    expect(await coloured('/f/over.json')).toBe(false)
+  })
+})
+
 describe('an explicit choice beats the size', () => {
   it('lets a small file be opened as plain source', async () => {
     useFiles({ '/f/small.md': '# small\n' })
@@ -145,7 +189,7 @@ describe('an explicit choice beats the size', () => {
   })
 
   it('lets a large file be opened with the parser', async () => {
-    useFiles({ '/f/large.md': markdownOfSize(4 * MIB) })
+    useFiles({ '/f/large.md': markdownOfSize(11 * MIB) })
     const opened = await host.openFile('/f/large.md')
     const doc = new Document(opened, () => undefined, { parser: true })
     expect(doc.plainSource).toBe(false)

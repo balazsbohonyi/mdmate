@@ -734,10 +734,10 @@ async function launch(
   return { spawnMs, exitMs, exitCode, stragglers, idlePct, report }
 }
 
-/** The default of `files.largeFileMB`, in bytes. */
+/** The largest file the speed gates are measured with (ISA Constraints), in bytes. */
 const LIMIT_BYTES = 3 * 1024 * 1024
 
-/** The largest Markdown text under the default size limit, cut from the 3 MB fixture at a line end. */
+/** The largest Markdown text within the measured size, cut from the 3 MB fixture at a line end. */
 function writeLimitFixture(): void {
   const folder = join(ROOT, 'tests', 'fixtures', 'generated')
   const bytes = readFileSync(join(folder, 'realistic-3mb.md'))

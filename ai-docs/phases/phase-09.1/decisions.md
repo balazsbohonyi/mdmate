@@ -595,3 +595,9 @@ The owner then dropped the task (above). Nothing was changed: the default stays 
 - **Memory.** 15 s after a restart with five tabs, two of them 3 MB, the app and its web view held 484 MB of private memory, 481 MB before this task.
 - **Large ready tabs.** Switching to a ready 3 MB tab takes about 90 to 270 ms, before this task too. The tab-switch gate uses 1 MB texts.
 - **Not covered.** A file opened after the start is not parsed in idle time, so a scroll bar dragged far past what CodeMirror parses ahead can still show source for a moment. The claims name jumps by Go to line, the outline and the keys. Sticky headings show their `##`, as before.
+
+## P9.1-T62: fixed 10 MB limit (2026-11-29)
+
+- **No silencing code.** An unknown key in `settings.json` was already left alone, so removing the key is all ISC-871 needed. Its test fails on the old code only because the key was known there.
+- **Limit and measured size.** The app's limit is 10 MiB; the speed harness keeps its own 3 MiB constant. None of the five restored tabs of `startup-large-session` is above that.
+- **Other perf runs.** `journal-cost` opens the 3 MB fixture, 406 bytes above 3 MiB, which now renders. No gate uses it.

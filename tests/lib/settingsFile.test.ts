@@ -41,7 +41,6 @@ describe('the key table', () => {
     expect(DEFAULT_SETTINGS.editor.wordWrap).toBe(true)
     expect(DEFAULT_SETTINGS.images.pasteFolder).toBe('assets')
     expect(DEFAULT_SETTINGS.links.onRename).toBe('never')
-    expect(DEFAULT_SETTINGS.files.largeFileMB).toBe(3)
     expect([DEFAULT_SETTINGS.recent.files, DEFAULT_SETTINGS.recent.folders]).toEqual([10, 5])
     expect(DEFAULT_SETTINGS.theme).toBe('dark')
     expect(DEFAULT_SETTINGS.devtools).toBe(false)
@@ -267,14 +266,21 @@ describe('the value rules', () => {
       expect(check('links.onRename', bad)).toBe(false)
   })
 
-  it('takes whole recent counts from 0 to 50 and a size from 1 to 1024 MB', () => {
+  it('takes whole recent counts from 0 to 50', () => {
     expect(check('recent.files', 0)).toBe(true)
     expect(check('recent.files', 50)).toBe(true)
     for (const bad of [-1, 51, 2.5, '3'])
       expect(check('recent.files', bad), String(bad)).toBe(false)
-    expect(check('files.largeFileMB', 1)).toBe(true)
-    expect(check('files.largeFileMB', 0.5)).toBe(false)
-    expect(check('files.largeFileMB', 2000)).toBe(false)
+  })
+
+  it('ISC-871: loads a file that still holds files.largeFileMB with no problem and no key', () => {
+    for (const held of ['11', '"big"', 'null']) {
+      const parsed = parseSettingsText(`{"files": {"largeFileMB": ${held}}, "devtools": true}`)
+      if (!parsed.ok) throw new Error(parsed.message)
+      expect(parsed.problems).toEqual([])
+      expect([...parsed.present.keys()]).toEqual(['devtools'])
+    }
+    expect(SETTING_KEYS as string[]).not.toContain('files.largeFileMB')
   })
 
   it('takes a whole zoom from 50 to 300 percent, and refuses the rest', () => {

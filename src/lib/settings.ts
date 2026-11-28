@@ -159,10 +159,6 @@ export interface Settings {
   links: {
     onRename: LinksOnRename
   }
-  files: {
-    /** A file above this many MB opens as plain source. */
-    largeFileMB: number
-  }
   recent: {
     files: number
     folders: number
@@ -220,7 +216,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   },
   images: { pasteFolder: 'assets' },
   links: { onRename: 'never' },
-  files: { largeFileMB: 3 },
   recent: { files: 10, folders: 5 },
   workspace: { excludedFolders: BUILT_IN_EXCLUDED_FOLDERS, hiddenNames: BUILT_IN_HIDDEN_NAMES },
   git: { enabled: true, path: '' },
@@ -240,7 +235,6 @@ export function cloneSettings(from: Readonly<Settings>): Settings {
     editor: { ...from.editor, highlightExtensions: [...from.editor.highlightExtensions] },
     images: { ...from.images },
     links: { ...from.links },
-    files: { ...from.files },
     recent: { ...from.recent },
     workspace: {
       excludedFolders: [...from.workspace.excludedFolders],

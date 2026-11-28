@@ -45,7 +45,6 @@ export interface SettingValueMap {
   'editor.highlightExtensions': readonly string[]
   'images.pasteFolder': string
   'links.onRename': LinksOnRename
-  'files.largeFileMB': number
   'recent.files': number
   'recent.folders': number
   'workspace.excludedFolders': readonly string[]
@@ -474,13 +473,6 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     path: ['links', 'onRename'],
     default: DEFAULT_SETTINGS.links.onRename,
     check: checkLinksOnRename,
-    equals: same,
-  },
-  'files.largeFileMB': {
-    key: 'files.largeFileMB',
-    path: ['files', 'largeFileMB'],
-    default: DEFAULT_SETTINGS.files.largeFileMB,
-    check: numberIn(1, 1024, false),
     equals: same,
   },
   'recent.files': {

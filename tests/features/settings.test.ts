@@ -8,9 +8,6 @@
  */
 import { Text } from '@codemirror/state'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { largeFileNotice } from '@/documents/largeFile'
-import { docMeta } from '@/documents/meta'
-import { closeAllTabs, documentOfTab, openPath, resetDocuments } from '@/documents/store'
 import { createFollowerState, createView } from '@/editor/create'
 import {
   applyFontPreset,
@@ -29,7 +26,6 @@ import { setHost } from '@/platform'
 import { createMockHost, MOCK_SETTINGS_FILE, type MockHost } from '@/platform/mock'
 import { isCommandEnabled, runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
-import { resetWorkbench } from '@/workbench/store'
 import { toasts } from '../helpers/toasts'
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
@@ -256,31 +252,6 @@ describe('the behaviour behind each key (P8-T1b)', () => {
     expect(wrapping()).toBe(false)
     view.destroy()
     parent.remove()
-  })
-
-  it('ISC-364: files.largeFileMB sets the size above which the next opened file is plain text', async () => {
-    const MIB = 1024 * 1024
-    host = createMockHost({
-      files: { '/f/two.md': '# two\n' + 'x'.repeat(2 * MIB), '/f/small.md': '# small\n' },
-    })
-    setHost(host)
-    resetWorkbench()
-    resetDocuments()
-    // The default is 3 MB, so a 2 MB file has the parser.
-    const first = await openPath('/f/two.md')
-    expect(docMeta(documentOfTab(first)?.id ?? -1)?.plainSource).toBe(false)
-    await closeAllTabs()
-    expect(await changeSetting('files.largeFileMB', 1)).toBe(true)
-    const second = await openPath('/f/two.md')
-    expect(docMeta(documentOfTab(second)?.id ?? -1)?.plainSource).toBe(true)
-    expect(largeFileNotice()).toContain('1 MB')
-    // A small file is not caught by the lower cutoff, and a file is judged when it opens.
-    const small = await openPath('/f/small.md')
-    expect(docMeta(documentOfTab(small)?.id ?? -1)?.plainSource).toBe(false)
-    expect(docMeta(documentOfTab(second)?.id ?? -1)?.plainSource).toBe(true)
-    await closeAllTabs()
-    resetWorkbench()
-    resetDocuments()
   })
 
   it('ISC-365: recent.files and recent.folders reach the host, which cuts its two lists to them', async () => {

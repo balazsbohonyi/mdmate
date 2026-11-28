@@ -259,13 +259,6 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     control: { kind: 'extensions' },
   },
   {
-    key: 'files.largeFileMB',
-    category: 'files',
-    label: 'Large file size',
-    description: 'Files above this many megabytes open as plain text, with no live preview.',
-    control: { kind: 'number' },
-  },
-  {
     key: 'recent.files',
     category: 'files',
     label: 'Recent files',
