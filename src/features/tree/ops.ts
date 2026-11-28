@@ -12,7 +12,9 @@ import {
   type ClashChoice,
   type DeleteProgress,
   type DeleteReport,
+  type DroppedItem,
   type Moved,
+  type TreeEntry,
 } from '@/platform'
 import { requestGitRefresh } from './gitStore'
 import { baseName, joinPath, outermost, parentPath, type Place } from './model'
@@ -627,6 +629,8 @@ export interface CopyPrompt {
   readonly into: string
   readonly paths: readonly string[]
   readonly clashes: readonly string[]
+  /** Why Replace is not offered, by name. A name that is not here can be replaced. */
+  readonly kept: ReadonlyMap<string, string>
   readonly answers: readonly ClashAnswer[]
 }
 
@@ -669,14 +673,26 @@ async function runCopy(
 }
 
 /**
- * Why what holds the name `name` in `into` cannot be replaced, or null when it can: replacing a
- * folder that is or holds a workspace folder would take the workspace folder along.
+ * Why Replace is not offered for the taken name `name` in `into`, or null when it is: replacing a
+ * folder that is or holds a workspace folder would take the workspace folder along, and a file and
+ * a folder cannot replace each other. `brought` is what was dropped, `held` what `into` lists.
  */
-export function replaceProblem(into: string, name: string): string | null {
+function replaceProblem(
+  into: string,
+  name: string,
+  brought: readonly DroppedItem[],
+  held: readonly TreeEntry[],
+): string | null {
   const taken = joinPath(into, name)
   if (isWorkspaceFolder(taken)) return 'It is a workspace folder, so it cannot be replaced.'
   if (holdsRoot(taken)) return 'It holds a workspace folder, so it cannot be replaced.'
-  return null
+  const there = held.find((entry) => samePath(joinPath(into, entry.name), taken))
+  if (there === undefined) return null
+  const unlike = brought.some((item) => baseName(item.path) === name && item.kind !== there.kind)
+  if (!unlike) return null
+  return there.kind === 'folder'
+    ? 'A file cannot replace a folder.'
+    : 'A folder cannot replace a file.'
 }
 
 /**
@@ -686,18 +702,27 @@ export function replaceProblem(into: string, name: string): string | null {
  * while a question is open is ignored: Rust keeps only the last few drops, and answering the
  * first must not depend on it.
  */
-export async function copyDropInto(into: string, paths: readonly string[]): Promise<void> {
+export async function copyDropInto(into: string, items: readonly DroppedItem[]): Promise<void> {
   if (copyPrompt.value !== null) {
     reportWarning('Answer the question about the earlier drop first.')
     return
   }
   try {
     const host = await getHost()
+    const paths = items.map((item) => item.path)
     const clashes = await host.copyClashes(into, paths)
     if (clashes.length === 0) return await runCopy(into, paths, [])
-    const kept = (name: string): boolean => replaceProblem(into, name) !== null
-    const ordered = [...clashes.filter(kept), ...clashes.filter((name) => !kept(name))]
-    copyPrompt.value = { into, paths, clashes: ordered, answers: [] }
+    const held = await host.listDir(into)
+    const kept = new Map<string, string>()
+    for (const name of clashes) {
+      const why = replaceProblem(into, name, items, held)
+      if (why !== null) kept.set(name, why)
+    }
+    const ordered = [
+      ...clashes.filter((name) => kept.has(name)),
+      ...clashes.filter((name) => !kept.has(name)),
+    ]
+    copyPrompt.value = { into, paths, clashes: ordered, kept, answers: [] }
   } catch (error) {
     reportError(`Could not copy the dropped files: ${describe(error)}`)
   }

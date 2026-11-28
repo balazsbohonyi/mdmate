@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { baseName } from './model'
-import { answerClash, cancelCopy, copyPrompt, currentClash, replaceProblem } from './ops'
+import { answerClash, cancelCopy, copyPrompt, currentClash } from './ops'
 
 const applyToAll = ref(false)
 const box = ref<HTMLElement | null>(null)
@@ -20,11 +20,7 @@ const remaining = computed(() => {
   return prompt === null ? 0 : prompt.clashes.length - prompt.answers.length
 })
 /** Why Replace is not offered for the name asked about, or null when it is. */
-const kept = computed(() => {
-  const prompt = copyPrompt.value
-  if (prompt === null || name.value === undefined) return null
-  return replaceProblem(prompt.into, name.value)
-})
+const kept = computed(() => copyPrompt.value?.kept.get(name.value ?? '') ?? null)
 
 // A new question starts with "apply to all" off, and takes the keyboard so Escape and Enter work.
 watch(
