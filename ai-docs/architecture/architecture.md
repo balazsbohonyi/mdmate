@@ -91,6 +91,7 @@ sequenceDiagram
 
 - Copy and cut hand over the file's bytes. Hidden Markdown syntax is still in the text, so it is copied, and the master's line endings are put back by `sourceCopy` (`src/editor/sourceCopy.ts`), a clipboard output filter in every follower that reads them through `FollowerLink.endings()`.
 - A file above 10 MiB on disk opens as plain source: `Document` makes its tabs with no Markdown parser, and the pane shows a notice. The rule lives in `src/documents/largeFile.ts` and is decided once, when the document opens. The limit is fixed, with no setting, and it also bounds the colours of a file that is not Markdown.
+- Toggle Raw Source on a tab of such a Markdown file renders that tab, in live preview whatever the pane's mode. The choice is on the tab record (`workbench/store.ts`), so a split copies it. The follower waits for the languages of the file's code blocks (a parse begun before them skips those blocks and returns to them on screen), then turns on the parser in its own compartment (`editor/create.ts`) and parses the whole text behind the progress bar before anything is drawn. The same command cancels or goes back, which drops the parser.
 - The status bar's file items come from `features/status/fileStatus.ts`, as plain data about the focused tab: a change only asks for the next frame, and words and selected characters are counted after a 250 ms pause. `editor/textStats.ts` remembers the counts of each part of CodeMirror's text tree, so an edit recounts only what it touched, and a long first count is split into turns.
 
 ### Hot exit

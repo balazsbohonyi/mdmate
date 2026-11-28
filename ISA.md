@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 858/904
+progress: 866/904
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-28T22:35:25Z
+updated: 2026-11-28T23:36:33Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -1019,14 +1019,14 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-874: Anti: a tab drawn within 200 ms never shows the progress bar.
 - [x] ISC-875: The percentage of the progress bar follows the parse and never goes down.
 - [x] ISC-909: Anti: while less than 300 ms of parsing is expected to remain, a progress bar not yet shown does not appear.
-- [ ] ISC-876: On a Markdown tab above the size limit, Toggle Raw Markdown draws that tab in live preview, once its whole text is parsed behind the progress bar.
-- [ ] ISC-877: On a rendered tab above the limit, the same command brings back plain source.
-- [ ] ISC-878: The same command during such a render cancels it and leaves plain source.
-- [ ] ISC-879: Anti: the command on a tab above the limit changes neither the raw mode of its pane nor any other tab.
-- [ ] ISC-880: A rendered tab above the limit is in live preview also in a pane that is in raw mode.
-- [ ] ISC-881: Splitting a rendered tab above the limit gives a rendered tab.
-- [ ] ISC-882: Anti: rendering a tab above the limit and going back changes no byte of its text, no line ending, not its dirty mark and not its undo history.
-- [ ] ISC-883: A Markdown file at the 32 MiB opening cap renders on request in the release build.
+- [x] ISC-876: On a Markdown tab above the size limit, Toggle Raw Markdown draws that tab in live preview, once its whole text is parsed behind the progress bar.
+- [x] ISC-877: On a rendered tab above the limit, the same command brings back plain source.
+- [x] ISC-878: The same command during such a render cancels it and leaves plain source.
+- [x] ISC-879: Anti: the command on a tab above the limit changes neither the raw mode of its pane nor any other tab.
+- [x] ISC-880: A rendered tab above the limit is in live preview also in a pane that is in raw mode.
+- [x] ISC-881: Splitting a rendered tab above the limit gives a rendered tab.
+- [x] ISC-882: Anti: rendering a tab above the limit and going back changes no byte of its text, no line ending, not its dirty mark and not its undo history.
+- [x] ISC-883: A Markdown file at the 32 MiB opening cap renders on request in the release build.
 - [ ] ISC-884: After a restart, a tab above the limit that was rendered is rendered again.
 - [ ] ISC-885: A tab whose render was cancelled comes back as plain source after a restart.
 - [ ] ISC-886: Anti: a render still unfinished when the app closed or crashed is not started again: the tab comes back as plain source.
@@ -2198,10 +2198,18 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-29: refined: ISC-842 (P9.1-T63). The editor area of a tab that is being drawn may now hold the progress bar of ISC-873; a previous tab, source and a spinner stay ruled out. A 3 MB tab clicked right after a restart is drawn about 0.75 s later, so the rule agreed for ISC-873 shows the bar there for about 0.4 s. The decision of 2026-11-28 expected it not to; the numbers are the owner's to change.
 
 ## Verification
+- ISC-876 (2026-11-29): `tests/documents/largeRender.test.ts` (failed before the change). Real app, Windows 11 release build, a file 81 KB over the limit with mixed line endings: Ctrl+E showed the bar from 214 ms and then the rendered text, never part of it; on a later build the state held the whole tree with no skipped block as soon as it was drawn, and the first Ctrl+End had no frame gap above 24 ms. Headings, copy buttons, the broken-link style, a followed link, line numbers and sticky headings were seen on screen.
+- ISC-877 (2026-11-29): `tests/documents/largeRender.test.ts`. Real app, Windows 11 release build: the second Ctrl+E showed plain source with its notice within 18 ms.
+- ISC-878 (2026-11-29): `tests/documents/largeRender.test.ts`, one case during the language load and one during the parse. Real app, Windows 11 release build: Ctrl+E at 53% to 61% left plain source for the 4 s watched, with no bar.
+- ISC-879 (2026-11-29): `tests/documents/largeRender.test.ts`. Real app, Windows 11 release build: the small note in the raw pane stayed raw before and after the render.
+- ISC-880 (2026-11-29): `tests/documents/largeRender.test.ts`. Real app, Windows 11 release build: in a pane in raw mode the large tab was drawn in live preview, and the small note beside it stayed raw.
+- ISC-881 (2026-11-29): `tests/documents/largeRender.test.ts`. Real app, Windows 11 release build: Alt+Shift+2 on a rendered tab gave a second pane that drew it rendered behind its own bar.
+- ISC-882 (2026-11-29): `tests/documents/largeRender.test.ts`, with the dirty mark and the undo history. Real app, Windows 11 release build: after an edit, a render and back, the saved file was the original plus that byte, mixed line endings included; one undo and a save gave the original bytes.
+- ISC-883 (2026-11-29): Real app, Windows 11 release build, a Markdown file of 33,554,432 bytes: drawn rendered 6.3 s after Ctrl+E (longest frame gap 317 ms), private memory of the app and its web view at most 776 MB while rendering and 2.1 GB after typing, first Ctrl+End with no frame gap above 39 ms, no console errors, and plain source again within 14 ms.
 - ISC-842 (2026-11-29): Real app, Windows 11 release build, restart then a click on a large tab at once, every frame recorded: no frame held source in eight runs (10 MiB twice, 3 MB four times, 1.4 MB and 700 KB once each), and the shot taken after the bar went shows rendered text; the bar was the only thing in the empty area.
 - ISC-873 (2026-11-29): `tests/workbench/largeProgress.test.ts` (failed before the change). Real app, Windows 11 release build, tab clicked at once after a restart with its caret at the end: a 10,485,760-byte file showed the bar from 250 ms until it was drawn at 1791 ms (10% to 99%, 71 frames, centred); screenshots in the dark and light themes.
 - ISC-874 (2026-11-29): `tests/workbench/largeProgress.test.ts`.
-- ISC-875 (2026-11-29): `tests/workbench/largeProgress.test.ts`, one case on the real parser. Real app: no recorded percentage was lower than the one before it, 10% to 99% in even steps on 10 MiB.
+- ISC-875 (2026-11-29): `tests/workbench/largeProgress.test.ts`, one case on the real parser and one on two tabs of one file (added in P9.1-T64). Real app: no recorded percentage was lower than the one before it, 10% to 99% in even steps on 10 MiB.
 - ISC-909 (2026-11-29): `tests/workbench/largeProgress.test.ts`. Real app: tabs of 700 KB and 1.4 MB, drawn 244 ms and 397 ms after the click, showed no bar.
 - ISC-869, ISC-870, ISC-8 (2026-11-29): `tests/documents/largeFile.test.ts`, whose new checks failed on the old code. Real app, Windows 11 release build, files cut to the byte: a Markdown file of 10,485,760 bytes opened in live preview and one a byte longer as plain source with the notice; a JSON file of each size was coloured and plain.
 - ISC-871 (2026-11-29): `tests/lib/settingsFile.test.ts`. Real app, Windows 11 release build, a copy of a settings file that set `files.largeFileMB` to 11: no notice, and the file on disk still held the line after the run.

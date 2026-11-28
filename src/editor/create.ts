@@ -1,6 +1,13 @@
 import { defaultKeymap, history, historyKeymap, indentLess, insertTab } from '@codemirror/commands'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
-import { EditorState, type EditorSelection, type Extension, type Text } from '@codemirror/state'
+import {
+  Compartment,
+  EditorState,
+  type EditorSelection,
+  type Extension,
+  type StateEffect,
+  type Text,
+} from '@codemirror/state'
 import { drawSelection, EditorView, keymap } from '@codemirror/view'
 import { appKeys } from './appKeys'
 import { findSupport } from './find'
@@ -243,6 +250,32 @@ const followerBase: Extension = [
   stickyHeadings,
 ]
 
+/** The parser and all that needs it, which a tab above the size limit gets only on request. */
+const parsingSlot = new Compartment()
+
+/** Live preview rides with the parser, so a tab drawn as plain source gets neither. */
+function parsingExtensions(parser: boolean, needingIt: Extension): Extension {
+  return parser
+    ? [
+        markdownSupport(),
+        syntaxHighlighting(tokenHighlight),
+        previewSlot(),
+        parseBeforeJumps,
+        listEditing(),
+        smartPaste(),
+        needingIt,
+      ]
+    : sourceModeAttr
+}
+
+/**
+ * Gives a follower's state the Markdown parser and live preview, or takes both away (P9.1-T64).
+ * The text, the caret and the undo history are not touched.
+ */
+export function parsingEffect(parser: boolean, needingIt: Extension): StateEffect<unknown> {
+  return parsingSlot.reconfigure(parsingExtensions(parser, needingIt))
+}
+
 export interface FollowerOptions {
   /** The master's text. The follower shares it rather than copying it. */
   doc: Text
@@ -250,6 +283,8 @@ export interface FollowerOptions {
   selection?: EditorSelection | undefined
   /** False gives plain source, as for a file above the size cutoff. */
   parser?: boolean | undefined
+  /** Extensions that do nothing without the parser, so plain source leaves them out. */
+  needingParser?: Extension
   extensions?: Extension
 }
 
@@ -258,18 +293,9 @@ export interface FollowerOptions {
  * `followerSync` (passed in `extensions`), which sends its edits to the master.
  */
 export function createFollowerState(options: FollowerOptions): EditorState {
-  // Live preview rides with the parser, so a tab that opens as plain source gets neither.
-  const parsing: Extension =
-    options.parser === false
-      ? [sourceModeAttr]
-      : [
-          markdownSupport(),
-          syntaxHighlighting(tokenHighlight),
-          previewSlot(),
-          parseBeforeJumps,
-          listEditing(),
-          smartPaste(),
-        ]
+  const parsing = parsingSlot.of(
+    parsingExtensions(options.parser !== false, options.needingParser ?? []),
+  )
   return EditorState.create({
     doc: options.doc,
     ...(options.selection === undefined ? {} : { selection: options.selection }),

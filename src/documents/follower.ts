@@ -8,6 +8,7 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { loadCodeLanguages } from '@/editor/codeLanguages'
 import {
   PARSE_AHEAD,
   parsedChars,
@@ -27,6 +28,8 @@ export interface FollowerHost {
   undo(origin: Follower): boolean
   redo(origin: Follower): boolean
   endings(): Endings
+  /** Turns a follower's state into live preview of a file above the size limit, or back. */
+  parsing(rendered: boolean): StateEffect<unknown>
 }
 
 /**
@@ -82,17 +85,59 @@ export class Follower implements FollowerLink {
   /** How far the last view had drawn when this tab left it, or null before it was ever shown. */
   #seen: number | null = null
 
+  /** True while this tab of a file above the size limit is asked to be drawn rendered. */
+  #rendered = false
+  /** True until the whole text of such a tab is parsed: nothing of it is drawn rendered before. */
+  #whole = false
+  /**
+   * The load of its code block languages, which the parser waits for, or null when none is under
+   * way. A parse begun before would skip those blocks and go over them again on screen.
+   */
+  #loading: Promise<void> | null = null
+
+  get rendered(): boolean {
+    return this.#rendered
+  }
+
+  /**
+   * Asks for live preview on a tab that opens as plain source, or for its source again, which
+   * drops the parser and what it had done. No view may be showing the state: the pane takes it back
+   * first, so that a half-parsed text is never drawn.
+   */
+  render(rendered: boolean): void {
+    if (rendered === this.#rendered) return
+    this.#rendered = rendered
+    this.#whole = rendered
+    if (!rendered) {
+      this.#loading = null
+      this.reconfigure(this.#host.parsing(false))
+      return
+    }
+    const loading = loadCodeLanguages(this.state.doc).then(() => {
+      // Not when the render was called off meanwhile, or asked for anew.
+      if (this.#loading !== loading) return
+      this.#loading = null
+      this.reconfigure(this.#host.parsing(true))
+    })
+    this.#loading = loading
+  }
+
   /**
    * Parses toward the place this tab shows next, or with `all` to the end, for about `budget`
    * milliseconds. True once there, and always for plain source and raw Markdown, which need no
    * parser to be drawn right. Nothing in the document changes.
    */
   prepare(budget: number, reach: 'shown' | 'all' = 'shown'): boolean {
+    if (this.#loading !== null) return false
     const state = this.state
     if (!previewShown(state)) return true
     const upto = reach === 'all' ? state.doc.length : this.#shownEnd(state)
-    if (parsedUpTo(state, upto)) return true
+    if (parsedUpTo(state, upto)) {
+      this.#whole = false
+      return true
+    }
     if (!parseToward(state, upto, budget)) return false
+    this.#whole = false
     const annotations = syncAnnotation.of(true)
     if (this.#view !== null) this.#view.dispatch({ annotations })
     else this.#state = state.update({ annotations }).state
@@ -101,6 +146,7 @@ export class Follower implements FollowerLink {
 
   /** How much of the parse the place this tab shows next needs is done, from 0 to 1. */
   parseShare(): number {
+    if (this.#loading !== null) return 0
     const state = this.state
     const upto = Math.min(this.#shownEnd(state), state.doc.length)
     if (!previewShown(state) || upto === 0) return 1
@@ -109,6 +155,7 @@ export class Follower implements FollowerLink {
 
   /** How far the text must be parsed before the place this tab shows next can be drawn. */
   #shownEnd(state: EditorState): number {
+    if (this.#whole) return state.doc.length
     return (this.#revealOnShow ?? this.#seen ?? state.selection.main.head) + PARSE_AHEAD
   }
 

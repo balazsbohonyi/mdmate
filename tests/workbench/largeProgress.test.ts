@@ -5,7 +5,7 @@ import { EditorState } from '@codemirror/state'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, ref } from 'vue'
 import type { Follower } from '@/documents/follower'
-import { followerOfTab, openPath, resetDocuments } from '@/documents/store'
+import { documentOfTab, followerOfTab, openPath, resetDocuments } from '@/documents/store'
 import { setHost } from '@/platform'
 import { createMockHost } from '@/platform/mock'
 import { PaneEditor } from '@/workbench/paneEditor'
@@ -34,6 +34,8 @@ function slowTab(shareAt: (ms: number) => number): Follower {
     },
     parseShare: () => Math.min(1, shareAt(spent)),
     park: () => undefined,
+    rendered: false,
+    render: () => undefined,
     show: () => undefined,
     reconfigure: () => undefined,
   }
@@ -152,6 +154,30 @@ describe('ISC-875: the percentage', () => {
     expect(shares.filter((share) => share > 0.1 && share < 0.9).length).toBeGreaterThan(0)
     expect(shares).toEqual([...shares].sort((a, b) => a - b))
     expect(shares.at(-1)).toBe(1)
+    resetDocuments()
+    resetWorkbench()
+    setHost(undefined)
+  })
+})
+
+describe('ISC-875: two tabs of one file', () => {
+  it('counts for each only what it parsed itself', async () => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    const text = '## Heading and **bold** text.'.concat(String.fromCharCode(10, 10)).repeat(60_000)
+    setHost(createMockHost({ files: { '/n/large.md': text } }))
+    resetWorkbench()
+    resetDocuments()
+    const tab = await openPath('/n/large.md')
+    const first = followerOfTab(tab)
+    const second = documentOfTab(tab)?.followerFor('tab-copy')
+    if (first === undefined || second === undefined) throw new Error('no follower')
+    for (const follower of [first, second]) {
+      follower.dispatch({ selection: { anchor: follower.state.doc.length } })
+    }
+    while (!first.prepare(5));
+    expect(first.parseShare()).toBe(1)
+    expect(second.parseShare()).toBeLessThan(0.5)
     resetDocuments()
     resetWorkbench()
     setHost(undefined)

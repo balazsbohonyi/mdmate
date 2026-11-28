@@ -4,7 +4,7 @@
  * whatever is about to show a place further on parses up to it first.
  */
 import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
-import { Annotation, EditorState, type Extension, type Text } from '@codemirror/state'
+import { Annotation, EditorState, type Extension } from '@codemirror/state'
 import { previewShown } from './previewMode'
 
 /** Characters parsed past the place shown: more than a screen holds, on any window. */
@@ -18,10 +18,13 @@ export function parsedUpTo(state: EditorState, upto: number): boolean {
   return syntaxTree(state).length >= Math.min(upto, state.doc.length)
 }
 
-/** The text `parseToward` is working on, or null between its calls. */
-let parsing: Text | null = null
-/** How far the parser got in a text. The tree of a state grows only once a parse ends. */
-const reached = new WeakMap<Text, number>()
+/** The state `parseToward` is working on, or null between its calls. */
+let parsing: EditorState | null = null
+/**
+ * How far the parser got for a state, whose tree grows only once a parse ends. By state and not by
+ * text: tabs of one file share the text and each parses it for itself.
+ */
+const reached = new WeakMap<EditorState, number>()
 
 /** The Markdown parser tells how far it is after each step (`markdownSupport.ts`). */
 export function noteParsed(pos: number): void {
@@ -30,7 +33,7 @@ export function noteParsed(pos: number): void {
 
 /** The characters of `state` the parser has been through, in its tree or on the way to it. */
 export function parsedChars(state: EditorState): number {
-  return Math.max(syntaxTree(state).length, reached.get(state.doc) ?? 0)
+  return Math.max(syntaxTree(state).length, reached.get(state) ?? 0)
 }
 
 /**
@@ -38,7 +41,7 @@ export function parsedChars(state: EditorState): number {
  * got there, and then the next transaction made from `state` carries the longer tree.
  */
 export function parseToward(state: EditorState, upto: number, budget: number): boolean {
-  parsing = state.doc
+  parsing = state
   try {
     return ensureSyntaxTree(state, Math.min(upto, state.doc.length), budget) !== null
   } finally {

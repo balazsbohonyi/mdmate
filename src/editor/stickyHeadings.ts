@@ -180,19 +180,21 @@ class StickyStack {
 
   private read(view: EditorView): Measured {
     const rowHeight = this.probe.offsetHeight || ROW_FALLBACK
-    const outline = view.state.field(outlineField)
+    // A measure asked for before the pane's state was swapped can run on one without the field.
+    const outline = view.state.field(outlineField, false)
     // The top of what is visible, as a height in the document.
     const top = view.scrollDOM.getBoundingClientRect().top - view.documentTop
-    const stack = asked(view)
-      ? stackAt(outline, top, rowHeight, (pos) => view.lineBlockAt(pos))
-      : []
+    const stack =
+      outline !== undefined && asked(view)
+        ? stackAt(outline, top, rowHeight, (pos) => view.lineBlockAt(pos))
+        : []
     const editor = view.dom.getBoundingClientRect()
     const content = view.contentDOM.getBoundingClientRect()
     const line = view.contentDOM.querySelector('.cm-line')
     const padding = line === null ? 0 : Number.parseFloat(getComputedStyle(line).paddingLeft) || 0
     return {
       rows: stack.map((index) => {
-        const at = view.state.doc.lineAt(outline.positions[index] ?? 0)
+        const at = view.state.doc.lineAt(outline?.positions[index] ?? 0)
         return { pos: at.from, text: at.text }
       }),
       rowHeight,

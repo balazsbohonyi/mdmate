@@ -85,8 +85,9 @@ const caretLayer = layer({
     update.geometryChanged ||
     update.transactions.some((tr) => tr.effects.some((effect) => effect.is(setDropCaret))),
   markers(view): readonly LayerMarker[] {
-    const pos = view.state.field(dropCaret)
-    if (pos === null) return []
+    // A measure asked for before the pane's state was swapped can run on one without the field.
+    const pos = view.state.field(dropCaret, false)
+    if (pos === null || pos === undefined) return []
     const at = view.coordsAtPos(pos, 1)
     if (!at) return []
     // Layer coordinates are relative to the scrolled content, the same base CodeMirror uses.

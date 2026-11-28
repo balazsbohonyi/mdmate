@@ -7,7 +7,13 @@ import { editorFocusRequest, isEditorFocusHeld } from './focus'
 import { PaneEditor } from './paneEditor'
 import ParseProgress from './ParseProgress.vue'
 
-const { tabId, active, raw } = defineProps<{ tabId: string; active: boolean; raw: boolean }>()
+const { tabId, active, raw, rendered } = defineProps<{
+  tabId: string
+  active: boolean
+  raw: boolean
+  /** The tab shows a file above the size limit and was asked to draw it rendered. */
+  rendered: boolean
+}>()
 const host = useTemplateRef<HTMLElement>('host')
 
 // The editor is never reactive: editor objects stay out of Vue's reactivity. It stays for the life
@@ -26,7 +32,7 @@ function show(id: string): void {
     editor.setRaw(raw)
   }
   // A tree click shows a file without taking focus away from the tree (ISC-255).
-  editor.show(follower, active && !isEditorFocusHeld())
+  editor.show(follower, active && !isEditorFocusHeld(), rendered)
   syncSearchTicks(id)
 }
 
@@ -34,8 +40,8 @@ onMounted(() => {
   show(tabId)
 })
 watch(
-  () => tabId,
-  (id) => {
+  () => [tabId, rendered] as const,
+  ([id]) => {
     show(id)
   },
 )

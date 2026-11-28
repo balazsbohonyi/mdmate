@@ -101,9 +101,23 @@ export function setImagePath(id: TabId, path: string): void {
   tabRecordsVersion.value++
 }
 
+/** True while a tab of a file above the size limit is asked to be drawn rendered. */
+export function isTabRendered(id: TabId): boolean {
+  const record = records.get(id)
+  return record?.kind === 'markdown' && record.rendered === true
+}
+
+/** Asks for such a tab to be drawn rendered, or as source again. A split of the tab copies it. */
+export function setTabRendered(id: TabId, rendered: boolean): void {
+  const record = records.get(id)
+  if (record?.kind !== 'markdown') return
+  records.set(id, { ...record, rendered })
+  tabRecordsVersion.value++
+}
+
 /**
  * Counts the changes to a tab's record that the layout does not show, so the session knows to write
- * them: today the category the Settings tab is on.
+ * them: the category the Settings tab is on, and whether a large tab is rendered.
  */
 export const tabRecordsVersion = ref(0)
 

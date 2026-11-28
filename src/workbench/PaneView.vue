@@ -10,7 +10,15 @@ import ImageView from './ImageView.vue'
 import PaneNotice from './PaneNotice.vue'
 import { pinnedCount, type PaneNode } from './splitTree'
 import { isRaw } from './rawMode'
-import { focusPane, selectTab, tabInfo, tabRecord, tabTitle, unpinTabById } from './store'
+import {
+  focusPane,
+  isTabRendered,
+  selectTab,
+  tabInfo,
+  tabRecord,
+  tabTitle,
+  unpinTabById,
+} from './store'
 import { docIdOf } from './tabs'
 import { beginTabDrag, tabDrag } from './tabDrag'
 import { cancelCycle, markedTab, tabCycle } from './tabCycle'
@@ -104,6 +112,7 @@ function startDrag(id: string, event: PointerEvent): void {
             :tab-id="pane.activeTab"
             :active="active"
             :raw="isRaw(pane.id)"
+            :rendered="isTabRendered(pane.activeTab)"
           />
         </div>
         <FindBar

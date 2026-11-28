@@ -15,6 +15,7 @@ import {
   canSaveActiveAs,
   closeAllTabs,
   describe,
+  documentOfTab,
   followerOfTab,
   activePaneHasTabs,
   openFromDialog,
@@ -41,7 +42,13 @@ import { reportError } from '@/shell/toasts'
 import { registerCommand, removeCommand } from './commands'
 import { canFind, openFind, stepFind } from './find'
 import { findPane } from './splitTree'
-import { openSettingsTab, splitActivePane, workbenchLayout } from './store'
+import {
+  isTabRendered,
+  openSettingsTab,
+  setTabRendered,
+  splitActivePane,
+  workbenchLayout,
+} from './store'
 import { toggleRaw } from './rawMode'
 import { showSidebar, toggleSidebar } from './sidebar'
 import { canCycleTabs, cycleTabs, stepTabs } from './tabCycle'
@@ -584,8 +591,14 @@ export function registerDefaultCommands(): () => void {
       keybinding: 'Mod+E',
       // The mode belongs to the active pane, so it needs a tab to look at.
       enabled: () => activeTab() !== null,
+      // On a file above the size limit it is the tab that turns: source or, on request, rendered.
       run: () => {
-        toggleRaw(workbenchLayout.value.activePane)
+        const tab = activeTab()
+        if (tab !== null && documentOfTab(tab)?.renderable === true) {
+          setTabRendered(tab, !isTabRendered(tab))
+        } else {
+          toggleRaw(workbenchLayout.value.activePane)
+        }
       },
     }),
     registerCommand({

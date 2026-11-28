@@ -10,9 +10,10 @@ import {
   Transaction,
   type Extension,
   type StateCommand,
+  type StateEffect,
   type Text,
 } from '@codemirror/state'
-import { createFollowerState, createMasterState } from '@/editor/create'
+import { createFollowerState, createMasterState, parsingEffect } from '@/editor/create'
 import { imageSink, imageStamp } from '@/editor/imagePaste'
 import { imageContext, imagesMoved } from '@/editor/livePreview/blocks'
 import { codeCopy } from '@/editor/livePreview/codeCopy'
@@ -194,6 +195,20 @@ export class Document implements FollowerHost {
     this.#saved = { doc: this.#master.doc, endings: endingsOf(this.#master) }
   }
 
+  /** True when a tab of this document can be drawn rendered on request: Markdown opened as source. */
+  get renderable(): boolean {
+    return this.kind === 'markdown' && this.plainSource
+  }
+
+  /** What turns a tab of a renderable document into live preview, or back into its source. */
+  parsing(rendered: boolean): StateEffect<unknown> {
+    return parsingEffect(rendered, this.#needingParser())
+  }
+
+  #needingParser(): Extension {
+    return [this.#brokenLinkSupport(), this.#codeCopySupport()]
+  }
+
   /** True for a new document that has no file yet. */
   get untitled(): boolean {
     return this.path === ''
@@ -222,6 +237,7 @@ export class Document implements FollowerHost {
           doc: this.#master.doc,
           selection: this.#seeds.get(tabId) ?? this.#master.selection,
           parser: this.#options.parser,
+          needingParser: this.#needingParser(),
           extensions: [
             followerSync(link),
             sourceCopy(() => link.endings()),
@@ -233,9 +249,7 @@ export class Document implements FollowerHost {
             this.#imageSupport(),
             this.#imageSinkSupport(),
             this.#linkSupport(tabId),
-            this.#brokenLinkSupport(),
             this.#headingSupport(),
-            this.#codeCopySupport(),
             this.#options.extensions ?? [],
           ],
         }),
@@ -249,10 +263,10 @@ export class Document implements FollowerHost {
   /** One answer cache for the whole document, so every tab of it shares what is known. */
   #linkStatus: LinkStatus | null = null
 
-  /** The broken-link style, for documents with a parser and a way to check. */
+  /** The broken-link style, for tabs with a parser, when there is a way to check. */
   #brokenLinkSupport(): Extension {
     const check = this.#options.checkLinks
-    if (check === undefined || this.#options.parser === false) return []
+    if (check === undefined) return []
     this.#linkStatus ??= new LinkStatus(check)
     return [linkStatus.of(this.#linkStatus), brokenLinks()]
   }
@@ -287,10 +301,10 @@ export class Document implements FollowerHost {
     return headingSource.of(async () => (await this.headings()).headings)
   }
 
-  /** The copy button of code blocks, for documents with a parser and a way to write the clipboard. */
+  /** The copy button of code blocks, for tabs with a parser, when the clipboard can be written. */
   #codeCopySupport(): Extension {
     const write = this.#options.copyText
-    if (write === undefined || this.#options.parser === false) return []
+    if (write === undefined) return []
     const notify = this.#options.notify
     return codeCopy.of({ write, notify: (message) => notify?.(message, 'error') })
   }

@@ -18,7 +18,9 @@ const BAR_LEFT_MS = 300
  * preview or raw Markdown belongs to the pane, not to a tab, so it is applied again every time a
  * tab is shown: a tab that was last shown in another pane, or before the toggle, still comes up in
  * the pane's mode. A tab whose text is not parsed far enough to be drawn rendered leaves the pane
- * empty until it is, and a long wait reports how far the parse has got.
+ * empty until it is, and a long wait reports how far the parse has got. A tab of a file above the
+ * size limit is plain source unless it was asked to be rendered; then it waits for its whole text,
+ * and is in live preview whatever the pane's mode.
  */
 export class PaneEditor {
   readonly #parent: HTMLElement
@@ -48,13 +50,18 @@ export class PaneEditor {
     return this.#raw
   }
 
-  /** Shows a tab's follower. Does nothing when it is already the one chosen. */
-  show(follower: Follower, focus = false): void {
-    if (follower === this.#shown) return
-    const had = this.#view?.hasFocus === true
+  /**
+   * Shows a tab's follower, rendered on request or not. Does nothing when it is already the one
+   * chosen, drawn the same way.
+   */
+  show(follower: Follower, focus = false, rendered = false): void {
+    const again = follower === this.#shown
+    if (again && rendered === follower.rendered) return
+    const had = this.#view?.hasFocus === true || (again && this.#focusWanted !== null)
     this.#letGo()
     this.#shown = follower
     this.#focusWanted = focus || had ? { from: document.activeElement } : null
+    follower.render(rendered)
     this.#applyMode()
     const began = performance.now()
     const from = follower.parseShare()
@@ -154,7 +161,7 @@ export class PaneEditor {
   #applyMode(): void {
     if (this.#shown === undefined) return
     // Through the follower, so the document knows it is a setting and not an edit.
-    const effect = previewEffect(this.#shown.state, !this.#raw)
+    const effect = previewEffect(this.#shown.state, !this.#raw || this.#shown.rendered)
     if (effect !== null) this.#shown.reconfigure(effect)
   }
 }

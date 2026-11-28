@@ -10,6 +10,8 @@ import type { SettingsCategory } from '@/lib/settingsCategories'
 export interface DocumentTab {
   readonly kind: 'markdown' | 'text'
   readonly docId: number
+  /** A tab of a file above the size limit that was asked to be drawn rendered. */
+  readonly rendered?: boolean
 }
 
 export interface ImageTab {

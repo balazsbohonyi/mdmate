@@ -186,7 +186,7 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 - [x] P9.1-T61: Bundled fonts load in the built app, with no policy refusal — closes ISC-868 (owner request)
 - [x] P9.1-T62: Fixed 10 MB plain-source limit, no setting — closes ISC-869 to ISC-872 (owner request)
 - [x] P9.1-T63: Progress bar while a tab is drawn (after T62) — closes ISC-873 to ISC-875, ISC-909 (owner request)
-- [ ] P9.1-T64: Ctrl+E renders a file above the limit (after T63) — closes ISC-876 to ISC-883 (owner request)
+- [x] P9.1-T64: Ctrl+E renders a file above the limit (after T63) — closes ISC-876 to ISC-883 (owner request)
 - [ ] P9.1-T65: A rendered large tab after a restart (after T64) — closes ISC-884 to ISC-889 (owner request)
 - [ ] P9.1-T66: Amber strip for plain source (after T65) — closes ISC-890 to ISC-895, ISC-904 (owner request)
 - [ ] P9.1-T67: Exact find count and complete scrollbar marks — closes ISC-896 to ISC-901, ISC-906 to ISC-908 (owner request)
