@@ -10,7 +10,7 @@
 - **Plan first, then add to this file.** The owner writes a small plan for each fix. Its task gets a section below and a line in `ai-docs/tasks.md` before the code changes.
 - **Every fix has a claim.** A bug reopens the claim that should have caught it, or adds a new one (`ai-docs/standards/isa.md`). The probe fails on the old code first.
 - **Scope stays small.** A fix that grows into a feature moves to Phase 10 or a phase of its own.
-- **Order:** T2 to T10 run in order. T10 starts with a spike and may move to Phase 10 (recorded in `ISA.md` Decisions). T11 was added later and touches nothing the others do, so it can run before T9. T12 to T19 were added on 2026-11-21 (owner review) and run in order; each is independent of the others, except that T17 and T18 both add fields to the session snapshot (`src/documents/session.ts`), so they run one after the other. T20 to T28 were added on 2026-11-21 (owner review) and run in order: T20, T25 and T26 all add Settings rows, T27 follows T26 (it reads what the tree lists), and T28 follows T27 and T21 (it adds theme tokens the way T21 does). T29 and T30 were added on 2026-11-22 (owner review) and run in order; both touch the live-preview themes. T32 to T35 were added on 2026-11-23 (owner review) and run in order, except that T34 and T35 touch nothing the others do and can go first. T32 and T33 both touch the code box (`box.ts`), so T33 follows T32. The same review gave eight follow-ups to done tasks (below), which are not tasks: each reopens the claim it makes false and is committed under the tag of the task it amends. T54 to T56 were added on 2026-11-27 (owner review) and run in order; none depends on another.
+- **Order:** T2 to T10 run in order. T10 starts with a spike and may move to Phase 10 (recorded in `ISA.md` Decisions). T11 was added later and touches nothing the others do, so it can run before T9. T12 to T19 were added on 2026-11-21 (owner review) and run in order; each is independent of the others, except that T17 and T18 both add fields to the session snapshot (`src/documents/session.ts`), so they run one after the other. T20 to T28 were added on 2026-11-21 (owner review) and run in order: T20, T25 and T26 all add Settings rows, T27 follows T26 (it reads what the tree lists), and T28 follows T27 and T21 (it adds theme tokens the way T21 does). T29 and T30 were added on 2026-11-22 (owner review) and run in order; both touch the live-preview themes. T32 to T35 were added on 2026-11-23 (owner review) and run in order, except that T34 and T35 touch nothing the others do and can go first. T32 and T33 both touch the code box (`box.ts`), so T33 follows T32. The same review gave eight follow-ups to done tasks (below), which are not tasks: each reopens the claim it makes false and is committed under the tag of the task it amends. T54 to T56 were added on 2026-11-27 (owner review) and run in order; none depends on another. T57 to T60 were added on 2026-11-28 (owner review); T58 follows T57, and T59 and T60 are independent.
 - **Claims:** a task's claims are written open in `ISA.md` when the task is planned (as for T12 to T28), and the task's own commit sets them to `[x]`. P9.1-T1 to T11 added theirs in the task's commit; `ai-docs/standards/isa.md` says before code.
 - **Branch:** `feat/phase-09.1-polish`.
 
@@ -803,6 +803,61 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 **Tests:** `tests/features/treeSelection.test.ts`, `treeMenu.test.ts`, `fileOps.test.ts`.
 
 **Done when:** fail-first tests pass, the real-app test run is done, and the checks are green. Closes ISC-818 to ISC-821.
+
+## P9.1-T57: No flash of source
+
+**The bug:** after a start that restores tabs, switching to one shows its Markdown source for a moment before the rendered text.
+
+**Suspected cause (not reproduced):** a restored tab gets its editor state at the first show (`Document.followerFor`), and CodeMirror has then parsed only a first part of the text. Live preview draws what the tree covers, so the rest is source until the background parse arrives. The task starts with a probe that fails on the old code.
+
+**Decisions:** within the size limit, never source: first tab show, open at a line, far jump. This outranks 50 ms on the first show; later switches keep ISC-6, reworded here. Restored tabs are parsed fully in idle time, visible ones first, paused while typing. A tab clicked before it is ready is marked at once over an empty editor area, with no spinner. Rendered means syntax hidden and blocks drawn; images and code colours may follow. Raw Markdown and plain source are unchanged.
+
+**How:** reproduce each path first and fix the ones that fail. Likely places: `documents/document.ts`, `documents/follower.ts`, `workbench/paneEditor.ts`, `editor/livePreview/`.
+
+**Risks:** the time of a full parse of a large file is not measured; memory with many large restored tabs; Go to line previews on each key, so a jump must not wait on every one.
+
+**Tests:** `tests/documents/firstShow.test.ts`, `tests/documents/prepare.test.ts`, `pnpm perf` startup and tab-switch.
+
+**Done when:** fail-first tests pass, the startup and tab-switch gates hold in the release build, the real-app run is done, the owner accepts it, and the checks are green. Closes ISC-839 to ISC-847.
+
+## P9.1-T58: Size limit 5 MB
+
+**Decisions:** the default of `files.largeFileMB` goes from 3 to 5, which also moves the limit for colouring other text files. A value the owner set stays. The bar is typing p99 under 16 ms at 5 MiB in a release build; if it fails, stop and show the numbers. The first-show wait at 5 MiB is measured and reported, with no gate. Runs after T57.
+
+**How:** measure first. Then `documents/largeFile.ts`, `lib/settings.ts`, the Settings row text, the tests that pin 3 MiB, `architecture.md`. ISC-8 is reworded here.
+
+**Risks:** the last figure (p99 13.5 ms, 2026-11-08) is older than many editor features. Check that the fixture is within 5 MiB, since the 3 MB one was 406 bytes over its cutoff.
+
+**Tests:** `tests/documents/largeFile.test.ts`, `tests/lib/settingsFile.test.ts`, `tests/editor/livePreviewView.test.ts`, `pnpm perf`.
+
+**Done when:** the release figures are recorded with their OS, fail-first tests pass, and the checks are green. Closes ISC-848 to ISC-850.
+
+## P9.1-T59: Developer tools toggle
+
+**The bug:** Toggle Developer Tools seems to do nothing, because it only flips the setting that allows F12.
+
+**Decisions:** Toggle turns the setting on and opens the window, or closes it and turns the setting off. Its On or Off follows the window. F12 opens and closes the window while the setting is on and leaves the setting alone. The Settings switch only allows F12; turning it off closes the window. Neither it nor startup opens the window.
+
+**How:** spike first. In wry 0.57.1 `close_devtools` is empty on Windows and `is_devtools_open` is documented as unsupported there, so finding and closing the window is our own code behind the platform trait. The spike must both close the window and report whether it is open, which ISC-854 needs. If it cannot do both reliably, stop and ask the owner. Then the host, the mock, `workbench/defaultCommands.ts` and the Settings row text. ISC-249 and ISC-370 are reworded here.
+
+**Risks:** the wrong window gets closed; a command's `state()` is read at once while the window state comes from Rust; F12 pressed inside the developer tools may not reach the app.
+
+**Tests:** `tests/workbench/devtools.test.ts`, Rust `devtools` tests, a release-build run.
+
+**Done when:** the spike result is recorded, fail-first tests pass, the real-app run is done, the owner accepts it, and the checks are green. Closes ISC-851 to ISC-858.
+
+## P9.1-T60: Arrow keys in questions
+
+**Decisions:** all popup questions and question bars. Left and Right move and wrap, disabled buttons are skipped, Up, Down, Home and End get nothing. Bars the owner opens take the focus: Save (save before close, save settings first), Cancel (revert, open link), Keep both (name taken), Yes (links). Popups start on Cancel. Escape cancels the pane bars. The disk conflict bar never takes the focus. Focus returns to the editor when a pane bar closes, and to the control that asked after the save-settings-first question.
+
+**How:** one shared helper for all of them. Popups: `DeleteDialog.vue`, `ResetAllDialog.vue`, `ThemeList.vue`, `FontPresetCards.vue`. Bars: `PaneNotice.vue`, `SaveFirstQuestion.vue`, `CopyBanner.vue`, `RewriteBanner.vue`.
+
+**Risks:** a bar that takes the focus gets an Enter meant for the editor; the name-taken bar focuses Replace today; a control that is gone after the answer, such as the card of a deleted preset, needs a fallback.
+
+**Tests:** `tests/components/buttonArrows.test.ts`, `tests/components/questionFocus.test.ts`.
+
+**Done when:** fail-first tests pass, the real-app run is done, the owner accepts it, and the checks are green. Closes ISC-859 to ISC-867.
+
 
 ## Follow-ups on done tasks (2026-11-22)
 

@@ -179,6 +179,10 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 - [x] P9.1-T54: Refuse to open binary and oversized files — closes ISC-809 to ISC-815, ISC-822 to ISC-826 (owner request)
 - [x] P9.1-T55: Hide files by extension with `*.ext` in Hidden names — closes ISC-816, ISC-817 (owner request)
 - [x] P9.1-T56: No Delete when workspace folders are selected — closes ISC-818 to ISC-821 (owner request)
+- [ ] P9.1-T57: No flash of Markdown source on a first tab show or a far jump — closes ISC-839 to ISC-847 (owner request)
+- [ ] P9.1-T58: Plain-source size limit default 5 MB, after a release measurement (after T57) — closes ISC-848 to ISC-850 (owner request)
+- [ ] P9.1-T59: Toggle Developer Tools opens and closes the window, spike first — closes ISC-851 to ISC-858 (owner request)
+- [ ] P9.1-T60: Arrow keys between the buttons of every question — closes ISC-859 to ISC-867 (owner request)
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

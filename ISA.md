@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 824/837
+progress: 824/866
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-28T11:49:19Z
+updated: 2026-11-28T14:59:36Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -906,6 +906,35 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-836 | bash | drop a file onto a folder and a folder onto a file, alone and between two files, and answer Replace for all | no Replace button and the reason shown; those names asked first; the files replaced and the others untouched | pnpm test:web tests/features/copyDrop.test.ts | derived: reported-by-owner |  | |
 | ISC-837 | bash | with two roots, open a folder four levels down, close one, restore several open folders, and open one as the window gets the focus | one request for that root naming the folder; none for closing; one per root for the restore and for the focus | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner |  | |
 | ISC-838 | bash | for a name held by a file, a folder and a link to a folder, ask for the clashes of a dropped file and a dropped folder, then copy with Replace | a refusal is reported exactly where the copy fails; the file replaces the link; what it leads to is untouched | pnpm test:rust | derived: reported-by-owner |  | |
+| ISC-839 | bash | show a large document for the first time with the caret deep in it, after a restore, in a second tab and after a move to another pane | the first drawn state is rendered around the caret each time | pnpm test:web tests/documents/firstShow.test.ts; Real app run | derived: reported-by-owner |  |  |
+| ISC-840 | bash | open a large file that no tab shows at a line near its end | the first drawn state is rendered around the line | pnpm test:web tests/documents/firstShow.test.ts | derived: reported-by-owner |  |  |
+| ISC-841 | bash | on a freshly shown large document jump to its end by each way | rendered at the target each time | pnpm test:web tests/documents/firstShow.test.ts; Real app run | derived: reported-by-owner |  |  |
+| ISC-842 | screenshot | in a release build restart with several large tabs and click one at once | the tab marked and an empty editor area, then rendered text | Real app run | derived: reported-by-owner |  |  |
+| ISC-843 | bash | restore several tabs in two panes and let the idle work run | every tab parsed to its end, the shown ones first | pnpm test:web tests/documents/prepare.test.ts | derived: reported-by-owner |  |  |
+| ISC-844 | bash | type while tabs are still to be prepared | no preparing runs until the typing stops | pnpm test:web tests/documents/prepare.test.ts | derived: reported-by-owner |  |  |
+| ISC-845 | bash | start the release build on a session with several large tabs | under 1500 ms | the large-session startup scenario that T57 adds to scripts/perf.ts | derived: reported-by-owner |  |  |
+| ISC-846 | bash | prepare restored tabs with and without unsaved text | text, endings and dirty marks as restored | pnpm test:web tests/documents/prepare.test.ts | derived: reported-by-owner |  |  |
+| ISC-847 | manual | the owner restarts with tabs open and switches among them | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  |  |
+| ISC-848 | bash | open files of exactly 5 MiB and one byte more with default settings | rendered or coloured at the limit, plain above it | pnpm test:web tests/documents/largeFile.test.ts | derived: reported-by-owner |  |  |
+| ISC-849 | bash | load a settings file that sets 3 and one that sets 20 | each value stays and the file is not rewritten | pnpm test:web tests/lib/settingsFile.test.ts | derived: reported-by-owner |  |  |
+| ISC-850 | bash | typing scenario on a rendered fixture just within 5 MiB, release build | p99 under 16 ms | pnpm perf typing-5mb | derived: reported-by-owner |  |  |
+| ISC-851 | bash | run the command with the setting off, and with it on and no window | setting on and one open request | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | derived: reported-by-owner |  |  |
+| ISC-852 | bash | run the command with the window open | the window gone and the setting off | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | derived: reported-by-owner |  |  |
+| ISC-853 | bash | press F12 twice in the app and once inside the developer tools | opened then closed, the setting unchanged | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | derived: reported-by-owner |  |  |
+| ISC-854 | bash | close the window from outside, open the palette and the menu, run the command | Off shown, then the window open again | pnpm test:web tests/workbench/devtools.test.ts; Real app run | derived: reported-by-owner |  |  |
+| ISC-855 | bash | with the window open turn the setting off by each way | the window closes | pnpm test:web tests/workbench/devtools.test.ts; Real app run | derived: reported-by-owner |  |  |
+| ISC-856 | bash | start with the setting on, then turn it off and on by each way | no open request | pnpm test:web tests/workbench/devtools.test.ts | derived: reported-by-owner |  |  |
+| ISC-857 | bash | close with the developer tools of another browser and of a second WebView2 program open | only the window of mdmate closes | pnpm test:rust devtools; Real app run | derived: reported-by-owner |  |  |
+| ISC-858 | manual | the owner uses the command, F12, the switch and the close button | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  |  |
+| ISC-859 | bash | press the arrows in the delete, reset, theme delete and font preset delete dialogs | focus moves, wraps and skips | pnpm test:web tests/components/buttonArrows.test.ts | derived: reported-by-owner |  |  |
+| ISC-860 | bash | press the arrows with the focus on a button of each bar | focus moves and wraps in each | pnpm test:web tests/components/buttonArrows.test.ts | derived: reported-by-owner |  |  |
+| ISC-861 | bash | press each key on the buttons and on the checkbox | no new effect | pnpm test:web tests/components/buttonArrows.test.ts | derived: reported-by-owner |  |  |
+| ISC-862 | bash | open each question by its action | the named button has the focus | pnpm test:web tests/components/questionFocus.test.ts; Real app run | derived: reported-by-owner |  |  |
+| ISC-863 | bash | press Escape in the close, revert, open link and save settings questions | the same effect as the Cancel button | pnpm test:web tests/components/questionFocus.test.ts | derived: reported-by-owner |  |  |
+| ISC-864 | bash | change a file on disk while typing in its tab | the editor keeps the focus and the keys | pnpm test:web tests/components/questionFocus.test.ts | derived: reported-by-owner |  |  |
+| ISC-865 | bash | answer the close, revert, open link and disk conflict bars so that the tab stays open | the editor has the focus | pnpm test:web tests/components/questionFocus.test.ts | derived: reported-by-owner |  |  |
+| ISC-866 | manual | the owner answers the questions with arrows, Enter and Escape | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  |  |
+| ISC-867 | bash | answer the save settings question with Save, Don't save and Cancel | the control that asked has the focus each time | pnpm test:web tests/components/questionFocus.test.ts | derived: reported-by-owner |  |  |
 
 ## Features
 
@@ -939,6 +968,9 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-173: Anti: an opened workspace can never supply a theme file.
 - [x] ISC-555: Anti: no browser shortcut of the web view acts in the window: Ctrl+R, F5, Ctrl+Shift+R, Ctrl+U, F7 and the zoom keys neither reload, show source nor zoom the page.
 - [x] ISC-556: The app's own keybindings still work with the browser shortcuts off.
+- [ ] ISC-848: With `files.largeFileMB` unset, a Markdown file of 5 MiB opens in live preview and a text file of that size is coloured, and one byte more opens either as plain source.
+- [ ] ISC-849: Anti: a `files.largeFileMB` set in `settings.json` keeps its value under the new default.
+- [ ] ISC-850: Typing on a Markdown fixture at the 5 MiB limit has a p99 under 16 ms per key in the release build.
 
 ### F1 · Sublime workbench
 Why: a dense keyboard-driven layout you can rearrange freely is what separates this from a note app.
@@ -985,6 +1017,15 @@ Why: a dense keyboard-driven layout you can rearrange freely is what separates t
 - [x] ISC-773: The file items follow the focused pane and are absent for image, Settings and preview tabs and empty panes, messages and the indexing bar keep showing, and in a narrow window the message is cut first.
 - [x] ISC-774: Anti: the status bar items do not break the typing speed gate (ISC-7).
 - [x] ISC-775: The owner finds the status bar items right in the real window.
+- [ ] ISC-859: In every popup question, Left and Right move the focus between its buttons, wrap at the ends and skip a disabled button.
+- [ ] ISC-860: In every question bar (save before close, revert, disk conflict, open link, save settings first, name taken, update links), Left and Right do the same.
+- [ ] ISC-861: Anti: Up, Down, Home and End move no button focus, the arrows do nothing on the Apply to all checkbox, and Tab, Enter and Space act as before.
+- [ ] ISC-862: A question bar opened by the owner takes the focus on Save for both save questions, Cancel for revert and open link, Keep both for a taken name and Yes for links, and a popup question starts on Cancel.
+- [ ] ISC-863: Escape answers Cancel in each pane bar that has a Cancel button.
+- [ ] ISC-864: Anti: the disk conflict bar takes no focus when it appears.
+- [ ] ISC-865: When a question bar over an editor (save before close, revert, open link, disk conflict) closes after an answer and its tab stays open, the focus returns to the editor.
+- [ ] ISC-866: The owner finds the question buttons right from the keyboard in the real window.
+- [ ] ISC-867: After the save-settings-first question is answered, the focus returns to the control that asked.
 
 ### F2 · Reliable documents
 Why: nobody trusts an editor twice after it loses their words, so no action here may lose work.
@@ -1044,6 +1085,15 @@ Why: this is the reason mdmate exists; you read the rendered page and edit it in
 - [x] ISC-745: Anti: the list layout changes no byte of the document, leaves Raw Markdown and plain source as they were, and the arrow keys still reach every line.
 - [x] ISC-746: The gap below a whole list is one body line: a list followed by a blank line gets no extra space, and a list followed directly by other content gets one line of padding from the body line height.
 - [x] ISC-747: The owner finds list indentation and list spacing right in the real window.
+- [ ] ISC-839: The first show of a Markdown tab within the size limit in live preview paints no source wherever its caret is, whether the tab was restored, newly opened, a second tab on an open document or moved to another pane: Markdown syntax is hidden and blocks are drawn from the first frame, and only images and code colours may follow.
+- [ ] ISC-840: Opening a file within the size limit at a line, from a link or a search result, paints no source.
+- [ ] ISC-841: A jump far inside an open document within the size limit, by Go to line, the outline or the caret keys, paints no source.
+- [ ] ISC-842: While a tab that is not ready is being drawn, it is highlighted at once and its editor area is empty, with no spinner, the previous tab or source.
+- [ ] ISC-843: After startup, restored tabs are parsed to the end in idle time, the visible tabs first.
+- [ ] ISC-844: Preparing restored tabs pauses while the owner types.
+- [ ] ISC-845: Anti: with large restored tabs, preparing them does not break the startup gate (ISC-4).
+- [ ] ISC-846: Anti: preparing a tab changes no byte of its document and marks no tab unsaved.
+- [ ] ISC-847: The owner finds tab switching after a restart flawless in the real window, with no flash of source.
 
 ### F4 · Block preview
 Why: documents mix prose with tables, images and code, and a page full of raw syntax blocks breaks the illusion.
@@ -1662,6 +1712,14 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-247: A pane's tab strip scrolls sideways with no visible scrollbar, its tabs never shrink below 96 px, the active tab is kept in view, and two buttons stay fixed at its right end: + makes a new file in that pane and a chevron lists the pane's tabs.
 - [x] ISC-248: Every scrolling area (editor, sidebar tree, palette and menu lists, panels) shows a thin, rounded, themed scrollbar with no arrow buttons, in both themes; the tab strip shows none. (With more than one pane only the focused pane shows its thumbs: ISC-546.)
 - [x] ISC-249: A setting (and a palette command) turns the F12 developer tools on or off while the app runs; a release build has them off until the setting turns them on.
+- [ ] ISC-851: With the developer tools closed, Toggle Developer Tools turns the `devtools` setting on and opens their window.
+- [ ] ISC-852: With the developer tools open, Toggle Developer Tools closes their window and turns the setting off.
+- [ ] ISC-853: With the setting on, F12 opens and closes the developer tools window and leaves the setting alone.
+- [ ] ISC-854: The On or Off shown for Toggle Developer Tools follows the window, so after it is closed by its own button the command reads Off and opens it again.
+- [ ] ISC-855: Turning the `devtools` setting off, in Settings or in `settings.json`, closes an open developer tools window.
+- [ ] ISC-856: Anti: neither startup nor turning the setting on in Settings or `settings.json` opens the developer tools.
+- [ ] ISC-857: Anti: closing the developer tools closes no window but the developer tools of mdmate itself.
+- [ ] ISC-858: The owner finds the developer tools toggle right in the real window.
 - [x] ISC-250: A tab with unsaved changes shows its dot centred exactly where the close button's X appears, in the same 20 px slot, and the tab's label does not change width when the pointer enters the tab.
 - [x] ISC-251: The browser's right-click menu (Inspect, Cut, Copy, Paste) never appears anywhere in the app, editor text and text boxes included; the tab menu and the file tree menu still open.
 - [x] ISC-252: Renaming `A/a.md` to `A/b.md` rewrites only the links that lead to `A/a.md`: a link to `B/a.md` is left alone, whether it sits in a file at the root, in `A` or in `B`.
@@ -2048,6 +2106,8 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: added ISC-836 and refined: ISC-199 (P9.1-T56, owner: "address whatever you mentined last time as Still open"). Replace was offered where a file met a folder and the copy was then reported as failed.
 - 2026-11-28: added ISC-837 and refined: ISC-657 (P9.1-T28, owner: "address whatever you mentined last time as Still open"; it reverses the choice recorded on 2026-11-21). Opening a folder is a trigger now, for its own root, so a repository more than three levels down no longer waits for another one.
 - 2026-11-28: added ISC-838 and refined: ISC-836 (P9.1-T56, owner: "commit both, fix the gap"). The page guessed from a listing, which calls a link to a folder a folder, so it offered Replace to a folder that was then refused, and withheld it from a file that would have replaced the link. Rust now says which names cannot be replaced.
+- 2026-11-28: refined: P9.1-T57 to T60 added (owner request, grilled and agreed the same day). Claims ISC-839 to ISC-866 are written now, open, so `progress` goes from 824/837 to 824/865. Decisions: (1) T57: within the size limit no source is ever painted, and this outranks 50 ms on the first show of a restored tab. ISC-6 is reworded in T57 to cover switches to a tab that is ready. Restored tabs are prepared in idle time; a tab that is not ready shows an empty editor area. Images and code colours may arrive later. (2) T58: the default of `files.largeFileMB` becomes 5, only if typing p99 at 5 MiB is under 16 ms; the first-show wait is reported and not gated. ISC-8 is reworded in T58. (3) T59: Toggle Developer Tools opens and closes the window together with the setting, and F12 the window alone. Closing needs our own Windows code, because wry 0.57.1 leaves `close_devtools` empty there, so a spike comes first and a failed spike returns to the owner. ISC-249 and ISC-370 are reworded in T59. (4) T60: Left and Right move between the buttons of popup questions and question bars; the disk conflict bar never takes the focus.
+- 2026-11-28: added ISC-867 (P9.1-T60, owner answer): focus goes back to the control that asked after the save-settings-first question, which sits in Settings with no editor. This ends the fog line on it.
 
 ## Verification
 - ISC-838, ISC-835, ISC-836 (2026-11-28): `pnpm test:rust` (733 passed, 2 ignored), where the Rust tests used real junctions on Windows 11 and a test stand-in for the Recycle Bin, and `tests/features/copyDrop.test.ts`, `tests/platform/workspace.test.ts`. A probe on the old code showed the link listed as a folder, a folder refused and a file replacing it. The mock host has no links. Browser, dev server with the mock host: the file onto a folder had no Replace, and Replace for the next name replaced the file. Real app (debug build of the fix commit, Windows 11, own data folder, Vite on 5199), with real OLE drops onto a folder holding a junction: a dropped folder got no Replace and the link reason, and Skip left the junction; a dropped file got Replace, which left a file there, put the junction itself in the real Recycle Bin and left the target folder and its file unchanged. The other refusals were not driven there.
