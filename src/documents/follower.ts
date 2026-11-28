@@ -33,6 +33,23 @@ export interface FollowerHost {
 }
 
 /**
+ * Told when the whole parse of a rendered tab begins and when it ends, so the session can say
+ * which renders were seen to the end.
+ */
+export interface RenderWatcher {
+  /** Resolves once the session on disk no longer counts the tab as rendered. */
+  started(tab: string): Promise<void>
+  finished(tab: string): void
+}
+
+let renders: RenderWatcher | undefined
+
+/** One watcher, the session's. */
+export function watchRenders(watcher: RenderWatcher): void {
+  renders = watcher
+}
+
+/**
  * One tab's editor state, kept in step with its document. While a view shows it, the view owns the
  * state and changes from other tabs are dispatched into it. While no view shows it (a tab behind
  * another in its pane, or no view at all, as in tests), changes from elsewhere are only noted, as
@@ -90,8 +107,9 @@ export class Follower implements FollowerLink {
   /** True until the whole text of such a tab is parsed: nothing of it is drawn rendered before. */
   #whole = false
   /**
-   * The load of its code block languages, which the parser waits for, or null when none is under
-   * way. A parse begun before would skip those blocks and go over them again on screen.
+   * What the parser waits for, or null when nothing is under way: the load of the code block
+   * languages, as a parse begun before would skip those blocks and go over them again on screen,
+   * and the session's note of the render, so that one the app dies in is not begun again.
    */
   #loading: Promise<void> | null = null
 
@@ -113,7 +131,10 @@ export class Follower implements FollowerLink {
       this.reconfigure(this.#host.parsing(false))
       return
     }
-    const loading = loadCodeLanguages(this.state.doc).then(() => {
+    const noted = renders?.started(this.id) ?? Promise.resolve()
+    const waits = [noted, loadCodeLanguages(this.state.doc)]
+    // Neither holds the render back for good: it goes on without a language or a note.
+    const loading = Promise.allSettled(waits).then(() => {
       // Not when the render was called off meanwhile, or asked for anew.
       if (this.#loading !== loading) return
       this.#loading = null
@@ -133,15 +154,22 @@ export class Follower implements FollowerLink {
     if (!previewShown(state)) return true
     const upto = reach === 'all' ? state.doc.length : this.#shownEnd(state)
     if (parsedUpTo(state, upto)) {
-      this.#whole = false
+      this.#parsedWhole()
       return true
     }
     if (!parseToward(state, upto, budget)) return false
-    this.#whole = false
+    this.#parsedWhole()
     const annotations = syncAnnotation.of(true)
     if (this.#view !== null) this.#view.dispatch({ annotations })
     else this.#state = state.update({ annotations }).state
     return true
+  }
+
+  /** A render is over once the parse it waited for has reached the end of the text. */
+  #parsedWhole(): void {
+    if (!this.#whole) return
+    this.#whole = false
+    renders?.finished(this.id)
   }
 
   /** How much of the parse the place this tab shows next needs is done, from 0 to 1. */

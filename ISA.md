@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 866/904
+progress: 872/904
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-28T23:36:33Z
+updated: 2026-11-28T23:55:01Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -1027,12 +1027,12 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-881: Splitting a rendered tab above the limit gives a rendered tab.
 - [x] ISC-882: Anti: rendering a tab above the limit and going back changes no byte of its text, no line ending, not its dirty mark and not its undo history.
 - [x] ISC-883: A Markdown file at the 32 MiB opening cap renders on request in the release build.
-- [ ] ISC-884: After a restart, a tab above the limit that was rendered is rendered again.
-- [ ] ISC-885: A tab whose render was cancelled comes back as plain source after a restart.
-- [ ] ISC-886: Anti: a render still unfinished when the app closed or crashed is not started again: the tab comes back as plain source.
-- [ ] ISC-887: A restored rendered tab that is never shown stays rendered at the start after that.
-- [ ] ISC-888: Closing a rendered tab above the limit forgets the choice, so the file opens as plain source again.
-- [ ] ISC-889: Anti: preparing restored tabs in idle time parses no tab above the limit.
+- [x] ISC-884: After a restart, a tab above the limit that was rendered is rendered again.
+- [x] ISC-885: A tab whose render was cancelled comes back as plain source after a restart.
+- [x] ISC-886: Anti: a render still unfinished when the app closed or crashed is not started again: the tab comes back as plain source.
+- [x] ISC-887: A restored rendered tab that is never shown stays rendered at the start after that.
+- [x] ISC-888: Closing a rendered tab above the limit forgets the choice, so the file opens as plain source again.
+- [x] ISC-889: Anti: preparing restored tabs in idle time parses no tab above the limit.
 - [ ] ISC-890: A Markdown tab shown as plain source because of its size has a strip at the bottom of its pane, under the find bar and over the status bar, in place of the notice at the top.
 - [ ] ISC-891: The strip says that the file is over 10 MB and names the current shortcut of Toggle Raw Markdown.
 - [ ] ISC-892: The strip has an amber fill from theme tokens in every built-in theme, with readable text.
@@ -2198,6 +2198,12 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-29: refined: ISC-842 (P9.1-T63). The editor area of a tab that is being drawn may now hold the progress bar of ISC-873; a previous tab, source and a spinner stay ruled out. A 3 MB tab clicked right after a restart is drawn about 0.75 s later, so the rule agreed for ISC-873 shows the bar there for about 0.4 s. The decision of 2026-11-28 expected it not to; the numbers are the owner's to change.
 
 ## Verification
+- ISC-884 (2026-11-29): `tests/documents/largeRender.test.ts`; the restart cases failed before the change, and the case of a file shrunk below the limit fails when that check is taken out. Real app, Windows 11 release build: a rendered tab of about 10 MiB, after a close and a start, was drawn rendered again 2.3 s after the first look at it; `session.json` held it as rendered after the close, so Rust keeps the field.
+- ISC-885 (2026-11-29): `tests/documents/largeRender.test.ts`; fails when a cancelled render is written as rendered.
+- ISC-886 (2026-11-29): `tests/documents/largeRender.test.ts`: a close during a render and a render paused behind another tab (both fail when a render under way is written), and a slow disk at a restart (failed before the change; also fails when the parser does not wait for the write). Real app, Windows 11 release build: the app was killed with the bar at 32% of a first render of a 32 MiB file, and again at 21% of the same file's render at a start. Both times `session.json`, read before the next start, did not mark that tab, and the next start showed plain source with no bar in the 5 s watched.
+- ISC-887 (2026-11-29): `tests/documents/largeRender.test.ts` (failed before the change). Real app, Windows 11 release build: a rendered tab that a start did not show stayed marked through two runs, and was drawn rendered when chosen.
+- ISC-888 (2026-11-29): `tests/documents/largeRender.test.ts`, a regression check: the choice lives on the tab record, which goes with the tab, and the app has no command that reopens a closed tab.
+- ISC-889 (2026-11-29): `tests/documents/prepare.test.ts` (failed before the change): idle preparing never asks a tab above the limit to parse, not even one whose render is under way.
 - ISC-876 (2026-11-29): `tests/documents/largeRender.test.ts` (failed before the change). Real app, Windows 11 release build, a file 81 KB over the limit with mixed line endings: Ctrl+E showed the bar from 214 ms and then the rendered text, never part of it; on a later build the state held the whole tree with no skipped block as soon as it was drawn, and the first Ctrl+End had no frame gap above 24 ms. Headings, copy buttons, the broken-link style, a followed link, line numbers and sticky headings were seen on screen.
 - ISC-877 (2026-11-29): `tests/documents/largeRender.test.ts`. Real app, Windows 11 release build: the second Ctrl+E showed plain source with its notice within 18 ms.
 - ISC-878 (2026-11-29): `tests/documents/largeRender.test.ts`, one case during the language load and one during the parse. Real app, Windows 11 release build: Ctrl+E at 53% to 61% left plain source for the 4 s watched, with no bar.

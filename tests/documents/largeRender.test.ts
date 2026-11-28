@@ -7,6 +7,7 @@ import { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { flushSession, resetSession, restoreSession } from '@/documents/session'
 import { documentOfTab, followerOfTab, openPath, resetDocuments } from '@/documents/store'
 import { linkStatus } from '@/editor/brokenLinks'
 import { codeLanguage } from '@/editor/codeLanguages'
@@ -20,7 +21,13 @@ import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommand
 import PaneView from '@/workbench/PaneView.vue'
 import { isRaw, resetRawModes } from '@/workbench/rawMode'
 import { panesOf } from '@/workbench/splitTree'
-import { resetWorkbench, selectTab, workbenchLayout } from '@/workbench/store'
+import {
+  closeTabById,
+  isTabRendered,
+  resetWorkbench,
+  selectTab,
+  workbenchLayout,
+} from '@/workbench/store'
 
 // A small limit stands in for the real one, so that a "large" text parses in a test's time.
 vi.mock('@/documents/largeFile', () => ({
@@ -112,6 +119,7 @@ beforeEach(() => {
   resetWorkbench()
   resetDocuments()
   resetRawModes()
+  resetSession()
   removeCommands = registerDefaultCommands()
   partial = 0
   complaints = []
@@ -332,5 +340,149 @@ describe('ISC-882: rendering and going back', () => {
     }).toEqual(before)
     expect(before.dirty).toBe(true)
     expect(viewOf().state.doc.toString()).toBe(before.text)
+  })
+})
+
+/** The session on disk: its tabs, and the window. */
+function onDisk(): { tabs: { id: string; rendered?: unknown }[]; window?: unknown } {
+  return JSON.parse(host.session ?? '{"tabs":[]}') as ReturnType<typeof onDisk>
+}
+
+const marked = (tab: string): boolean =>
+  onDisk().tabs.find((saved) => saved.id === tab)?.rendered === true
+
+/** The app ends and starts again with the same files and the session on disk. */
+async function restart(): Promise<void> {
+  app?.unmount()
+  app = undefined
+  document.body.replaceChildren()
+  resetSession()
+  resetWorkbench()
+  resetDocuments()
+  resetRawModes()
+  await restoreSession()
+  mountPanes()
+}
+
+/** A large tab, rendered to the end and written to disk. */
+async function renderedAndSaved(): Promise<string> {
+  const tab = await openLarge()
+  await toggle()
+  await until(() => rendered(viewOf()))
+  await flushSession()
+  return tab
+}
+
+describe('ISC-884: a restart with a rendered tab above the limit', () => {
+  it('renders it again, never before the whole text is parsed', async () => {
+    const tab = await renderedAndSaved()
+    expect(marked(tab)).toBe(true)
+    await restart()
+    expect(isTabRendered(tab)).toBe(true)
+    await until(() => rendered(viewOf()))
+    expect(partial).toBe(0)
+    await flushSession()
+    expect(marked(tab)).toBe(true)
+  })
+
+  it('keeps the window place in the session it writes before the parse', async () => {
+    await renderedAndSaved()
+    const place = { x: 10, y: 20, width: 900, height: 600, maximized: false }
+    host.session = JSON.stringify({ ...onDisk(), window: place })
+    await restart()
+    await until(() => rendered(viewOf()))
+    expect(onDisk().window).toEqual(place)
+  })
+
+  it('brings a file that has since shrunk below the limit back as an ordinary tab', async () => {
+    const tab = await renderedAndSaved()
+    host.files.write('/n/large.md', SMALL)
+    await restart()
+    expect(isTabRendered(tab)).toBe(false)
+  })
+})
+
+describe('ISC-885: a cancelled render', () => {
+  it('comes back as plain source', async () => {
+    const tab = await openLarge({ '/n/large.md': HUGE })
+    await toggle()
+    await until(() => followerOfTab(tab)?.state.facet(language) != null)
+    await toggle()
+    await until(() => plain(viewOf()))
+    await flushSession()
+    expect(marked(tab)).toBe(false)
+    await restart()
+    await until(() => plain(viewOf()))
+    expect(isTabRendered(tab)).toBe(false)
+  })
+})
+
+describe('ISC-886: a render the app did not see the end of', () => {
+  it('is not in the session written at a close during it', async () => {
+    const tab = await openLarge({ '/n/large.md': HUGE })
+    await toggle()
+    await until(() => followerOfTab(tab)?.state.facet(language) != null)
+    await flushSession()
+    expect(marked(tab)).toBe(false)
+    await restart()
+    await until(() => plain(viewOf()))
+    await wait(200)
+    expect(plain(viewOf())).toBe(true)
+  })
+
+  it('is not in the session while it is paused behind another tab', async () => {
+    const large = await openLarge({ '/n/large.md': HUGE })
+    const small = await openPath('/n/small.md')
+    selectTab(large)
+    await nextTick()
+    await toggle()
+    selectTab(small)
+    await nextTick()
+    await flushSession()
+    expect(marked(large)).toBe(false)
+  })
+
+  it('is off the disk before the parser starts, also for a tab a start renders again', async () => {
+    const tab = await renderedAndSaved()
+    expect(marked(tab)).toBe(true)
+    // A slow disk: without the wait, the parse would begin while the old mark is still on it.
+    const write = host.writeSession.bind(host)
+    host.writeSession = async (json) => {
+      await wait(200)
+      await write(json)
+    }
+    await restart()
+    await until(() => followerOfTab(tab)?.state.facet(language) != null)
+    expect(marked(tab)).toBe(false)
+    await until(() => rendered(viewOf()))
+  })
+})
+
+describe('ISC-887: a restored rendered tab that is never shown', () => {
+  it('stays rendered at the start after that', async () => {
+    const large = await renderedAndSaved()
+    await openPath('/n/small.md')
+    await flushSession()
+    await restart()
+    await until(() => viewOf().state.doc.length === SMALL.length)
+    await flushSession()
+    expect(marked(large)).toBe(true)
+    await restart()
+    selectTab(large)
+    await until(() => rendered(viewOf()))
+    expect(partial).toBe(0)
+  })
+})
+
+describe('ISC-888: closing a rendered tab above the limit', () => {
+  it('forgets the choice, so the file opens as plain source again', async () => {
+    const tab = await renderedAndSaved()
+    closeTabById(tab)
+    await nextTick()
+    const again = await openPath('/n/large.md')
+    await until(() => plain(viewOf()))
+    expect(isTabRendered(again)).toBe(false)
+    await flushSession()
+    expect(marked(again)).toBe(false)
   })
 })

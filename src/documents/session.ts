@@ -39,6 +39,7 @@ import {
 import {
   openTabFor,
   restoreWorkbench,
+  setTabParsing,
   tabRecord,
   tabRecordsVersion,
   tabsOfDocument,
@@ -58,6 +59,7 @@ import {
   openDocument,
 } from './store'
 import { noteUntitledNumber } from './untitled'
+import { watchRenders } from './follower'
 import { reportError, reportWarning } from '@/shell/toasts'
 
 /**
@@ -97,6 +99,11 @@ interface SnapshotTab {
   readonly untitled?: number
   /** For the Settings tab: the group of settings it shows. */
   readonly category?: SettingsCategory
+  /**
+   * For a tab of a file above the size limit: it is drawn rendered, and the parse that took was
+   * seen to the end. A render under way is left out, so one the app dies in is not begun again.
+   */
+  readonly rendered?: true
 }
 
 /** Unsaved text, with the disk hash it was typed on top of. */
@@ -173,9 +180,11 @@ export function buildSnapshot(): string {
     const doc = docId === undefined ? undefined : documentById(docId)
     if (doc === undefined) continue
     const caret = doc.caretOf(id)
+    const rendered =
+      record?.kind === 'markdown' && record.rendered === true && record.parsing !== true
     tabs.push(
       doc.untitledNumber === null
-        ? { id, path: doc.path, caret }
+        ? { id, path: doc.path, caret, ...(rendered ? { rendered } : {}) }
         : { id, path: '', caret, kind: 'untitled', untitled: doc.untitledNumber },
     )
   }
@@ -329,6 +338,18 @@ export interface JournalOptions {
   /** Overrides the longest wait, for the tests. Never shorter than the interval. */
   readonly maxWaitMs?: number
 }
+
+// A render is off the disk before its parse begins, whether or not the journal runs yet: a start
+// draws the restored tabs before it. A finished one is written like any other change.
+watchRenders({
+  started: (tab) => {
+    setTabParsing(tab, true)
+    return flushSession()
+  },
+  finished: (tab) => {
+    setTabParsing(tab, false)
+  },
+})
 
 /** Starts writing the session as the workbench changes, and flushes when the window closes. */
 export async function startJournal(options: JournalOptions = {}): Promise<void> {
@@ -484,7 +505,8 @@ function readSnapshot(text: string): Snapshot | null {
         category: readSettingsCategory(tab.category),
       })
     } else if (tab.kind === undefined) {
-      tabs.push({ id: tab.id, path: tab.path, caret })
+      const rendered = tab.rendered === true ? ({ rendered: true } as const) : {}
+      tabs.push({ id: tab.id, path: tab.path, caret, ...rendered })
     }
     // Any other kind was written by a version that knows more than this one. Its path is not a file
     // to open, so the tab is left out; the layout loop below then closes its place (ISC-387).
@@ -566,6 +588,8 @@ export async function restoreSession(): Promise<RestoreReport | null> {
   // The window goes where it was before it is shown (App.vue shows it after this returns). A
   // geometry Rust cannot use costs the position, never the start.
   if (snapshot?.window != null) {
+    // Kept for a write that comes before the window is watched, as a restored render makes one.
+    windowShape.value = snapshot.window
     await host.restoreWindow(snapshot.window).catch((error: unknown) => {
       console.error('Could not restore the window geometry', error)
     })
@@ -757,7 +781,13 @@ function restoreTabs(
     }
     const entry = opened.get(tab.path)
     if (entry === undefined) continue // said above
-    records.set(tab.id, { kind: entry.doc.kind, docId: entry.doc.id })
+    // A file that has shrunk below the limit meanwhile is an ordinary tab again.
+    records.set(
+      tab.id,
+      tab.rendered === true && entry.doc.renderable
+        ? { kind: 'markdown', docId: entry.doc.id, rendered: true }
+        : { kind: entry.doc.kind, docId: entry.doc.id },
+    )
   }
 
   const parsed = deserialize(snapshot.layout)

@@ -111,7 +111,15 @@ export function isTabRendered(id: TabId): boolean {
 export function setTabRendered(id: TabId, rendered: boolean): void {
   const record = records.get(id)
   if (record?.kind !== 'markdown') return
-  records.set(id, { ...record, rendered })
+  records.set(id, { ...record, rendered, parsing: false })
+  tabRecordsVersion.value++
+}
+
+/** Notes that the text of a rendered tab is being parsed, or that the parse reached its end. */
+export function setTabParsing(id: TabId, parsing: boolean): void {
+  const record = records.get(id)
+  if (record?.kind !== 'markdown' || (record.parsing ?? false) === parsing) return
+  records.set(id, { ...record, parsing })
   tabRecordsVersion.value++
 }
 

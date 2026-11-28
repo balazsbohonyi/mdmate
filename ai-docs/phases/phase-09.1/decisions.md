@@ -620,3 +620,13 @@ The owner then dropped the task (above). Nothing was changed: the default stays 
 - **Fixed on the way, from T57.** A measure asked for before a pane went empty ran on the empty state and threw "Field is not present in this state" (caret of text drag, sticky headings). Both now read the field only if it is there. Found by a test; not looked for in the old release build.
 - **Saving pause, as it was.** On a 32 MiB file with unsaved edits the window stops for about 0.33 s about a second after a key: the session journal writes the whole text. The same in plain source, rendered and back in source.
 - **Name.** The command is called "Toggle Raw Source" in the app; the claims call it Toggle Raw Markdown.- **Speed gates after the change** (Windows 11, release, 5 runs): `open-1mb` 34.2 ms against 100, `typing-1mb` 6.8 ms p95 against 16, `tab-switch` 24.6 ms p95 against 50, `startup-large-session` 1381 ms against 1500.
+
+## P9.1-T65: A rendered large tab after a restart (2026-11-29)
+
+- **When the session says rendered.** Only for a tab whose parse reached the end. The record carries a second mark while a parse is under way, also while it is paused behind another tab, and such a tab is written as an ordinary one.
+- **Order at the start of a parse.** The follower waits for the session write beside the language load, before it turns the parser on. The write is skipped when the disk already says the right thing, as for a first Ctrl+E with nothing else changed.
+- **Window place.** A restored render writes the session before the window is watched, so the place read from the snapshot is kept as the current one until then. Without that the write dropped it.
+- **Shrunk file.** A file that is below the limit at the next start comes back as an ordinary tab, so a raw pane is not overruled for it.
+- **Limit: a disk that cannot be written.** The render goes on if the session write fails. The old mark may then still be on disk, and a render that crashes the app would be tried again at each start for as long as writes keep failing.
+- **Rust unchanged.** The session store keeps the page's snapshot as free JSON.
+- **Speed gates** not run for this task: the restore path gained two field reads and idle preparing only skips tabs above the limit, which no gate has. `startup-large-session` runs with the gates of a later task of this batch.

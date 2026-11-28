@@ -1,19 +1,27 @@
 // @vitest-environment jsdom
 // Restored tabs are parsed to the end in idle time (P9.1-T57), the shown ones first, never while
 // the owner types, and without changing a byte. A tab that is not ready yet leaves its pane empty.
-import { syntaxTree } from '@codemirror/language'
+import { language, syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Follower } from '@/documents/follower'
 import { prepareTabs, QUIET_MS, stopPreparing } from '@/documents/prepare'
 import { documentOfTab, followerOfTab, openPath, resetDocuments } from '@/documents/store'
 import { endingsOf } from '@/editor/lineEndings'
+import { parsedChars } from '@/editor/parsed'
 import { blocksOf } from '@/editor/livePreview/blocks'
 import { setHost } from '@/platform'
 import { createMockHost } from '@/platform/mock'
 import { PaneEditor } from '@/workbench/paneEditor'
 import { allTabs } from '@/workbench/splitTree'
 import { resetWorkbench, selectTab, splitActivePane, workbenchLayout } from '@/workbench/store'
+
+// A small limit stands in for the real one, above the four files and below the one meant to pass it.
+vi.mock('@/documents/largeFile', () => ({
+  LARGE_FILE_BYTES: 600_000,
+  isLargeFile: (bytes: number) => bytes > 600_000,
+  largeFileNotice: () => 'Plain text: the file is large.',
+}))
 
 const SECTION = [
   '## Heading',
@@ -243,5 +251,35 @@ describe('ISC-842: a tab that is not ready', () => {
     expect(slow.shown).toBe(false)
     expect(follower(a).shown).toBe(true)
     pane.destroy()
+  })
+})
+
+describe('ISC-889: preparing restored tabs and the size limit', () => {
+  it('parses no tab above it, not even one that is being rendered', async () => {
+    setHost(
+      createMockHost({
+        files: { '/n/within.md': LARGE, '/n/above.md': SECTION.repeat(8000) },
+      }),
+    )
+    const within = await openPath('/n/within.md')
+    const above = await openPath('/n/above.md')
+    const large = follower(above)
+    // Asked to render and not shown since: its parser is on, and only its own pane may run it.
+    large.render(true)
+    await vi.waitFor(() => {
+      expect(large.state.facet(language)).not.toBeNull()
+    })
+    const before = parsedChars(large.state)
+    const asked = vi.spyOn(large, 'prepare')
+    prepareTabs([above, within])
+    await vi.waitFor(
+      () => {
+        const state = follower(within).state
+        expect(syntaxTree(state).length).toBe(state.doc.length)
+      },
+      { timeout: 4000 },
+    )
+    expect(asked).not.toHaveBeenCalled()
+    expect(parsedChars(large.state)).toBe(before)
   })
 })

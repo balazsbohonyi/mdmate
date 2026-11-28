@@ -1,12 +1,13 @@
 /**
  * After a start, the restored tabs are parsed to the end in idle time, so a later switch to one is
  * drawn rendered at once (P9.1-T57). The tabs on screen come first, and nothing runs while the
- * owner types. A tab clicked before its turn is parsed by the pane that shows it.
+ * owner types. A tab clicked before its turn is parsed by the pane that shows it. A file above
+ * the size limit is left alone: only the pane that shows a render of it parses it.
  */
 import type { TabId } from '@/workbench/splitTree'
 import { allTabs, panesOf } from '@/workbench/splitTree'
 import { workbenchLayout } from '@/workbench/store'
-import { followerOfTab } from './store'
+import { documentOfTab, followerOfTab } from './store'
 
 /** One piece of parsing: short, so that frames keep coming and a key is not felt. */
 const SLICE_MS = 10
@@ -75,8 +76,10 @@ export function prepareTabs(tabs: readonly TabId[]): void {
       finish()
       return
     }
-    // A closed tab, an image or the Settings tab has nothing to parse and is done at once.
-    if (followerOfTab(tab)?.prepare(SLICE_MS, 'all') ?? true) waiting.delete(tab)
+    // A closed tab, an image or the Settings tab has nothing to parse and is done at once, and so
+    // is a file above the size limit.
+    const skipped = documentOfTab(tab)?.renderable === true
+    if (skipped || (followerOfTab(tab)?.prepare(SLICE_MS, 'all') ?? true)) waiting.delete(tab)
     schedule()
   }
   const schedule = (): void => {

@@ -12,6 +12,8 @@ export interface DocumentTab {
   readonly docId: number
   /** A tab of a file above the size limit that was asked to be drawn rendered. */
   readonly rendered?: boolean
+  /** True from the start of such a render until its whole text is parsed. */
+  readonly parsing?: boolean
 }
 
 export interface ImageTab {
