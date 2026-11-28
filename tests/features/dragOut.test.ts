@@ -18,10 +18,11 @@ import { setHost } from '@/platform'
 import { createMockHost, type MockHost } from '@/platform/mock'
 import { resetWorkbench } from '@/workbench/store'
 
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+// The clock is faked in every test. A drag out leaves a timer behind that ends it half a second
+// later; on a slow machine a real one went off in a later test and ended that test's drag.
 async function flush(): Promise<void> {
   for (let round = 0; round < 6; round++) {
-    await settle()
+    await vi.advanceTimersByTimeAsync(0)
     await nextTick()
   }
 }
@@ -51,6 +52,7 @@ async function start(): Promise<HTMLElement> {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers()
   resetTree()
   resetDocuments()
   resetWorkbench()
@@ -60,6 +62,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.clearAllTimers()
   vi.useRealTimers()
   Reflect.deleteProperty(document, 'elementFromPoint')
   mounted?.app.unmount()
@@ -185,7 +188,6 @@ describe('a drag that leaves the window (P9.1-T10)', () => {
 
   it('keeps ignoring drops for a moment after the drag ends, then listens again', async () => {
     const root = await start()
-    vi.useFakeTimers()
     press(root, '/work/a.md')
     window.dispatchEvent(pointer('pointermove', 40, 60))
     window.dispatchEvent(pointer('pointermove', -3, 60))

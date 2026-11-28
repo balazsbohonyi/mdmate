@@ -830,4 +830,5 @@ Same rules as the table above.
 | Boxes and menus drawn over the sticky headings | P9.1-T47 | ISC-805; ISC-756 for the owner | the editor becomes its own stacking context, `src/editor/create.ts` |
 | No line numbers in the sticky headings | P9.1-T47 | ISC-806 | `src/editor/stickyHeadings.ts` |
 | A fill of their own for the sticky headings | P9.1-T47 | ISC-807, ISC-808 | token `sticky-background`: theme files, `tokens.css`, `themeTokens.ts`, `themeTokenUsage.ts` |
+| A drag-out test failed on the slower CI machine | P9.1-T10 | ISC-599 | `tests/features/dragOut.test.ts` fakes the clock |
 | A repeated or early failure toast vanished, and Quick Open showed none | P9.1-T35 | ISC-338, ISC-707 | `src/shell/toasts.ts`, `reportOpenFailures` in `src/documents/store.ts`, `PaletteHost.vue`, `eslint.config.js`; commit after P9.1-T54 |

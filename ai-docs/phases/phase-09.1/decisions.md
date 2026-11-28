@@ -503,6 +503,7 @@ Release perf build of 2026-11-27 already on disk, not rebuilt, with its fixtures
 - **Owner checks.** The owner ran the four UAT steps left over, accepted ISC-815, ISC-817 and ISC-821, and kept the wording of ISC-813.
 - **Conflict notice.** Now "changed on disk and no longer matches your text", for every conflict, since it holds with or without edits.
 - **Restart notice.** One notice for each file. A refused file gives the host's reason; any other failure still says "could not be opened".
+- **CI.** `dragOut.test.ts` failed there on a timer left by the test before it. Faking the clock in the whole file removes it; the app's 500 ms wait is unchanged.
 
 ## P9.1-T54: review fixes (2026-11-28)
 
