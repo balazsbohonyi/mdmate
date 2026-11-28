@@ -839,3 +839,4 @@ Same rules as the table above.
 | A rename, a move or a replacing copy could take a workspace folder along | P9.1-T50 | ISC-831 | `refuse_holder` in `workspace/ops.rs`; `mock.ts` |
 | The tree offered Delete and Rename that were then refused | P9.1-T56 | ISC-832, ISC-833 | `holdsRoot` in `features/tree/ops.ts`, `FileTree.vue` |
 | Slow git calls piled up | P9.1-T28 | ISC-834; ISC-657 reworded | `features/tree/gitStore.ts` |
+| Replace was offered for a folder that holds a workspace folder | P9.1-T56 | ISC-835; ISC-199 reworded | `replaceProblem` in `features/tree/ops.ts`, `CopyBanner.vue` |

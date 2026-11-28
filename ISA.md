@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 820/833
+progress: 821/834
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-28T03:30:00Z
+updated: 2026-11-28T10:04:40Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -902,6 +902,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-832 | bash | open the menu on such a folder, on a workspace folder seen inside another, on an ordinary folder, and on selections with one and one or two files | no Rename or Delete on the first two; both on the ordinary one; no menu, then Open All alone | pnpm test:web tests/features/treeHolder.test.ts | derived: reported-by-owner |  | |
 | ISC-833 | bash | press Delete, Shift+Delete and F2 on such a folder, and move it and a workspace folder | a warning each time, no question, no name box, and the host is not asked to move | pnpm test:web tests/features/treeHolder.test.ts | derived: reported-by-owner |  | |
 | ISC-834 | bash | with a git that answers only when told, trigger repeatedly with one root and with two | one request per root until its reply, then one more, then none | pnpm test:web tests/features/treeGit.test.ts | derived: reported-by-owner |  | |
+| ISC-835 | bash | drop onto a name held by a workspace folder and by a folder with one in it, alone and between two files, and answer Replace for all | no Replace button and the reason shown; those names asked first; the files replaced and the folder untouched | pnpm test:web tests/features/copyDrop.test.ts | derived: reported-by-owner |  | |
 
 ## Features
 
@@ -1607,7 +1608,7 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-196: The tree creates a new folder.
 - [x] ISC-197: Files dropped from Explorer on a tree folder are copied into it.
 - [x] ISC-198: A folder dropped from Explorer on a tree folder is copied whole.
-- [x] ISC-199: A name clash on a copy offers Replace, Keep both and Skip.
+- [x] ISC-199: A name clash on a copy offers Replace, Keep both and Skip, with no Replace where what holds the name is or holds a workspace folder.
 - [x] ISC-200: Markdown and text files dropped from Explorer open in tabs in the pane they land on.
 - [x] ISC-201: An image dropped from Explorer outside a document's text opens in an image tab.
 - [x] ISC-202: Anti: a path that no native drop delivered is never opened or copied.
@@ -1744,6 +1745,7 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-831: Anti: a rename or move of a folder that holds a workspace folder, and a copy that would replace a folder that is or holds one, is refused, and nothing moves.
 - [x] ISC-832: The tree menu offers no Rename and no Delete for a folder that is or holds a workspace folder; a selection with one holds Open All when two or more files are selected, and otherwise no menu.
 - [x] ISC-833: Delete, Shift+Delete and F2 on a folder that holds a workspace folder ask nothing and warn why, and neither it nor a workspace folder can be dragged into another folder.
+- [x] ISC-835: The question about a taken name offers no Replace for a folder that is or holds a workspace folder and says why, and it asks about such names first, so Replace for all never reaches one.
 - [x] ISC-797: The owner finds permanent delete right in the real window.
 
 ### F13 · Workspace index
@@ -2035,8 +2037,10 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: added ISC-831 (owner: "address the still open issues"): rename and move had no check for a folder holding a workspace folder. A replacing copy could recycle such a folder too, found while fixing this.
 - 2026-11-28: added ISC-832 and ISC-833 (owner: "address the still open issues"): the tree offered a Delete that was then refused.
 - 2026-11-28: added ISC-834 and refined: ISC-657 (P9.1-T28, owner: "address the still open issues"). With one request per root out at a time no reply can overtake a newer one, so the claim names the replies that are still dropped.
+- 2026-11-28: added ISC-835 and refined: ISC-199 (P9.1-T56, owner: "address these"). Replace was offered for a folder that is or holds a workspace folder and the copy was then reported as failed.
 
 ## Verification
+- ISC-835, ISC-199 (2026-11-28): `tests/features/copyDrop.test.ts`; the three new checks failed on the old code. Browser, dev server with the mock host: the question for such a folder had Keep both, Skip and Cancel with the reason, and Replace for the next name replaced the file. Not run in the real app.
 - ISC-834, ISC-657 (2026-11-28): `tests/features/treeGit.test.ts`; the three checks of one request per root failed on the old code. Not run in the real app.
 - ISC-832, ISC-833 (2026-11-28): `tests/features/treeHolder.test.ts`; the checks of the new behaviour failed on the old code. Real app, Windows 11 debug build: the menu of such a folder had no Rename or Delete, and F2 and Shift+Delete warned. The drag was not run there.
 - ISC-831 (2026-11-28): `tests/features/treeHolder.test.ts`, `rename_and_move_refuse_a_folder_that_holds_a_workspace_folder` and `copy_replace_refuses_a_folder_that_holds_or_is_a_workspace_folder`; they failed on the old code. Real app, Windows 11 debug build: Rust refused a rename and a move sent past the page. The replacing copy was not run there.

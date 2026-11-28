@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { baseName } from './model'
-import { answerClash, cancelCopy, copyPrompt, currentClash } from './ops'
+import { answerClash, cancelCopy, copyPrompt, currentClash, replaceProblem } from './ops'
 
 const applyToAll = ref(false)
 const box = ref<HTMLElement | null>(null)
@@ -18,6 +18,12 @@ const folder = computed(() => {
 const remaining = computed(() => {
   const prompt = copyPrompt.value
   return prompt === null ? 0 : prompt.clashes.length - prompt.answers.length
+})
+/** Why Replace is not offered for the name asked about, or null when it is. */
+const kept = computed(() => {
+  const prompt = copyPrompt.value
+  if (prompt === null || name.value === undefined) return null
+  return replaceProblem(prompt.into, name.value)
 })
 
 // A new question starts with "apply to all" off, and takes the keyboard so Escape and Enter work.
@@ -56,6 +62,7 @@ watch(
     </p>
     <div class="flex flex-wrap gap-1.5">
       <button
+        v-if="kept === null"
         type="button"
         class="rounded border border-sidebar-border bg-sidebar px-2 py-1 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         data-answer="replace"
@@ -99,6 +106,8 @@ watch(
       />
       Apply to all {{ remaining }} names
     </label>
-    <p class="text-muted-foreground">Replace sends the old one to the Recycle Bin first.</p>
+    <p class="text-muted-foreground">
+      {{ kept ?? 'Replace sends the old one to the Recycle Bin first.' }}
+    </p>
   </div>
 </template>

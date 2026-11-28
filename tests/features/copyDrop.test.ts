@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Copy on drop (P6-T2): ISC-197 (files dropped on a tree folder are copied into it), ISC-198
- * (a folder is copied whole) and ISC-199 (a name that is taken offers Replace, Keep both and Skip),
- * from the page's side. A native drop is simulated by the mock host, which records the paths the
+ * (a folder is copied whole), ISC-199 (a name that is taken offers Replace, Keep both and Skip) and
+ * ISC-835 (no Replace where it would take a workspace folder along), from the page's side. A native drop is simulated by the mock host, which records the paths the
  * way Rust's drop record does; the folder under the pointer is found through the row it is over.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -72,8 +72,10 @@ function mount(component: Component): HTMLElement {
   return root
 }
 
-async function start(): Promise<void> {
-  host = createMockHost({ files: FILES, roots: ['/work'] })
+async function start(
+  more: { roots?: string[]; files?: Record<string, string> } = {},
+): Promise<void> {
+  host = createMockHost({ files: { ...FILES, ...more.files }, roots: more.roots ?? ['/work'] })
   setHost(host)
   await restoreWorkspace(['/work/dest'])
   await flush()
@@ -325,5 +327,54 @@ describe('a name that is taken (ISC-199)', () => {
     const banner = mount(CopyBanner)
     await dropOn(treeRow('/work/dest', 'folder'), ['/outside/keep.md'])
     expect(banner.querySelector('[data-apply-all]')).toBeNull()
+  })
+})
+
+describe('a taken name that stands for a workspace folder (ISC-835)', () => {
+  const NESTED: Record<string, string> = {
+    '/work/dest/holder/inner/in.md': 'in',
+    '/outside/holder/new.md': 'new',
+    '/outside/inner/new.md': 'new',
+  }
+  const inner = '/work/dest/holder/inner'
+
+  async function open(paths: string[], into = '/work/dest'): Promise<HTMLElement> {
+    await start({ roots: ['/work', inner], files: NESTED })
+    const banner = mount(CopyBanner)
+    await dropOn(treeRow(into, 'folder'), paths)
+    return banner
+  }
+
+  const button = (banner: HTMLElement, answer: string): HTMLElement | null =>
+    banner.querySelector<HTMLElement>(`[data-answer="${answer}"]`)
+
+  it.each([
+    ['a folder that holds one', '/outside/holder', '/work/dest', 'holds a workspace folder'],
+    ['a workspace folder', '/outside/inner', '/work/dest/holder', 'is a workspace folder'],
+  ])('offers no Replace for %s, and says why', async (_what, source, into, why) => {
+    const banner = await open([source], into)
+    expect(button(banner, 'replace')).toBeNull()
+    expect(button(banner, 'keep-both')).not.toBeNull()
+    expect(button(banner, 'skip')).not.toBeNull()
+    expect(banner.textContent).toContain(why)
+    expect(banner.textContent).not.toContain('Recycle Bin')
+  })
+
+  it('asks about those names first, so Replace for all never reaches one', async () => {
+    const banner = await open(['/outside/rep.md', '/outside/holder', '/outside/keep.md'])
+    expect(banner.textContent).toContain('holder already exists')
+    button(banner, 'skip')?.click()
+    await flush()
+    expect(banner.textContent).toContain('rep.md')
+    expect(banner.textContent).toContain('Recycle Bin')
+    banner.querySelector<HTMLInputElement>('[data-apply-all]')?.click()
+    await flush()
+    button(banner, 'replace')?.click()
+    await flush()
+    expect(copyPrompt.value).toBeNull()
+    expect(host.files.read('/work/dest/rep.md')).toBe('new rep')
+    expect(host.files.read('/work/dest/keep.md')).toBe('new keep')
+    expect(host.files.has(`${inner}/in.md`)).toBe(true)
+    expect(toasts.last).toBeNull()
   })
 })

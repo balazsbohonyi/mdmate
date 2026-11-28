@@ -15,7 +15,7 @@ import {
   type Moved,
 } from '@/platform'
 import { requestGitRefresh } from './gitStore'
-import { baseName, outermost, parentPath, type Place } from './model'
+import { baseName, joinPath, outermost, parentPath, type Place } from './model'
 import {
   cancelNaming,
   forgetPath,
@@ -669,8 +669,20 @@ async function runCopy(
 }
 
 /**
+ * Why what holds the name `name` in `into` cannot be replaced, or null when it can: replacing a
+ * folder that is or holds a workspace folder would take the workspace folder along.
+ */
+export function replaceProblem(into: string, name: string): string | null {
+  const taken = joinPath(into, name)
+  if (isWorkspaceFolder(taken)) return 'It is a workspace folder, so it cannot be replaced.'
+  if (holdsRoot(taken)) return 'It holds a workspace folder, so it cannot be replaced.'
+  return null
+}
+
+/**
  * Copies what a native drop brought into a folder of the workspace. Names that are taken are asked
- * about one by one first; nothing is copied until every question has an answer. A second drop
+ * about one by one first, those that cannot be replaced before the rest, so that Replace for all the
+ * names left never reaches one. Nothing is copied until every question has an answer. A second drop
  * while a question is open is ignored: Rust keeps only the last few drops, and answering the
  * first must not depend on it.
  */
@@ -683,7 +695,9 @@ export async function copyDropInto(into: string, paths: readonly string[]): Prom
     const host = await getHost()
     const clashes = await host.copyClashes(into, paths)
     if (clashes.length === 0) return await runCopy(into, paths, [])
-    copyPrompt.value = { into, paths, clashes, answers: [] }
+    const kept = (name: string): boolean => replaceProblem(into, name) !== null
+    const ordered = [...clashes.filter(kept), ...clashes.filter((name) => !kept(name))]
+    copyPrompt.value = { into, paths, clashes: ordered, answers: [] }
   } catch (error) {
     reportError(`Could not copy the dropped files: ${describe(error)}`)
   }
