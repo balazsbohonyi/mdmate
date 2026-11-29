@@ -875,4 +875,5 @@ ISC-765's probe passed in the full web run (214 files, 4621 tests). `pnpm check`
 ### Outcome
 
 - **Kept.** ISC-903, ISC-910 and ISC-911 close. **ISC-902 stays open** for the owner: it holds on the claims' case and fails on a file still being parsed. ISC-905 is the owner's review, so the task stays open.
+- **Owner review (2026-11-29):** "Scrolling is working nicely and it's acceptable." T68 and T66 are closed, with ISC-904 and ISC-905. ISC-902 is narrowed to a parsed file and closed; the small backward moves in a file still being parsed are accepted.
 - Time box: started 12:32, work finished about 13:50 (+02:00), inside the four hours.

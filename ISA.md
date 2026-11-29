@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 890/906
+progress: 893/906
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T11:47:57Z
+updated: 2026-11-29T14:55:26Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -966,7 +966,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-899 | bash | edit and change the query during a count | the count restarts and ends exact | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts | derived: reported-by-owner |  |  |
 | ISC-900 | bash | put a match across a slice join, one-line and multi-line | counted once | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts | derived: reported-by-owner |  |  |
 | ISC-901 | bash | search a 10 MiB file with matches up to its end | marks down the whole track | pnpm test:web tests/editor/matchTicks.test.ts | derived: reported-by-owner |  |  |
-| ISC-902 | bash | drag the thumb down the 10 MiB fixture at constant speed | no backward move of the top line | Real app run on a release build: drag probe | derived: reported-by-owner |  | deep |
+| ISC-902 | bash | drag the thumb down the parsed 10 MiB fixture at constant speed | no backward move of the top line | Real app run on a release build: drag probe | derived: reported-by-owner |  | deep |
 | ISC-903 | bash | same drag | largest thumb to pointer gap at most half the recorded baseline | Real app run on a release build: drag probe | derived: reported-by-owner |  | deep |
 | ISC-904 | manual | the owner uses large files: progress bar, Ctrl+E, strip, restart | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  |  |
 | ISC-905 | manual | the owner drags the scrollbar in a 10 MB file | the owner finds it clearly better | Owner review in the real window | derived: reported-by-owner |  |  |
@@ -1041,10 +1041,10 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-893: The strip goes once the tab is rendered and returns with plain source.
 - [x] ISC-894: Anti: the find bar, with or without its replace row, never covers the strip, in a split or narrow pane too.
 - [x] ISC-895: Anti: no strip shows for a file that is not Markdown or for Markdown within the limit.
-- [ ] ISC-902: Dragging the scrollbar thumb down the 10 MiB fixture at constant speed never moves the top line backward, in the release build.
+- [x] ISC-902: Dragging the scrollbar thumb down the parsed 10 MiB fixture at constant speed never moves the top line backward, in the release build.
 - [x] ISC-903: In that drag the largest gap between the thumb and the pointer is at most half the baseline recorded in the phase decisions.
-- [ ] ISC-904: The owner finds large files right in the real window: the progress bar, Ctrl+E, the strip and a restart.
-- [ ] ISC-905: The owner finds scrollbar dragging in a 10 MB file clearly better than before.
+- [x] ISC-904: The owner finds large files right in the real window: the progress bar, Ctrl+E, the strip and a restart.
+- [x] ISC-905: The owner finds scrollbar dragging in a 10 MB file clearly better than before.
 - [x] ISC-910: A height held for a press on the scrollbar is let go when the button is released, the pointer is cancelled, the window loses focus, the page is hidden or the pointer moves with no button down.
 - [x] ISC-911: Anti: in live preview a code line never sets the text size the editor estimates heights from.
 
@@ -2203,8 +2203,12 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-29: refined: ISC-260 and ISC-310 (P9.1-T67, agreed with the owner on 2026-11-28). The count and the scrollbar marks no longer stop at 10,000 matches or after a time limit; they run in slices to the end of the file. Marks in the text keep their limit.
 - 2026-11-29: P9.1-T67 was held at the startup gate (ISC-845), missed on a busy machine with and without the change. After the paired runs on a quiet machine the owner closed the gate; ISC-845 was not reopened.
 - 2026-11-29: added ISC-910 and ISC-911 (P9.1-T68), so `progress` goes from 887/904 to 890/906. P9.1-T68 holds the scroll height while the scrollbar is pressed, a fix its plan did not list, and keeps short code lines out of the sampled text size. Both were kept after the comparison. ISC-902 stays open for the owner: it holds on the parsed fixture and not on a file just opened. ISC-905 is the owner’s review.
+- 2026-11-29: refined: ISC-902 (P9.1-T68, after the owner’s review). The claim now covers a parsed file, so `progress` goes from 890/906 to 893/906 with ISC-904 and ISC-905. A file still being parsed can step back a little (1 to 199 characters in the fixture, up to about 20,000 in a copy of the owner’s file); the owner accepted the dragging as it is, so no claim is opened for that case.
 
 ## Verification
+- ISC-902 (2026-11-29, P9.1-T68, closed as refined): the drag probe runs of the entry below, 10 MiB fixture in preview after the parse, release build: no backward move in three runs.
+- ISC-904 (2026-11-29): owner review. The owner closed P9.1-T66 and the claims that go with it.
+- ISC-905 (2026-11-29): owner review of the P9.1-T68 build: "Scrolling is working nicely and it's acceptable."
 - ISC-902 (2026-11-29, P9.1-T68, left open for the owner): drag probe on the release build, Windows 11, scale 1, three runs. On the 10 MiB fixture in preview after the parse: no backward move (the baseline run in turn with it: 0, 1, 0). On the same fixture just opened, while it was still being parsed: 0, 2 and 1 backward moves of the top line, 199, 3 and 1 characters, with the scroll position itself moving forward. The claim says never, so it is not closed. All cases are in ai-docs/phases/phase-09.1/decisions.md.
 - ISC-903 (2026-11-29, P9.1-T68): drag probe, 10 MiB fixture in preview after the parse, release builds of before and after run in turn, three each, after 95% idle or more. Largest gap between thumb and pointer 5.6, 7.4 and 5.9 px; before, 108.4, 109.4 and 97.4 px, so the limit is 54.2 px, half their median. The earlier 24 runs in decisions.md were for diagnosis and are not the baseline.
 - ISC-910 (2026-11-29, P9.1-T68): `pnpm test:web tests/editor/scrollHold.test.ts`. Real app (release build, two panes, line numbers on): no height was left held after any drag or after a press on the track, and a drag in one pane did not hold the other. A cancelled pointer, lost focus and a hidden page are covered by the page tests only.
