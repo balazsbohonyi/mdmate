@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 914/932
+progress: 916/932
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T18:34:07Z
+updated: 2026-11-29T19:32:23Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -2003,8 +2003,8 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-932: Dragging the shade scrolls the text, and the shade stays under the pointer.
 - [x] ISC-933: The wheel over the minimap scrolls the text.
 - [ ] ISC-934: Anti: using the minimap moves no caret and takes no focus from the editor.
-- [ ] ISC-935: The minimap marks the find matches and the folder search hits among the rows it shows.
-- [ ] ISC-936: The minimap marks the selection.
+- [x] ISC-935: The minimap marks the find matches and the folder search hits among the rows it shows.
+- [x] ISC-936: The minimap marks the selection.
 - [ ] ISC-937: The owner finds the minimap right in the real window, compared with VS Code’s.
 
 ## Decisions
@@ -2267,6 +2267,14 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-29: P9.1-T72. ISC-934 stays open: in two panes a press on the other pane’s minimap focuses that pane, as any press in a pane does, so the other editor loses the keyboard. In one pane no focus moves. Whether the pane rule stands is the owner’s call.
 
 ## Verification
+- ISC-935 (2026-11-29, P9.1-T73): `tests/editor/minimapMarks.test.ts` (failed first); real app, Windows 11 release build: a pixel probe found the find matches and the folder search hits on the right rows and columns of the minimap, in five files and four themes.
+- ISC-936 (2026-11-29, P9.1-T73): `tests/editor/minimapMarks.test.ts` (failed first); real app: the same probe for dragged selections and for a whole file selected; none was left once the selection was gone.
+- ISC-4 (2026-11-29, P9.1-T73, minimap on): `pnpm perf startup` (release build, Windows 11, five runs): launch to editable 539.8 ms median (536.3 to 549.3) against 1500.
+- ISC-5 (2026-11-29, P9.1-T73, minimap on): `pnpm perf open-1mb`, same build: warm open 41.8 ms median (41.1 to 43.1) against 100; first, cold open 101.9 ms.
+- ISC-6 (2026-11-29, P9.1-T73, minimap on): `pnpm perf tab-switch`, same build: p95 36.8 ms median of five runs (30.8 to 40.2) against 50; not repeatable by the harness’s 10% rule, longest single switch 85.5 ms.
+- ISC-7 (2026-11-29, P9.1-T73, minimap on): `pnpm perf typing-1mb` and `typing-1mb-trusted`, same build: 9.0 ms and 8.9 ms p95 per key against 16.
+- ISC-72 (2026-11-29, P9.1-T73, minimap on): `pnpm perf scroll-stability`, same build: 0.41 px up and 0.05 px down against 2, and the injected 40 px jump was read back.
+- ISC-908 (2026-11-29, P9.1-T73, minimap on): `pnpm perf typing-find-3mb`, same build: 14.0 ms p95 per key against 16 (13.5 to 14.4), p99 17.1, 277,342 matches, the minimap marking them; 12.2 ms earlier the same day without the minimap.
 - ISC-930 (2026-11-29, P9.1-T72): `tests/editor/minimapPointer.test.ts` (failed first); Real app, Windows 11 release build: the shade was clear away from the minimap, seen over it and while dragged.
 - ISC-931 (2026-11-29, P9.1-T72): `tests/editor/minimapPointer.test.ts`; real app: presses at three heights in five files put the pressed line, or the one beside it, in the middle.
 - ISC-932 (2026-11-29, P9.1-T72): `tests/editor/minimapPointer.test.ts`; real app drag probe on five files up to 161,781 lines: the pointer stayed on the shade, at most 9.3 px from where it took it, from the first line to the last and back.

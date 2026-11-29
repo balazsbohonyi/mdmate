@@ -1,13 +1,7 @@
-import { getSearchQuery } from '@codemirror/search'
-import {
-  StateEffect,
-  StateField,
-  type ChangeDesc,
-  type EditorState,
-  type Extension,
-} from '@codemirror/state'
+import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
-import { followScan, lowerBound, sameMatches, type FindScan } from './findScan'
+import { lowerBound } from './findScan'
+import { MatchFollow } from './matchFollow'
 
 /**
  * Where the matches are, drawn along the scrollbar (P7-T6): a small tick for every place in the file
@@ -93,9 +87,6 @@ function rowStarts(view: EditorView, track: number, height: number): number[] {
   })
 }
 
-/** While a search runs, its marks are drawn again this often at most. */
-const PARTIAL_MS = 100
-
 const ticksTheme = EditorView.baseTheme({
   '.cm-md-hit': { backgroundColor: 'var(--find-match)', borderRadius: '2px' },
   '.cm-md-ticks': {
@@ -122,47 +113,25 @@ interface Measured {
   readonly barWidth: number
 }
 
-/** A search whose matches are drawn, and the edits made to its text since. */
-interface Drawn {
-  readonly scan: FindScan
-  readonly since: ChangeDesc | null
-}
-
 const ticks = ViewPlugin.fromClass(
   class {
     readonly #view: EditorView
     #overlay: HTMLElement | null = null
-    /** The matches that are drawn. After an edit they stay until the new search is done. */
-    #drawn: Drawn | null = null
-    /** The search of the text as it is now. */
-    #followed: ReturnType<typeof followScan> | null = null
-    #timer: ReturnType<typeof setTimeout> | undefined
-    #drawnAt = 0
+    readonly #matches: MatchFollow
     /** A measure queued before a tab switch still runs after it; it must not draw for a gone plugin. */
     #gone = false
 
     constructor(view: EditorView) {
       this.#view = view
-      if (getSearchQuery(view.state).valid) this.#search(0)
+      this.#matches = new MatchFollow(view, () => {
+        this.#measure()
+      })
       this.#measure()
     }
 
     update(update: ViewUpdate): void {
-      const query = getSearchQuery(update.state)
-      if (!sameMatches(query, getSearchQuery(update.startState))) {
-        this.#drawn = null
-        this.#leave()
-        if (query.valid) this.#search(0)
-        this.#measure()
-      } else if (update.docChanged && query.valid) {
-        const drawn = this.#drawn
-        if (drawn !== null) {
-          const since = drawn.since?.composeDesc(update.changes.desc) ?? update.changes.desc
-          this.#drawn = { scan: drawn.scan, since }
-        }
-        this.#search(250)
-      }
       if (
+        this.#matches.update(update) ||
         update.docChanged ||
         update.geometryChanged ||
         update.viewportChanged ||
@@ -175,50 +144,16 @@ const ticks = ViewPlugin.fromClass(
 
     destroy(): void {
       this.#gone = true
-      this.#leave()
+      this.#matches.destroy()
       this.#overlay?.remove()
       this.#overlay = null
-    }
-
-    #leave(): void {
-      clearTimeout(this.#timer)
-      this.#followed?.release()
-      this.#followed = null
-    }
-
-    /** Looks for the matches later, never inside a dispatch. */
-    #search(delay: number): void {
-      this.#leave()
-      this.#timer = setTimeout(() => {
-        if (!this.#view.dom.isConnected) return
-        this.#followed = followScan(this.#view.state, () => {
-          this.#progress()
-        })
-        if (this.#followed.scan.slices > 0) this.#progress()
-      }, delay)
-    }
-
-    /**
-     * Takes up the running search: at once when nothing complete is drawn, so the marks appear as
-     * the text is searched, and otherwise when it is done, so they do not vanish and come back.
-     */
-    #progress(): void {
-      const scan = this.#followed?.scan
-      if (scan === undefined) return
-      const old = this.#drawn
-      if (!scan.done && old !== null && old.scan !== scan && old.scan.done) return
-      this.#drawn = { scan, since: null }
-      const now = performance.now()
-      if (!scan.done && now - this.#drawnAt < PARTIAL_MS) return
-      this.#drawnAt = now
-      this.#measure()
     }
 
     #measure(): void {
       this.#view.requestMeasure<Measured | null>({
         key: this,
         read: (view) => {
-          const drawn = this.#drawn
+          const drawn = this.#matches.drawn
           const found = drawn?.scan.starts() ?? []
           const hits = searchHitsOf(view.state)
             .map((hit) => hit.from)

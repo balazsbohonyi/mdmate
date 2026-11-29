@@ -2,8 +2,8 @@ import { getSearchQuery, type SearchQuery } from '@codemirror/search'
 import { EditorState, type Text } from '@codemirror/state'
 
 /**
- * The search for every match of the find query in a whole text (P9.1-T67), shared by the count and
- * the marks along the scrollbar. It runs in short slices with the page free between them, keeps
+ * The search for every match of the find query in a whole text (P9.1-T67), shared by the count, the
+ * marks along the scrollbar and the minimap. It runs in short slices with the page free between them, keeps
  * where each match starts and ends, and is kept for as long as someone follows it, so stepping
  * through the matches asks nothing of the text again.
  */
@@ -25,6 +25,8 @@ export interface FindScan {
   readonly longestSliceMs: number
   /** Where the matches found so far start, in order. */
   starts(): Int32Array
+  /** Where they end, in the same order. */
+  ends(): Int32Array
   /** The number, from 1, of the match that runs exactly from `from` to `to`; 0 when none does. */
   numberOf(from: number, to: number): number
 }
@@ -50,6 +52,31 @@ export function lowerBound(sorted: ArrayLike<number>, value: number): number {
     else high = middle
   }
   return low
+}
+
+/** A stretch of a text. */
+export interface Stretch {
+  readonly from: number
+  readonly to: number
+}
+
+/**
+ * The stretches that reach into `from`..`to`, of stretches given by their starts and ends, in order
+ * and none over another.
+ */
+export function reaching(
+  starts: ArrayLike<number>,
+  ends: ArrayLike<number>,
+  from: number,
+  to: number,
+): Stretch[] {
+  const found: Stretch[] = []
+  for (let i = lowerBound(ends, from); i < starts.length; i++) {
+    const start = starts[i] ?? Infinity
+    if (start > to) break
+    found.push({ from: start, to: ends[i] ?? start })
+  }
+  return found
 }
 
 type Matches = Iterator<{ from: number; to: number }>
@@ -84,6 +111,10 @@ class Scan implements FindScan {
 
   starts(): Int32Array {
     return this.#from.subarray(0, this.count)
+  }
+
+  ends(): Int32Array {
+    return this.#to.subarray(0, this.count)
   }
 
   numberOf(from: number, to: number): number {

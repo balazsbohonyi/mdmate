@@ -947,3 +947,36 @@ Real window, release build, Windows 11, 16 steps down and back in each of five f
 - Presses at three heights put the pressed line, or the one beside it, in the middle; near the end of a file, as near as the end allows.
 - The wheel scrolled by its own distance. The shade was seen only with the pointer there. In one pane, caret and focus were as before.
 - The jsdom tests do not reach the settling frames; the drag in the real window is their proof.
+
+## P9.1-T73: minimap marks and speed (2026-11-29)
+
+- As VS Code, from memory: the selection behind the text, matches and search hits over it at the height of their row, and a row with a mark tinted across its width (35% of the token). The tokens are the editor's own, `selection` and `find-match-active`. The current match is not drawn apart from the others; the selection on it is.
+- A selection that takes a line break marks one column for it, so an empty line in a selection shows. With word wrap off, a mark past the width tints its row.
+- The following of the search through edits moved from `matchTicks.ts` to `matchFollow.ts`, which the scrollbar marks and the minimap now share.
+- Found while building: the break position of the last line lies one past the end of the text, which threw once the text had been edited; it is held to the text. A test for several selections was dropped, since a document allows one. The test that turns the minimap back on failed 2 runs and passed in others with a fixed wait, and now polls; 6 runs in a row passed.
+- Tests failed first: 14 of the 16 as first written; the other 2 passed for want of any mark and were given an assertion that one is there.
+- Not changed: every drawing works out the columns of each row, marked or not. An early return for a row with no mark would save that, if the margin below is ever needed.
+
+Real window, release build, Windows 11, scale 1:
+
+- A pixel probe compared the rows and columns marked on the canvas with the text: no row missing or extra and no column wrong, in five files (Markdown, code, text, 3 MiB, over 10 MiB) for a query before and after a scroll, a dragged selection, all of the largest file selected, an edit with a query set, and the folder search's hits; and in the four themes. The first probe misread the tint where text covers a row's right edge, and the monochrome theme's half-clear match color; it was sharpened and run again.
+- Drawing, script time over a walk down each file, median and p95: 1.0 to 1.5 and 1.4 to 2.3 ms with no mark, up to 3.6 ms p95 on the 3 MiB file; with a query set 1.1 to 2.6 and 1.8 to 4.6 ms.
+- In the monochrome theme the match color is a grey close to the text's, so marks are seen less easily than in the other three.
+
+Speed with the minimap on, `pnpm perf`, release build, Windows 11, five runs each, each after 30 s of 95% idle CPU. The earlier numbers are from the same day and were not run back to back:
+
+| Claim | Scenario | Now | Limit | Earlier |
+| --- | --- | --- | --- | --- |
+| ISC-4 | startup | 539.8 ms | 1500 | |
+| ISC-845 | startup-large-session | 1160.4 ms | 1500 | 1200.9 (T71) |
+| ISC-5 | open-1mb, warm | 41.8 ms | 100 | 40.5 (T71) |
+| ISC-6 | tab-switch, p95 | 36.8 ms | 50 | 31.3 (T71) |
+| ISC-7 | typing-1mb, p95 | 9.0 ms | 16 | 9.4 (T71) |
+| ISC-7 | typing-1mb-trusted, p95 | 8.9 ms | 16 | |
+| ISC-908 | typing-find-3mb, p95 | 14.0 ms | 16 | 12.2 (before the minimap) |
+| ISC-72 | scroll-stability, up / down | 0.41 / 0.05 px | 2 | 0.41 / 0.05 (T68) |
+
+- `tab-switch` was not repeatable by the harness's rule: p95 from 30.8 to 40.2 ms across the five runs (16% spread), and one switch took 85.5 ms. Every run's p95 was within 50 ms. It was not run again.
+- `typing-find-3mb` has the smallest margin of the gates: p99 is 17.1 ms. This is its first run with the minimap on.
+- `typing-find-3mb` and `scroll-stability` now include the minimap and fail without one. The claims' wording is unchanged.
+- ISC-937, the owner's review of the minimap, is open, so the task stays unticked.

@@ -190,6 +190,37 @@ export function positionForShade(
   return position >= room ? 'end' : position
 }
 
+/** Columns of a row. */
+export interface Columns {
+  readonly column: number
+  readonly length: number
+}
+
+/**
+ * The columns that marked stretches take in a row. The stretches are offsets into the row's text,
+ * with tabs as wide as they are drawn; the offset past the text is the line break, one column wide.
+ */
+export function markRuns(
+  text: string,
+  marks: readonly { readonly from: number; readonly to: number }[],
+  columns: number,
+): Columns[] {
+  /** The column each offset starts at, up to the one past the line break. */
+  const stops = [0]
+  for (let at = 0, column = 0; at < text.length; at++) {
+    column += text.charCodeAt(at) === 9 ? TAB - (column % TAB) : 1
+    stops.push(column)
+  }
+  stops.push((stops[text.length] ?? 0) + 1)
+  const stop = (at: number): number =>
+    Math.min(columns, stops[Math.min(text.length + 1, Math.max(0, at))] ?? columns)
+  return marks.flatMap((mark) => {
+    const column = stop(mark.from)
+    const length = stop(mark.to) - column
+    return length > 0 ? [{ column, length }] : []
+  })
+}
+
 /** A stretch of a row drawn in one color. `token` is a theme token, or null for the text color. */
 export interface Run {
   readonly column: number

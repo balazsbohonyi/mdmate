@@ -1,12 +1,16 @@
 import { syntaxTree } from '@codemirror/language'
-import { StateEffect, type Extension } from '@codemirror/state'
+import { StateEffect, type EditorState, type Extension } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { highlightTree, tagHighlighter } from '@lezer/highlight'
 import { settings } from '@/lib/settings'
 import { CONTENT_PADDING_X } from './documentWidth'
+import { reaching, type Stretch } from './findScan'
 import { tokenHighlight } from './highlight'
+import { MatchFollow } from './matchFollow'
+import { searchHitsOf } from './matchTicks'
 import {
   layoutMinimap,
+  markRuns,
   MINIMAP_PAD,
   minimapSize,
   rowRuns,
@@ -19,6 +23,9 @@ import { watchPointer, type Drawn } from './minimapPointer'
 /**
  * The minimap, as in VS Code (`editor.minimap`, on by default): the file's text as small blocks at
  * the right of the editor, left of the scrollbar, colored by syntax where the file is parsed.
+ *
+ * It also marks the selection behind the text, and over it the Find bar's matches and the folder
+ * search's hits; a row with a mark is tinted from side to side, so a short one is seen.
  *
  * It is a canvas painted from the document's text, since only the lines near the view are in the
  * page. It lies beside the scroller, over room the scroller keeps free at its end, so wrapped text
@@ -34,6 +41,23 @@ const owners = new WeakMap<EditorView, object>()
 
 /** The most letters between two rows that one pass over the syntax tree still covers. */
 const GAP_MAX = 500
+
+/** How strongly a row with a mark is tinted across its width. */
+const BAND = 0.35
+
+/** The theme tokens of the marks: the editor's own for a selection and for a match. */
+const SELECTION = 'selection'
+const FOUND = 'find-match-active'
+
+const selects = (state: EditorState): boolean => state.selection.ranges.some((r) => !r.empty)
+
+/** What finds the stretches of a list, given in any order, that reach into a part of the text. */
+function finder(list: readonly Stretch[]): (from: number, to: number) => Stretch[] {
+  const sorted = [...list].sort((a, b) => a.from - b.from)
+  const starts = sorted.map((s) => s.from)
+  const ends = sorted.map((s) => s.to)
+  return (from, to) => reaching(starts, ends, from, to)
+}
 
 /** Says the setting changed. */
 const refresh = StateEffect.define<null>()
@@ -127,6 +151,8 @@ class Minimap {
   private readonly colors = new Map<string, string>()
   private wrapped = settings.editor.wordWrap
   private themes: MutationObserver | null = null
+  /** The Find bar's matches, followed while there is a minimap to mark them on. */
+  private matches: MatchFollow | null = null
   private gone = false
   /** The last rows drawn, for what points at the minimap. */
   drawn: Drawn | null = null
@@ -155,7 +181,12 @@ class Minimap {
 
   update(update: ViewUpdate): void {
     const wrapped = settings.editor.wordWrap
+    const queried = this.matches?.update(update) ?? false
     const changed =
+      queried ||
+      // A caret that only moves leaves no mark, so only a selection asks for a drawing.
+      (update.selectionSet && (selects(update.state) || selects(update.startState))) ||
+      searchHitsOf(update.state) !== searchHitsOf(update.startState) ||
       update.docChanged ||
       update.geometryChanged ||
       update.viewportChanged ||
@@ -206,6 +237,8 @@ class Minimap {
 
   /** Takes the minimap off the page. */
   private take(): void {
+    this.matches?.destroy()
+    this.matches = null
     this.box?.remove()
     this.box = null
     this.canvas = null
@@ -234,6 +267,9 @@ class Minimap {
     this.probe = probe
     this.shade = shade
     this.colors.clear()
+    this.matches = new MatchFollow(this.view, () => {
+      this.measure()
+    })
     return { box, canvas }
   }
 
@@ -286,9 +322,46 @@ class Minimap {
     // A block is a little shorter than its row, so lines stay apart.
     const block = Math.max(1, rowHeight - Math.max(1, Math.round(size.unit / 2)))
     let color = ''
+    const paint = (token: string, x: number, y: number, width: number, height: number): void => {
+      const wanted = this.inkOf(token)
+      if (wanted !== color) {
+        context.fillStyle = wanted
+        color = wanted
+      }
+      context.fillRect(x, y, width, height)
+    }
     const spans = spansUnder(tree, layout.rows)
     let next = 0
+    const selected = finder(state.selection.ranges.filter((range) => !range.empty))
+    const hits = finder(searchHitsOf(state))
+    /** The matched columns, painted when the text is, to lie over it. */
+    const found: { x: number; y: number; width: number }[] = []
     layout.rows.forEach((row, at) => {
+      const y = at * rowHeight
+      const line = state.doc.line(row.line)
+      const text = state.doc.sliceString(row.from, row.to)
+      // The row that stands for the end of its line has its break, and, cut short, the rest of it.
+      const past = asked.wrap && row.to < line.to ? row.to : line.to + 1
+      /** The marks that reach into the row, as offsets into its text; the row is tinted for them. */
+      const tinted = (token: string, marks: readonly Stretch[]): Stretch[] => {
+        const here = marks.filter((m) => m.to > row.from && m.from < past)
+        if (here.length === 0) return []
+        context.globalAlpha = BAND
+        paint(token, 0, y, across, rowHeight)
+        context.globalAlpha = 1
+        return here.map((m) => ({ from: m.from - row.from, to: Math.min(m.to, past) - row.from }))
+      }
+      const selection = tinted(SELECTION, selected(row.from, past))
+      for (const run of markRuns(text, selection, size.columns)) {
+        paint(SELECTION, run.column * size.unit, y, run.length * size.unit, rowHeight)
+      }
+      const matched = tinted(FOUND, [
+        ...(this.matches?.within(row.from, past) ?? []),
+        ...hits(row.from, past),
+      ])
+      for (const run of markRuns(text, matched, size.columns)) {
+        found.push({ x: run.column * size.unit, y, width: run.length * size.unit })
+      }
       if (row.to <= row.from) return
       while ((spans[next]?.to ?? Infinity) <= row.from) next++
       const within: Span[] = []
@@ -297,15 +370,11 @@ class Minimap {
         if (span === undefined) break
         within.push({ from: span.from - row.from, to: span.to - row.from, token: span.token })
       }
-      for (const run of rowRuns(state.doc.sliceString(row.from, row.to), within, size.columns)) {
-        const wanted = this.inkOf(run.token ?? 'foreground')
-        if (wanted !== color) {
-          context.fillStyle = wanted
-          color = wanted
-        }
-        context.fillRect(run.column * size.unit, at * rowHeight, run.length * size.unit, block)
+      for (const run of rowRuns(text, within, size.columns)) {
+        paint(run.token ?? 'foreground', run.column * size.unit, y, run.length * size.unit, block)
       }
     })
+    for (const mark of found) paint(FOUND, mark.x, mark.y, mark.width, rowHeight)
   }
 
   private inkOf(token: string): string {

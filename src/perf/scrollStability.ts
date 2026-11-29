@@ -8,6 +8,7 @@ import {
   scanBlocks,
   type ImageItem,
 } from '@/editor/livePreview/blocks'
+import { minimap } from '@/editor/minimap'
 import type { ScenarioContext, ScenarioOutput } from './params'
 import { decodeUtf8, framePresented, mountEditorHost, sleep } from './support'
 
@@ -187,7 +188,8 @@ async function measure(
     boundary: () => null,
     url: (path) => `${perf.assetUrl(path)}?run=${run}`,
   })
-  let state = createState(text, [context], { parser: true, preview: !naive })
+  // With the minimap, as a tab of the app has it: it narrows the text and redraws on each scroll.
+  let state = createState(text, [context, minimap()], { parser: true, preview: !naive })
   if (naive) {
     // The control reads the tree when it is built, so the parse must be whole before that.
     ensureSyntaxTree(state, state.doc.length, 60_000)
@@ -214,6 +216,7 @@ async function measure(
     .getEntriesByType('resource')
     .slice(requestsBefore)
     .filter((entry) => /img-\d+\.png/.test(entry.name)).length
+  if (view.dom.querySelector('[data-minimap]') === null) throw new Error('there was no minimap')
   view.destroy()
   view.dom.parentElement?.remove()
   return { up, down, imagesRequested }
