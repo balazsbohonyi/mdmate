@@ -5,7 +5,7 @@ project: mdmate
 phase: climbing
 progress: 923/936
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T23:45:10Z
+updated: 2026-11-29T23:45:57Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -972,7 +972,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-905 | manual | the owner drags the scrollbar in a 10 MB file | the owner finds it clearly better | Owner review in the real window | derived: reported-by-owner |  |  |
 | ISC-906 | bash | step through the matches of a finished count | the total stays and no new count starts | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts | derived: reported-by-owner |  |  |
 | ISC-907 | bash | measure the marks of a query with more matches than the track has rows | no more position lookups than rows | pnpm test:web tests/editor/matchTicks.test.ts | derived: reported-by-owner |  |  |
-| ISC-908 | bash | typing scenario on the 3 MiB fixture with a one-letter query open, minimap off, release build | p95 under 16 ms | pnpm perf typing-find-3mb --set minimap=0 | derived: reported-by-owner |  | deep |
+| ISC-908 | bash | typing scenario on the 3 MiB fixture with a one-letter query open, minimap off, release build | p95 under 16 ms | pnpm perf typing-find-3mb | derived: reported-by-owner |  | deep |
 | ISC-909 | bash | show a tab that at 200 ms needs under 300 ms more | no bar | pnpm test:web tests/workbench/largeProgress.test.ts | derived: reported-by-owner |  |  |
 | ISC-910 | bash | press on the scrollbar, then end the press each way | the height is let go every time | pnpm test:web tests/editor/scrollHold.test.ts | derived: reported-by-owner |  |  |
 | ISC-911 | bash | show documents whose only short line is code | the body text size is read | pnpm test:web tests/editor/textSample.test.ts; Real app run on a release build: sample documents | derived: reported-by-owner |  |  |

@@ -10,8 +10,9 @@ const QUERY = 'e'
 /**
  * ISC-908: typing on the largest file the speed gates are measured with (`realistic-limit.md`, the
  * 3 MiB fixture cut to 3 MiB at a line end) with the query "e" set. It is the `typing-1mb`
- * scenario otherwise (same caret, keys and measure), with sticky headings off. The minimap is on,
- * as the app ships; `--set minimap=0` turns it off, and ISC-908's limit is judged that way.
+ * scenario otherwise (same caret, keys and measure), with sticky headings off. The minimap is off,
+ * which is how ISC-908's limit is judged; `--set minimap=1` types with it on, as the app ships, and
+ * the verdict printed against that limit then says nothing about the claim.
  * The keys start only when the count has finished and the marks along the scrollbar are drawn, so
  * every key moves and draws marks for the whole list of matches, and the minimap's marks, as it
  * does when someone types with the bar open.

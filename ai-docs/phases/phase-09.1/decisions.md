@@ -1040,3 +1040,4 @@ The owner asked for a rerun on a rested machine against a build without these ch
 ## Minimap signed off (2026-11-30)
 
 - The owner signed off the minimap (ISC-937), with the follow-ups above in it. P9.1-T73 is ticked.
+- `typing-find-3mb` now types with the minimap off by default, so that a run of every scenario judges ISC-908 as the owner has it. `--set minimap=1` types with it on; the verdict that run prints against 16 ms does not apply to the claim.
