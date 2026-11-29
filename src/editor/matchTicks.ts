@@ -1,6 +1,13 @@
 import { getSearchQuery } from '@codemirror/search'
-import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
+import {
+  StateEffect,
+  StateField,
+  type ChangeDesc,
+  type EditorState,
+  type Extension,
+} from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { followScan, lowerBound, sameMatches, type FindScan } from './findScan'
 
 /**
  * Where the matches are, drawn along the scrollbar (P7-T6): a small tick for every place in the file
@@ -50,60 +57,44 @@ export function searchHitsOf(state: EditorState): readonly SearchHitRange[] {
   return state.field(hitsField, false) ?? []
 }
 
-/** Most matches looked for, and the time the search of the text may take before it gives up. */
-const FIND_CAP = 10_000
-const FIND_BUDGET_MS = 30
-/** The text is read in pieces this long, so the clock can be read between them. */
-const FIND_CHUNK = 128 * 1024
-
-/**
- * Where the matches of the state's find query start, in order. Stops at `cap` matches or when
- * `budgetMs` has run out, so a common letter in a 10 MB file costs a bounded time and the ticks
- * show what was found by then.
- */
-export function matchPositions(
-  state: EditorState,
-  options: { readonly cap?: number; readonly budgetMs?: number } = {},
-): number[] {
-  const query = getSearchQuery(state)
-  if (!query.valid) return []
-  const cap = options.cap ?? FIND_CAP
-  const budget = options.budgetMs ?? FIND_BUDGET_MS
-  const started = performance.now()
-  const found: number[] = []
-  const doc = state.doc
-  for (let pos = 0; pos < doc.length;) {
-    const end = doc.lineAt(Math.min(pos + FIND_CHUNK, doc.length)).to
-    const cursor = query.getCursor(state, pos, end)
-    for (let step = cursor.next(); !step.done; step = cursor.next()) {
-      const { from, to } = step.value
-      if (from === to) continue
-      found.push(from)
-      if (found.length >= cap) return found
-      if ((found.length & 127) === 0 && performance.now() - started > budget) return found
-    }
-    pos = end
-    if (pos < doc.length && performance.now() - started > budget) return found
-  }
-  return found
-}
-
 /** A tick is this many pixels tall, and ticks never sit closer than this. */
 export const TICK_STEP = 3
 
 /**
- * The rows (from 0, each `TICK_STEP` pixels of the track) that hold a tick, for places at these
- * fractions of the document's height. Places that share a row share its tick.
+ * The rows that hold a place, in order. Row n covers the positions from `starts[n]` up to
+ * `starts[n + 1]`, the last one to the end; each list of places is in order. One look per row and
+ * list, however many places there are.
  */
-export function tickRows(fractions: readonly number[], trackHeight: number): number[] {
-  const rows = Math.max(1, Math.floor(trackHeight / TICK_STEP))
-  const used = new Set<number>()
-  for (const fraction of fractions) {
-    if (!Number.isFinite(fraction)) continue
-    used.add(Math.min(rows - 1, Math.max(0, Math.floor((fraction * trackHeight) / TICK_STEP))))
-  }
-  return [...used].sort((a, b) => a - b)
+export function rowsHolding(
+  starts: readonly number[],
+  lists: readonly ArrayLike<number>[],
+): number[] {
+  return starts.flatMap((from, row) => {
+    const to = starts[row + 1] ?? Infinity
+    const held = lists.some((list) => (list[lowerBound(list, from)] ?? Infinity) < to)
+    return held ? [row] : []
+  })
 }
+
+/**
+ * The first position of each row of the track: the start of the first line that begins in the
+ * row's stretch of the document's height, or further down. The editor is asked once per row.
+ */
+function rowStarts(view: EditorView, track: number, height: number): number[] {
+  const rows = Math.max(1, Math.floor(track / TICK_STEP))
+  const above = view.documentPadding.top
+  const length = view.state.doc.length
+  return Array.from({ length: rows }, (_, row) => {
+    const y = (row * TICK_STEP * height) / track - above
+    if (y <= 0) return 0
+    const block = view.lineBlockAtHeight(y)
+    const start = block.top >= y ? block.from : block.to + 1
+    return start > length ? Infinity : start
+  })
+}
+
+/** While a search runs, its marks are drawn again this often at most. */
+const PARTIAL_MS = 100
 
 const ticksTheme = EditorView.baseTheme({
   '.cm-md-hit': { backgroundColor: 'var(--find-match)', borderRadius: '2px' },
@@ -131,31 +122,45 @@ interface Measured {
   readonly barWidth: number
 }
 
+/** A search whose matches are drawn, and the edits made to its text since. */
+interface Drawn {
+  readonly scan: FindScan
+  readonly since: ChangeDesc | null
+}
+
 const ticks = ViewPlugin.fromClass(
   class {
     readonly #view: EditorView
     #overlay: HTMLElement | null = null
-    /** Where the find query matches, from the last scan; edits move them until the next one. */
-    #found: readonly number[] = []
+    /** The matches that are drawn. After an edit they stay until the new search is done. */
+    #drawn: Drawn | null = null
+    /** The search of the text as it is now. */
+    #followed: ReturnType<typeof followScan> | null = null
     #timer: ReturnType<typeof setTimeout> | undefined
+    #drawnAt = 0
     /** A measure queued before a tab switch still runs after it; it must not draw for a gone plugin. */
     #gone = false
 
     constructor(view: EditorView) {
       this.#view = view
-      if (getSearchQuery(view.state).valid) this.#scan(0)
+      if (getSearchQuery(view.state).valid) this.#search(0)
       this.#measure()
     }
 
     update(update: ViewUpdate): void {
       const query = getSearchQuery(update.state)
-      const before = getSearchQuery(update.startState)
-      if (!query.eq(before)) {
-        if (query.valid) this.#scan(0)
-        else this.#drop()
+      if (!sameMatches(query, getSearchQuery(update.startState))) {
+        this.#drawn = null
+        this.#leave()
+        if (query.valid) this.#search(0)
+        this.#measure()
       } else if (update.docChanged && query.valid) {
-        this.#found = this.#found.map((at) => update.changes.mapPos(at, 1))
-        this.#scan(250)
+        const drawn = this.#drawn
+        if (drawn !== null) {
+          const since = drawn.since?.composeDesc(update.changes.desc) ?? update.changes.desc
+          this.#drawn = { scan: drawn.scan, since }
+        }
+        this.#search(250)
       }
       if (
         update.docChanged ||
@@ -170,24 +175,42 @@ const ticks = ViewPlugin.fromClass(
 
     destroy(): void {
       this.#gone = true
-      clearTimeout(this.#timer)
+      this.#leave()
       this.#overlay?.remove()
       this.#overlay = null
     }
 
-    /** Looks for the matches on the next turn of the event loop, never inside a dispatch. */
-    #scan(delay: number): void {
+    #leave(): void {
       clearTimeout(this.#timer)
+      this.#followed?.release()
+      this.#followed = null
+    }
+
+    /** Looks for the matches later, never inside a dispatch. */
+    #search(delay: number): void {
+      this.#leave()
       this.#timer = setTimeout(() => {
         if (!this.#view.dom.isConnected) return
-        this.#found = matchPositions(this.#view.state)
-        this.#measure()
+        this.#followed = followScan(this.#view.state, () => {
+          this.#progress()
+        })
+        if (this.#followed.scan.slices > 0) this.#progress()
       }, delay)
     }
 
-    #drop(): void {
-      clearTimeout(this.#timer)
-      this.#found = []
+    /**
+     * Takes up the running search: at once when nothing complete is drawn, so the marks appear as
+     * the text is searched, and otherwise when it is done, so they do not vanish and come back.
+     */
+    #progress(): void {
+      const scan = this.#followed?.scan
+      if (scan === undefined) return
+      const old = this.#drawn
+      if (!scan.done && old !== null && old.scan !== scan && old.scan.done) return
+      this.#drawn = { scan, since: null }
+      const now = performance.now()
+      if (!scan.done && now - this.#drawnAt < PARTIAL_MS) return
+      this.#drawnAt = now
       this.#measure()
     }
 
@@ -195,23 +218,27 @@ const ticks = ViewPlugin.fromClass(
       this.#view.requestMeasure<Measured | null>({
         key: this,
         read: (view) => {
-          const marks = searchHitsOf(view.state).map((hit) => hit.from)
-          if (this.#found.length === 0 && marks.length === 0) return null
+          const drawn = this.#drawn
+          const found = drawn?.scan.starts() ?? []
+          const hits = searchHitsOf(view.state)
+            .map((hit) => hit.from)
+            .sort((a, b) => a - b)
+          if (found.length === 0 && hits.length === 0) return null
           const scroller = view.scrollDOM
           const height = scroller.scrollHeight
           const track = scroller.clientHeight
           if (height <= 0 || track <= 0) return { rows: [], barWidth: 0 }
-          const length = view.state.doc.length
-          const top = view.documentPadding.top
-          const fractions: number[] = []
-          for (const list of [this.#found, marks]) {
-            for (const at of list) {
-              const block = view.lineBlockAt(Math.max(0, Math.min(at, length)))
-              fractions.push((block.top + top) / height)
-            }
-          }
+          const starts = rowStarts(view, track, height)
+          // The matches are places in the text that was searched: the rows are taken back to it,
+          // which costs one step per row where moving every match forward would cost one per match.
+          const back = drawn?.since?.invertedDesc
+          const searched =
+            back === undefined
+              ? starts
+              : starts.map((at) => (at === Infinity ? at : back.mapPos(at, -1)))
+          const rows = new Set([...rowsHolding(searched, [found]), ...rowsHolding(starts, [hits])])
           return {
-            rows: tickRows(fractions, track),
+            rows: [...rows].sort((a, b) => a - b),
             barWidth: scroller.offsetWidth - scroller.clientWidth,
           }
         },

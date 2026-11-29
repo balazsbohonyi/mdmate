@@ -22,6 +22,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view'
+import { followScan, sameMatches } from './findScan'
 
 /**
  * Find and replace in one file (P7-T1). CodeMirror's search does the matching, the stepping and
@@ -116,57 +117,12 @@ export function seedFromSelection(state: EditorState, spec: FindSpec): FindSpec 
 
 /** How many matches there are, and which one is selected. */
 export interface FindCount {
+  /** The matches found so far, and all of them once the count is no longer running. */
   readonly total: number
-  /** Number of the match the selection is exactly on, from 1; 0 when it is on none. */
+  /** Number of the match the selection is exactly on, from 1; 0 when it is on none (yet). */
   readonly current: number
-  /** The count stopped early, so `total` is a floor. */
-  readonly capped: boolean
-}
-
-const COUNT_CAP = 10_000
-const COUNT_BUDGET_MS = 20
-/** The count looks at the text in pieces this long, so it can stop between them. */
-const COUNT_CHUNK = 128 * 1024
-
-/**
- * Counts the matches of the state's query in the whole document. It stops at `cap` matches or when
- * `budgetMs` has run out, so a common letter and a rare word in a 10 MB file both cost a bounded
- * time: the clock is read every 128 matches and after every piece of about 128 KB (a rare
- * word has no matches to count by). A match over the join of two pieces is missed, which can only
- * happen to a pattern that spans lines, and only in a document that is longer than one piece.
- */
-export function countMatches(
-  state: EditorState,
-  options: { readonly cap?: number; readonly budgetMs?: number } = {},
-): FindCount {
-  const query = getSearchQuery(state)
-  if (!query.valid) return { total: 0, current: 0, capped: false }
-  const cap = options.cap ?? COUNT_CAP
-  const budget = options.budgetMs ?? COUNT_BUDGET_MS
-  const { from: selFrom, to: selTo } = state.selection.main
-  const started = performance.now()
-  let total = 0
-  let current = 0
-  const doc = state.doc
-  for (let pos = 0; pos < doc.length;) {
-    const end = doc.lineAt(Math.min(pos + COUNT_CHUNK, doc.length)).to
-    const cursor = query.getCursor(state, pos, end)
-    for (let step = cursor.next(); !step.done; step = cursor.next()) {
-      const { from, to } = step.value
-      if (from === to) continue
-      total += 1
-      if (from === selFrom && to === selTo) current = total
-      if (total >= cap) return { total, current, capped: true }
-      if ((total & 127) === 0 && performance.now() - started > budget) {
-        return { total, current, capped: true }
-      }
-    }
-    pos = end
-    if (pos < doc.length && performance.now() - started > budget) {
-      return { total, current, capped: true }
-    }
-  }
-  return { total, current, capped: false }
+  /** The count is still running, so `total` is the number so far. */
+  readonly counting: boolean
 }
 
 const matchMark = Decoration.mark({ class: 'cm-md-find' })
@@ -196,8 +152,9 @@ function markMatches(view: EditorView): DecorationSet {
   return builder.finish()
 }
 
+/** The query became one that matches other places; a new replacement text is not that. */
 function queryChanged(update: ViewUpdate): boolean {
-  return !getSearchQuery(update.startState).eq(getSearchQuery(update.state))
+  return !sameMatches(getSearchQuery(update.startState), getSearchQuery(update.state))
 }
 
 /** Marks the matches in the viewport, and the one the selection is on. */
@@ -225,39 +182,66 @@ const matchMarks = ViewPlugin.fromClass(
 export const FIND_COUNT_EVENT = 'mdmate:find-count'
 
 /**
- * Counts in the background and tells the page. A change of query or selection is counted at once
- * (on the next turn of the event loop, never inside the dispatch); an edit waits for typing to
- * pause. A view with no query does nothing, so the count costs a document without a search
- * nothing.
+ * Counts in the background and tells the page, after each slice of a running count. A change of
+ * query is counted at once (on a later turn of the event loop, never inside the dispatch), an edit
+ * waits for typing to pause, and a change of selection only says which match it is on now. A view
+ * with no query does nothing, so the count costs a document without a search nothing.
  */
 const countReporter = ViewPlugin.fromClass(
   class {
+    #followed: ReturnType<typeof followScan> | null = null
     #timer: ReturnType<typeof setTimeout> | undefined
     readonly #view: EditorView
     constructor(view: EditorView) {
       this.#view = view
-      if (getSearchQuery(view.state).valid) this.#schedule(0)
+      if (getSearchQuery(view.state).valid) this.#restart(0)
     }
     update(update: ViewUpdate): void {
-      if (!getSearchQuery(update.state).valid && !getSearchQuery(update.startState).valid) return
-      if (update.docChanged) this.#schedule(250)
-      else if (update.selectionSet || queryChanged(update)) this.#schedule(0)
+      if (!getSearchQuery(update.state).valid) this.#stop()
+      else if (update.docChanged) this.#restart(250)
+      else if (queryChanged(update)) this.#restart(0)
+      else if (update.selectionSet) {
+        if (this.#followed === null) this.#restart(0)
+        else {
+          clearTimeout(this.#timer)
+          this.#timer = setTimeout(() => {
+            this.#report()
+          }, 0)
+        }
+      }
     }
     destroy(): void {
-      clearTimeout(this.#timer)
+      this.#stop()
     }
-    #schedule(delay: number): void {
+    #stop(): void {
       clearTimeout(this.#timer)
+      this.#followed?.release()
+      this.#followed = null
+    }
+    /** Leaves the old count at once, so it takes no more time, and starts the new one later. */
+    #restart(delay: number): void {
+      this.#stop()
       this.#timer = setTimeout(() => {
         const view = this.#view
         if (!view.dom.isConnected) return
-        view.dom.dispatchEvent(
-          new CustomEvent<FindCount>(FIND_COUNT_EVENT, {
-            bubbles: true,
-            detail: countMatches(view.state),
-          }),
-        )
+        this.#followed = followScan(view.state, () => {
+          this.#report()
+        })
+        if (this.#followed.scan.slices > 0) this.#report()
       }, delay)
+    }
+    #report(): void {
+      const view = this.#view
+      const scan = this.#followed?.scan
+      // A count with no slice behind it knows nothing yet.
+      if (scan === undefined || scan.slices === 0 || !view.dom.isConnected) return
+      const { from, to } = view.state.selection.main
+      view.dom.dispatchEvent(
+        new CustomEvent<FindCount>(FIND_COUNT_EVENT, {
+          bubbles: true,
+          detail: { total: scan.count, current: scan.numberOf(from, to), counting: !scan.done },
+        }),
+      )
     }
   },
 )

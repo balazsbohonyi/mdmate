@@ -57,7 +57,7 @@ export async function typing(
   mode: TypingMode,
   fixture = 'realistic-1mb.md',
   /** Runs once the editor has its document and caret, before the keys: a scenario's own load. */
-  setup?: (view: EditorView) => void,
+  setup?: (view: EditorView) => void | Promise<void>,
   /** What the app adds that a scenario has to ask for, so the others keep their measured load. */
   load: {
     readonly stickyHeadings?: boolean
@@ -112,7 +112,7 @@ export async function typing(
     effects: EditorView.scrollIntoView(caret, { y: 'center' }),
   })
   view.focus()
-  setup?.(view)
+  await setup?.(view)
   await framePresented()
   await sleep(300)
 

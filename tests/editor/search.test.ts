@@ -7,12 +7,12 @@
 import { searchPanelOpen } from '@codemirror/search'
 import { EditorSelection, EditorState, Text } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Document } from '@/documents/document'
 import { createFollowerState, createState } from '@/editor/create'
 import {
   EMPTY_FIND,
-  countMatches,
+  FIND_COUNT_EVENT,
   findEffect,
   findNext,
   findPrevious,
@@ -22,12 +22,21 @@ import {
   replaceEvery,
   replaceOne,
   seedFromSelection,
+  type FindCount,
   type FindSpec,
 } from '@/editor/find'
+import { FIND_CHUNK, peekScan, type FindScan } from '@/editor/findScan'
 import { uniformEndings } from '@/lib/endings'
 import type { OpenedFile } from '@/platform'
 
 const views: EditorView[] = []
+
+beforeAll(() => {
+  // jsdom has no layout; CodeMirror asks ranges for their boxes when it measures.
+  const empty = { length: 0, item: () => null, [Symbol.iterator]: () => [][Symbol.iterator]() }
+  Range.prototype.getClientRects = () => empty
+  Range.prototype.getBoundingClientRect = () => new DOMRect()
+})
 
 afterEach(() => {
   for (const view of views.splice(0)) view.destroy()
@@ -40,6 +49,28 @@ function viewOf(state: EditorState): EditorView {
   const view = new EditorView({ state, parent })
   views.push(view)
   return view
+}
+
+/** The next count the view sends up that is finished, however many slices it takes. */
+function counted(view: EditorView): Promise<FindCount> {
+  return new Promise((resolve) => {
+    const listen = (event: Event): void => {
+      const count = (event as CustomEvent<FindCount>).detail
+      if (count.counting) return
+      view.dom.removeEventListener(FIND_COUNT_EVENT, listen)
+      resolve(count)
+    }
+    view.dom.addEventListener(FIND_COUNT_EVENT, listen)
+  })
+}
+
+/** Every count the view sends up from now on. */
+function counts(view: EditorView): FindCount[] {
+  const seen: FindCount[] = []
+  view.dom.addEventListener(FIND_COUNT_EVENT, (event) => {
+    seen.push((event as CustomEvent<FindCount>).detail)
+  })
+  return seen
 }
 
 /** A view on `doc` with the caret at `caret` and `spec` already set as the query. */
@@ -139,11 +170,11 @@ describe('Find supports regular expressions (ISC-135)', () => {
 })
 
 describe('Find supports case-sensitive matching (ISC-136)', () => {
-  it('ignores case by default and respects it when asked', () => {
+  it('ignores case by default and respects it when asked', async () => {
     const insensitive = finder('Foo foo FOO', { search: 'foo' })
-    expect(countMatches(insensitive.state)).toMatchObject({ total: 3 })
+    expect(await counted(insensitive)).toMatchObject({ total: 3 })
     const exact = finder('Foo foo FOO', { search: 'foo', caseSensitive: true })
-    expect(countMatches(exact.state)).toMatchObject({ total: 1 })
+    expect(await counted(exact)).toMatchObject({ total: 1 })
     expect(findNext(exact)).toBe(true)
     expect(at(exact)).toEqual([4, 7])
   })
@@ -156,30 +187,30 @@ describe('Find supports case-sensitive matching (ISC-136)', () => {
 })
 
 describe('Find supports whole-word matching (ISC-265)', () => {
-  it('skips a match that is part of a longer word', () => {
+  it('skips a match that is part of a longer word', async () => {
     const view = finder('cat concat cat. category', { search: 'cat', wholeWord: true })
     expect(findNext(view)).toBe(true)
     expect(at(view)).toEqual([0, 3])
     expect(findNext(view)).toBe(true)
     expect(at(view)).toEqual([11, 14])
-    expect(countMatches(view.state)).toMatchObject({ total: 2 })
+    expect(await counted(view)).toMatchObject({ total: 2 })
   })
 
-  it('finds the part of a word when the option is off', () => {
+  it('finds the part of a word when the option is off', async () => {
     const view = finder('cat concat cat. category', { search: 'cat' })
-    expect(countMatches(view.state)).toMatchObject({ total: 4 })
+    expect(await counted(view)).toMatchObject({ total: 4 })
   })
 
-  it('counts letters outside ASCII as part of a word', () => {
+  it('counts letters outside ASCII as part of a word', async () => {
     const view = finder('über uber ber', { search: 'ber', wholeWord: true })
-    expect(countMatches(view.state)).toMatchObject({ total: 1 })
+    expect(await counted(view)).toMatchObject({ total: 1 })
     expect(findNext(view)).toBe(true)
     expect(at(view)).toEqual([10, 13])
   })
 
-  it('combines with a pattern', () => {
+  it('combines with a pattern', async () => {
     const view = finder('a1 a12 a123x', { search: 'a\\d+', regexp: true, wholeWord: true })
-    expect(countMatches(view.state)).toMatchObject({ total: 2 })
+    expect(await counted(view)).toMatchObject({ total: 2 })
   })
 })
 
@@ -261,7 +292,7 @@ describe('Find works in a plain-source tab on the 10 MB fixture (ISC-260)', () =
     return Text.of(lines)
   })()
 
-  it('finds the last match from the top, and counts without waiting for the parser', () => {
+  it('finds the last match from the top, and counts without waiting for the parser', async () => {
     const state = createFollowerState({ doc: big, parser: false, extensions: [] })
     const view = viewOf(state)
     view.dispatch({ effects: findEffect({ ...EMPTY_FIND, search: 'needle' }) })
@@ -270,61 +301,177 @@ describe('Find works in a plain-source tab on the 10 MB fixture (ISC-260)', () =
     expect(view.state.selection.main.from).toBe(
       big.length - 'the very last needle is here'.length + 'the very last '.length,
     )
-    expect(countMatches(view.state, { budgetMs: 60_000 })).toEqual({
-      total: 1,
-      current: 1,
-      capped: false,
-    })
-  })
+    expect(await counted(view)).toEqual({ total: 1, current: 1, counting: false })
+  }, 30_000)
 
-  it('stops counting at the cap and says the number is a floor', () => {
+  it('counts every one of the matches, far past 10,000 (ISC-896)', async () => {
     const state = createFollowerState({ doc: big, parser: false, extensions: [] })
     const view = viewOf(state)
     view.dispatch({ effects: findEffect({ ...EMPTY_FIND, search: 'fox' }) })
-    const count = countMatches(view.state, { cap: 500 })
-    expect(count.total).toBe(500)
-    expect(count.capped).toBe(true)
+    expect(big.lines).toBeGreaterThan(100_000)
+    expect(await counted(view)).toEqual({ total: big.lines - 1, current: 0, counting: false })
+  }, 30_000)
+})
+
+describe('a count runs in slices (ISC-896 to ISC-900, ISC-906)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
-  it('stops on the clock even when there is nothing to count by: a rare word at the very end', () => {
-    const state = createFollowerState({ doc: big, parser: false, extensions: [] })
-    const view = viewOf(state)
-    view.dispatch({ effects: findEffect({ ...EMPTY_FIND, search: 'needle' }) })
-    // No time at all: the count gives up after its first piece, and says so.
-    expect(countMatches(view.state, { budgetMs: 0 })).toEqual({
-      total: 0,
-      current: 0,
-      capped: true,
-    })
+  /** Makes every look at the clock a long time after the last, so each slice is as short as it can be. */
+  function hurry(): void {
+    let now = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 100))
+  }
+
+  const lines = (count: number, line: string): Text =>
+    Text.of(Array.from({ length: count }, () => line))
+
+  function searching(doc: Text, spec: Partial<FindSpec>): EditorView {
+    const view = viewOf(createFollowerState({ doc, parser: false, extensions: [] }))
+    view.dispatch({ effects: findEffect({ ...EMPTY_FIND, ...spec }) })
+    return view
+  }
+
+  const scanOf = (view: EditorView): FindScan => {
+    const scan = peekScan(view.state)
+    if (scan === undefined) throw new Error('no count')
+    return scan
+  }
+
+  /** Waits for the first slice of the count in hand: waiting a fixed time leans on the timers. */
+  async function begun(view: EditorView): Promise<void> {
+    while ((peekScan(view.state)?.slices ?? 0) === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 1))
+    }
+  }
+
+  it('says the number so far while it counts, and lets other work in between', async () => {
+    hurry()
+    const view = searching(lines(4000, 'a fox and a dog'.padEnd(100, '.')), { search: 'fox' })
+    const seen = counts(view)
+    const between: number[] = []
+    const other = setInterval(() => between.push(seen.length), 0)
+    const last = await counted(view)
+    clearInterval(other)
+    expect(last.total).toBe(4000)
+    const running = seen.filter((count) => count.counting)
+    expect(running.length).toBeGreaterThan(5)
+    expect(running.at(-1)?.total).toBeLessThanOrEqual(4000)
+    expect(running[0]?.total).toBeLessThan(4000)
+    // The other timer ran while the count was part of the way through.
+    expect(between.some((at) => at > 0 && at < seen.length)).toBe(true)
   })
 
-  it('counts every match of a document that is several pieces long, none twice', () => {
-    // Every line is 100 characters, a match line included, so the joins are easy to find.
-    const filler = 'x'.repeat(100)
-    const needleLine = 'a needle here'.padEnd(100, 'x')
-    const lines = Array.from({ length: 13_000 }, () => filler)
-    const probe = Text.of(lines)
-    expect(probe.length).toBeGreaterThan(1_200_000)
-    // The first three places where a piece of 128 KB ends, as the count cuts them (at the end of a line).
-    const joins: number[] = []
-    for (let from = 0; joins.length < 3;) {
-      from = probe.lineAt(from + 128 * 1024).to
-      joins.push(from)
+  it('stops a slice even inside one long line full of matches', async () => {
+    hurry()
+    const view = searching(Text.of(['e'.repeat(5000)]), { search: 'e', regexp: true })
+    const seen = counts(view)
+    expect((await counted(view)).total).toBe(5000)
+    expect(seen.filter((count) => count.counting).length).toBeGreaterThan(5)
+  })
+
+  it('stops a slice when there is nothing to find: a rare word in one long line', async () => {
+    hurry()
+    const view = searching(Text.of(['.'.repeat(5 * FIND_CHUNK)]), { search: 'needle' })
+    const seen = counts(view)
+    expect((await counted(view)).total).toBe(0)
+    expect(seen.filter((count) => count.counting).length).toBeGreaterThanOrEqual(4)
+  })
+
+  it('starts again after an edit, and ends exact (ISC-899)', async () => {
+    hurry()
+    const view = searching(lines(3000, 'fox'.padEnd(100, '.')), { search: 'fox' })
+    await begun(view)
+    const first = scanOf(view)
+    view.dispatch({ changes: { from: 0, insert: 'fox fox ' } })
+    const stopped = first.slices
+    expect((await counted(view)).total).toBe(3002)
+    expect(scanOf(view)).not.toBe(first)
+    expect(first.slices).toBe(stopped)
+    expect(first.done).toBe(false)
+  })
+
+  it('starts again for a changed query, and the counts left behind stop (ISC-899)', async () => {
+    hurry()
+    const view = searching(lines(3000, 'needle'.padEnd(100, '.')), { search: 'n' })
+    const left: FindScan[] = []
+    const stopped: number[] = []
+    for (const search of ['ne', 'nee', 'need']) {
+      await begun(view)
+      const scan = scanOf(view)
+      view.dispatch({ effects: findEffect({ ...EMPTY_FIND, search }) })
+      left.push(scan)
+      stopped.push(scan.slices)
     }
-    const matching = new Set([5, 12_999])
-    for (const join of joins) {
-      const after = probe.lineAt(join + 1).number - 1
-      for (let n = after - 3; n <= after + 3; n++) matching.add(n)
+    expect((await counted(view)).total).toBe(3000)
+    expect(left.map((scan) => scan.slices)).toEqual(stopped)
+    expect(left.every((scan) => scan.slices > 0 && !scan.done)).toBe(true)
+  })
+
+  it('does not start again when only the replacement text changes', async () => {
+    const view = searching(Text.of(['one two one']), { search: 'one' })
+    await counted(view)
+    const scan = scanOf(view)
+    view.dispatch({ effects: findEffect({ ...EMPTY_FIND, search: 'one', replace: 'X' }) })
+    expect(scanOf(view)).toBe(scan)
+  })
+
+  it('counts a match over the join of two pieces once, in one long line', async () => {
+    const chars = '.'.repeat(4 * FIND_CHUNK).split('')
+    // Each needle starts just before a piece ends; the next piece begins after it.
+    let cut = FIND_CHUNK
+    const at: number[] = []
+    for (let n = 0; n < 3; n++) {
+      at.push(cut - 3)
+      chars.splice(cut - 3, 6, ...'needle')
+      cut += 3 + FIND_CHUNK
     }
-    for (const n of matching) lines[n] = needleLine
-    const view = viewOf(createFollowerState({ doc: Text.of(lines), parser: false, extensions: [] }))
-    view.dispatch({ effects: findEffect({ ...EMPTY_FIND, search: 'needle' }) })
-    expect(matching.size).toBe(2 + 3 * 7)
-    expect(countMatches(view.state, { budgetMs: 60_000 })).toEqual({
-      total: matching.size,
-      current: 0,
-      capped: false,
-    })
+    const view = searching(Text.of([chars.join('')]), { search: 'needle' })
+    findNext(view)
+    findNext(view)
+    expect(view.state.selection.main.from).toBe(at[1])
+    expect(await counted(view)).toEqual({ total: 3, current: 2, counting: false })
+  })
+
+  it('counts matches that run into each other the same as in one piece', async () => {
+    const length = 3 * FIND_CHUNK + 1000
+    const view = searching(Text.of(['a'.repeat(length)]), { search: 'aaa' })
+    expect((await counted(view)).total).toBe(Math.floor(length / 3))
+  }, 30_000)
+
+  it('counts a pattern that spans lines once when it lies over a join', async () => {
+    // Lines of 99 characters and their break: a piece ends after the line that holds its last place.
+    const all = Array.from({ length: 3000 }, () => '.'.repeat(99))
+    const doc = Text.of(all)
+    const join = doc.lineAt(FIND_CHUNK).number
+    all[join - 1] = 'end'.padStart(99, '.')
+    all[join] = 'start'.padEnd(99, '.')
+    all[10] = 'end'.padStart(99, '.')
+    all[11] = 'start'.padEnd(99, '.')
+    const view = searching(Text.of(all), { search: 'end\\nstart', regexp: true })
+    expect((await counted(view)).total).toBe(2)
+  })
+
+  it('anchors a pattern at real line starts and ends only', async () => {
+    const view = searching(lines(3000, 'x'.repeat(99)), { search: '^x|x$', regexp: true })
+    expect((await counted(view)).total).toBe(6000)
+  })
+
+  it('keeps a finished total while stepping, with no new count (ISC-906)', async () => {
+    const view = searching(lines(12_000, 'fox'), { search: 'fox' })
+    await counted(view)
+    const scan = scanOf(view)
+    const slices = scan.slices
+    const seen: FindCount[] = []
+    for (let step = 0; step < 3; step++) {
+      const next = counted(view)
+      findNext(view)
+      seen.push(await next)
+    }
+    expect(seen).toEqual([1, 2, 3].map((current) => ({ total: 12_000, current, counting: false })))
+    expect(scanOf(view)).toBe(scan)
+    expect(scan.slices).toBe(slices)
   })
 })
 
@@ -478,18 +625,21 @@ describe('CodeMirror search keys stay out (ISC-262)', () => {
   })
 })
 
-describe('countMatches', () => {
-  it('gives the total and the number of the selected match', () => {
+describe('the count a view sends up', () => {
+  it('gives the total and the number of the selected match', async () => {
     const view = finder('a a a a', { search: 'a' })
-    expect(countMatches(view.state)).toEqual({ total: 4, current: 0, capped: false })
+    expect(await counted(view)).toEqual({ total: 4, current: 0, counting: false })
     findNext(view)
+    const next = counted(view)
     findNext(view)
-    expect(countMatches(view.state)).toEqual({ total: 4, current: 2, capped: false })
+    expect(await next).toEqual({ total: 4, current: 2, counting: false })
   })
 
-  it('gives zero for a query that cannot match', () => {
+  it('sends nothing for a query that cannot match', async () => {
     const view = finder('abc', { search: '(', regexp: true })
-    expect(countMatches(view.state)).toEqual({ total: 0, current: 0, capped: false })
+    const seen = counts(view)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(seen).toEqual([])
   })
 })
 

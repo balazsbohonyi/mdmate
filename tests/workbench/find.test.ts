@@ -290,7 +290,7 @@ describe('Ctrl+F finds text in the file (ISC-133)', () => {
     expect(countText()).toBe('3 results')
   })
 
-  it('says the count stopped, not that nothing was found, when it ran out of time', async () => {
+  it('shows the number so far with an ellipsis while the count runs (ISC-897)', async () => {
     await openA()
     await runCommand(COMMAND_IDS.find)
     await flush()
@@ -301,10 +301,11 @@ describe('Ctrl+F finds text in the file (ISC-133)', () => {
       await flush()
       return countText()
     }
-    expect(await report({ total: 0, current: 0, capped: false })).toBe('No results')
-    expect(await report({ total: 0, current: 0, capped: true })).toBe('Count stopped')
-    expect(await report({ total: 700, current: 0, capped: true })).toBe('700+ results')
-    expect(await report({ total: 700, current: 3, capped: true })).toBe('3 of 700+')
+    expect(await report({ total: 0, current: 0, counting: false })).toBe('No results')
+    expect(await report({ total: 0, current: 0, counting: true })).toBe('0 results…')
+    expect(await report({ total: 700, current: 0, counting: true })).toBe('700 results…')
+    expect(await report({ total: 6, current: 3, counting: true })).toBe('3 of 6…')
+    expect(await report({ total: 20_000, current: 3, counting: false })).toBe('3 of 20000')
   })
 
   it('Enter selects the next match and Shift+Enter the previous one, focus staying in the box', async () => {

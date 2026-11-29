@@ -4,6 +4,7 @@ import { assetScope } from './assetScope'
 import { dragAuto, dragByHand } from './dragLab'
 import { crashRestore } from './crashRestore'
 import { decorationScale } from './decorationScale'
+import { findCount } from './findCount'
 import { indexTimes } from './indexTimes'
 import { journalCost } from './journalCost'
 import { quickOpenQuery } from './quickOpenQuery'
@@ -29,6 +30,7 @@ import { typing } from './typing'
 import { typingDuringIndexing } from './typingDuringIndexing'
 import { typingDuringScan } from './typingDuringScan'
 import { typingDuringSearch } from './typingDuringSearch'
+import { typingFindLarge } from './typingFindLarge'
 import { typingFindOpen } from './typingFindOpen'
 import { typingOutlineOpen } from './typingOutlineOpen'
 import { typingStatus } from './typingStatus'
@@ -59,6 +61,8 @@ const scenarios: Record<string, (ctx: ScenarioContext) => Promise<ScenarioOutput
   'typing-during-search-trusted': (ctx) => typingDuringSearch(ctx, 'trusted'),
   'typing-find-open': (ctx) => typingFindOpen(ctx, 'dispatch'),
   'typing-find-open-trusted': (ctx) => typingFindOpen(ctx, 'trusted'),
+  'typing-find-3mb': (ctx) => typingFindLarge(ctx, 'dispatch'),
+  'find-count': findCount,
   'typing-status': (ctx) => typingStatus(ctx, 'dispatch'),
   'typing-status-trusted': (ctx) => typingStatus(ctx, 'trusted'),
   'typing-outline-open': (ctx) => typingOutlineOpen(ctx, 'dispatch'),

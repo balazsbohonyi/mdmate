@@ -49,16 +49,16 @@ const valid = computed(() => isValidFind(spec.value))
 const problem = computed(() => regexpProblem(spec.value))
 
 /** The count the shown view last sent up the page, for the query as it was then. */
-const count = ref<FindCount>({ total: 0, current: 0, capped: false })
+const count = ref<FindCount>({ total: 0, current: 0, counting: false })
 
 const countLabel = computed(() => {
   if (!valid.value) return ''
-  const { total, current, capped } = count.value
-  if (total === 0) return capped ? 'Count stopped' : 'No results'
-  const floor = capped ? '+' : ''
+  const { total, current, counting } = count.value
+  if (total === 0 && !counting) return 'No results'
+  const more = counting ? '…' : ''
   return current > 0
-    ? `${String(current)} of ${String(total)}${floor}`
-    : `${String(total)}${floor} results`
+    ? `${String(current)} of ${String(total)}${more}`
+    : `${String(total)} results${more}`
 })
 
 // The status bar shows the count, so it goes where the bar for this pane can be found.

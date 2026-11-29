@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 878/904
+progress: 887/904
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T00:14:16Z
+updated: 2026-11-29T10:27:12Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -608,7 +608,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-257 | bash | press Ctrl+Shift+E from the editor with the sidebar shown and hidden; run it from the palette | the sidebar is visible and the tree has focus with a row selected | pnpm test:web tests/workbench/defaultCommands.test.ts; Real app run | derived: owner-uat-findings-3 |  |  |
 | ISC-258 | bash | run Replace and Replace all in a file shown in two panes, then press Ctrl+Z once | the text is back in the document and in both panes; Replace all is one history step | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts; Real app run | derived: P7-T1 | | |
 | ISC-259 | bash | open a file Rust cannot save (unsupported encoding), search it, try Replace and Replace all | matches are marked and stepped through; the buttons are off and the text does not change | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts; Real app run | derived: P7-T1 | | |
-| ISC-260 | bash | search a 10 MB plain-source file for the last match and for a one-letter query | the last match is found; the count stops at the cap and shows "N+"; marks cover the viewport only | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts; Real app run | derived: P7-T1 | | |
+| ISC-260 | bash | search a 10 MB plain-source file for the last match and for a one-letter query | the last match is found; the count is exact; marks in the text cover the viewport only | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts; Real app run | derived: P7-T1 | | |
 | ISC-261 | bash | Find Next onto a match inside a link target, a table, frontmatter and an image source | the match is selected and the source of that element is shown; with the selection elsewhere it is drawn again | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts; Real app run | derived: P7-T1 | | |
 | ISC-262 | bash | press Ctrl+F, Ctrl+H, F3 and Shift+F3 with a file open and with none open, in the real window | the app takes each key (default prevented) and runs its command; no browser find; no multiple selections from CodeMirror search keys | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts; Real app run | derived: P7-T1 | | |
 | ISC-263 | bash | close the bar with Escape from either box and with the close button | the bar is gone, the marks are gone and document.activeElement is in the editor | pnpm test:web tests/editor/search.test.ts tests/workbench/find.test.ts; Real app run | derived: P7-T1 | | |
@@ -667,7 +667,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-307 | bash | Close All from a tab in one of two panes with a dirty tab; the Close All command; one document shown in both panes | only that pane's tabs close and it goes away; the other pane is untouched; the command acts on the focused pane and is off when it has no tab; the shared document is asked about only at its last tab | pnpm test:web tests/documents/closeAll.test.ts tests/workbench/tabMenu.test.ts; Real app run | derived: P7-T5 request | | |
 | ISC-308 | bash | Close to the Right on a first, a middle and a last tab, in a pane next to another with tabs; one with a dirty tab to its right | the tabs to its right close in that pane only; the item is off on the last tab; the other pane is untouched; a dirty tab asks | pnpm test:web tests/workbench/tabMenu.test.ts tests/workbench/tabStripMenu.test.ts; Real app run | derived: P7-T5 request | | |
 | ISC-309 | bash | search, open a file with hits; edit it; clear the search; open a file with no hit | every hit marked in the text (the clicked one stronger) and ticked, shifted by the edit, gone after the clear, none for the other file; the strip sits under the scroller | pnpm test:web tests/editor/matchTicks.test.ts tests/features/search.test.ts; Real app run on KnowledgeBase in both themes | derived: P7-T6 request | | |
-| ISC-310 | bash | a find query on a long file; a query with 500 matches and a cap of 100; close the bar | ticks along the whole file; capped at the cap; gone with the bar and with an empty query | pnpm test:web tests/editor/matchTicks.test.ts; Real app run | derived: P7-T6 request | | |
+| ISC-310 | bash | a find query on a long file with more than 10,000 matches; close the bar | ticks along the whole file; gone with the bar and with an empty query | pnpm test:web tests/editor/matchTicks.test.ts; Real app run | derived: P7-T6 request | | |
 | ISC-601 | bash | with three tabs in a pane and the middle one active, press Mod+Tab once, again, and release Mod; with the first tab active press Mod+Shift+Tab | the tab-list menu opens with the next tab marked, a second press moves the mark on and wraps after the last, releasing Mod switches to the marked tab and closes the menu; Mod+Shift+Tab marks the previous tab and wraps to the last | pnpm test:web tests/workbench/tabCycle.test.ts | derived: reported-by-owner | | |
 | ISC-602 | bash | open the cycle menu and press Escape; press Mod+Tab with one tab in the pane; with two panes press it in each; pin one tab | Escape closes the menu with no switch; one tab does nothing; each press acts on the focused pane only; pinned tabs are in the list first, in strip order | pnpm test:web tests/workbench/tabCycle.test.ts | derived: reported-by-owner | | |
 | ISC-603 | bash | press Mod+PageDown on the last tab, Mod+PageUp on the first, and each in the middle; hold the key | the next or previous tab in strip order is selected at once with no menu, wrapping at the ends, and a held key repeats | pnpm test:web tests/workbench/tabCycle.test.ts | derived: reported-by-owner | | |
@@ -1376,15 +1376,15 @@ Why: long documents and folders are only usable when you can jump straight to th
 - [x] ISC-806: A sticky heading row never shows a line number, with line numbers on or off.
 - [x] ISC-807: The sticky headings have a fill of their own, a theme token a little lighter than the page in the dark built-in themes and a little darker in Light and Sepia.
 - [x] ISC-808: The owner finds the sticky headings right in the real window with the new fill, and nothing that opens over a document hidden behind them.
-- [ ] ISC-896: The Find count of a finished search is the exact number of matches in the whole file, whatever its size.
-- [ ] ISC-897: While a count is still running, the status bar shows the number so far followed by an ellipsis, as in "3 of 6…".
-- [ ] ISC-898: Anti: a count runs in slices of at most 20 ms and yields after each, so keys are handled while it runs.
-- [ ] ISC-899: An edit or a changed query starts the count again.
-- [ ] ISC-900: A match that lies across two counting slices is counted once.
-- [ ] ISC-901: The scrollbar marks of a finished search cover the matches of the whole file.
-- [ ] ISC-906: Anti: stepping through the matches keeps a finished total and changes only the position number, with no new count.
-- [ ] ISC-907: Anti: drawing the scrollbar marks asks the editor for no more positions than the track has rows.
-- [ ] ISC-908: Anti: typing on the 3 MiB fixture with a one-letter query open in the find bar stays under 16 ms per key at p95 in the release build.
+- [x] ISC-896: The Find count of a finished search is the exact number of matches in the whole file, whatever its size.
+- [x] ISC-897: While a count is still running, the status bar shows the number so far followed by an ellipsis, as in "3 of 6…".
+- [x] ISC-898: Anti: a count runs in slices of at most 20 ms and yields after each, so keys are handled while it runs.
+- [x] ISC-899: An edit or a changed query starts the count again.
+- [x] ISC-900: A match that lies across two counting slices is counted once.
+- [x] ISC-901: The scrollbar marks of a finished search cover the matches of the whole file.
+- [x] ISC-906: Anti: stepping through the matches keeps a finished total and changes only the position number, with no new count.
+- [x] ISC-907: Anti: drawing the scrollbar marks asks the editor for no more positions than the track has rows.
+- [x] ISC-908: Anti: typing on the 3 MiB fixture with a one-letter query open in the find bar stays under 16 ms per key at p95 in the release build.
 
 ### F9 · Configuration and themes
 Why: the look must be yours to change without rebuilding, which is why everything runs on tokens.
@@ -1811,7 +1811,7 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-257: A "Focus Sidebar" command, on Ctrl+Shift+E and in the command palette, shows the sidebar if it is hidden and moves focus to the file tree, from anywhere.
 - [x] ISC-258: One Ctrl+Z after Replace or Replace all gives the text back in the document and in every pane that shows it; Replace all is a single undo step, not one per match.
 - [x] ISC-259: In a read-only file the Replace and Replace all buttons are off and the Enter key in the replace box changes nothing; Find still marks and steps through matches.
-- [x] ISC-260: Find in a 10 MB plain-source file reaches its last match; the match count stops at 10,000 matches or after 20 ms (checked every 128 KB of text and every 128 matches) and then reads "N+", or "Count stopped" when it found none; marks are drawn for the viewport only (at most 1,500), so one-letter queries cost a bounded time.
+- [x] ISC-260: Find in a 10 MB plain-source file reaches its last match and counts every match exactly, in slices; marks in the text are drawn for the viewport only (at most 1,500), so a one-letter query costs a bounded time per key.
 - [x] ISC-261: Find Next onto a match inside text that live preview hides (a link target, a table cell, frontmatter, an image source) selects the match and shows the source of that element; with the selection elsewhere it is drawn again.
 - [x] ISC-262: Ctrl+F, Ctrl+H, F3 and Shift+F3 are registry commands (Find, Replace, Find Next, Find Previous) and appear in the app menu; the app takes the keys with no file open so the browser find never opens; CodeMirror's own search keys are not installed (no Ctrl+D or Ctrl+Shift+L multiple selections).
 - [x] ISC-263: Escape in either box and the close button close the find bar, remove the marks and put the caret in the editor.
@@ -1849,7 +1849,7 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-573: Pinned tabs come back pinned, in order and in their panes, after a restart, and a layout with nothing pinned is written as before.
 - [x] ISC-308: Close to the Right, in the tab menu, closes every tab to the right of the one that was right-clicked, in that pane only, asking once for each dirty document; it is off on the last tab of a pane.
 - [x] ISC-309: Every hit the folder search found in a file is marked in the text of the editor showing the file, in the muted Find match color (the one a click opened stays in the stronger current-match color), and along its scrollbar as a small tick behind a semi-transparent thumb; the ticks move with the text when it is edited and are gone when the search is cleared, replaced or has no hit in that file.
-- [x] ISC-310: The Find bar's query marks every place it matches along the scrollbar the same way, whatever the size of the file (it gives up after 10,000 matches or 30 ms and draws what it found), and the ticks go when the bar is closed or the query is empty.
+- [x] ISC-310: The Find bar's query marks every place it matches along the scrollbar the same way, whatever the size of the file and however many the matches, and the ticks go when the bar is closed or the query is empty.
 - [x] ISC-611: Closing the window (X button, Alt+F4, closing the last tab) in `pnpm tauri dev` and in the release exe prints no `Failed to unregister class Chrome_WidgetWin_0` line, and unsaved work is still saved on close.
 - [x] ISC-617: The window comes back at the size, position and maximised state it was closed with, and a session file without those values still loads.
 - [x] ISC-618: A saved geometry that lies on no monitor, or is larger than the monitor, is replaced by a window centred on a monitor at the saved size reduced to fit, and never below the minimum size.
@@ -2196,8 +2196,22 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-28: refined: ISC-873 and added ISC-909 (P9.1-T63, owner answer), so `progress` goes from 851/904 to 851/905. A plain 200 ms rule would flash the bar on a 3 MB tab clicked right after a restart (22 frames, ISC-842), so after 200 ms the bar shows only while at least 300 ms of parsing is expected to remain. A short guess that proves wrong still shows it later.
 - 2026-11-29: refined: ISC-8 and dropped ISC-364 (P9.1-T62, owner decision of 2026-11-28). The limit is 10 MiB and fixed, so no setting is left to claim.
 - 2026-11-29: refined: ISC-842 (P9.1-T63). The editor area of a tab that is being drawn may now hold the progress bar of ISC-873; a previous tab, source and a spinner stay ruled out. A 3 MB tab clicked right after a restart is drawn about 0.75 s later, so the rule agreed for ISC-873 shows the bar there for about 0.4 s. The decision of 2026-11-28 expected it not to; the numbers are the owner's to change.
+- 2026-11-29: refined: ISC-260 and ISC-310 (P9.1-T67, agreed with the owner on 2026-11-28). The count and the scrollbar marks no longer stop at 10,000 matches or after a time limit; they run in slices to the end of the file. Marks in the text keep their limit.
+- 2026-11-29: P9.1-T67 was held at the startup gate (ISC-845), missed on a busy machine with and without the change. After the paired runs on a quiet machine the owner closed the gate; ISC-845 was not reopened.
 
 ## Verification
+- ISC-896 (2026-11-29): `tests/editor/search.test.ts`. Real app, Windows 11 release build: the query "e" read 922,167, 2,950,117 and 922,114 results on files of just over 10 MB, 32 MiB and 10 MiB, each equal to a count made from the file on disk; a rare word at the end of each read 1. Limit: a match of a pattern that spans lines and is longer than about 64 KB can be cut or missed across a slice join.
+- ISC-897 (2026-11-29): `tests/editor/search.test.ts`, `tests/workbench/find.test.ts`. Real app, Windows 11 release build: the status bar showed "N results…" while the counts ran.
+- ISC-898 (2026-11-29): `tests/editor/search.test.ts`; `pnpm perf find-count` (release build, Windows 11): four queries on 10 MB and 30 MB, every slice at most 13 ms against 20. Real app, Windows 11 release build: no frame over 25 ms during the counts of one query. Limit: a pattern on one very long line cannot be interrupted between two matches.
+- ISC-899 (2026-11-29): `tests/editor/search.test.ts`. Real app, Windows 11 release build: a query changed during a count, and five letters typed during one, both ended on the exact total.
+- ISC-900 (2026-11-29): `tests/editor/search.test.ts`, with matches laid across the join for plain text and for patterns.
+- ISC-901 (2026-11-29): `tests/editor/matchTicks.test.ts`. Real app, Windows 11 release build: marks in 183 of 183 rows of the track in plain source and 194 of 194 rendered; one mark in the last row for a word at the end.
+- ISC-906 (2026-11-29): `tests/editor/search.test.ts`. Real app, Windows 11 release build: F3 and Shift+F3, also round from the first match to the last, kept the total and started no count.
+- ISC-907 (2026-11-29): `tests/editor/matchTicks.test.ts`, which counts the editor's height lookups.
+- ISC-908 (2026-11-29): `pnpm perf typing-find-3mb` (release build, Windows 11, five runs): 12.2 ms p95 per key against 16 (11.9 to 12.5), 277,342 matches, the marks drawn 340 times during the keys.
+- ISC-260 (2026-11-29, P9.1-T67): reworded. `tests/editor/search.test.ts`; Real app, Windows 11 release build: exact totals as under ISC-896. `pnpm perf typing-find-open`: 10.7 ms median of five runs against 16, not repeatable, as one run read 16.9 ms.
+- ISC-310 (2026-11-29, P9.1-T67): reworded. `tests/editor/matchTicks.test.ts`; Real app, Windows 11 release build: as under ISC-901, and no mark left after the bar closed.
+- ISC-845 (2026-11-29, P9.1-T67): `pnpm perf startup-large-session` (release build, Windows 11, five runs each, back to back on a quiet machine): launch to rendered text 1177.8 ms with T67 and 1189.2 ms without it, against 1500. Four earlier runs on a busy machine read 1501.8 to 1523.1 ms (phase 9.1 `decisions.md`).
 - ISC-890 (2026-11-29): `tests/workbench/largeStrip.test.ts` (failed before the change). Real app, Windows 11 release build, screenshots in the four built-in themes: the strip is at the foot of the pane, over the status bar, and nothing is at the top.
 - ISC-891 (2026-11-29): `tests/workbench/largeStrip.test.ts` (failed before the change), with the default keys, a new shortcut and none. Real app, Windows 11 release build: it reads "Showing Markdown source because this file is over 10 MB. Press Ctrl+E to render it (may be slow)."
 - ISC-892 (2026-11-29): `tests/styles/themes.test.ts` and `tests/styles/colorPairs.test.ts` (failed before the change): the fill is amber in each theme, faint in Monochrome, and its text holds 4.5:1. Seen on screen in Dark, Light, Sepia and Monochrome.

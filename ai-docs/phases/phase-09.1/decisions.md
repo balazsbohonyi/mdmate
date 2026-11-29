@@ -608,7 +608,7 @@ The owner then dropped the task (above). Nothing was changed: the default stays 
 - **99% at most.** The tab on screen is the 100. What is parsed after the base parse, the code inside fences, is not counted; no stall at the top was seen at 10 MiB.
 - **Before restore.** The window is shown after `restoreOnStart()` returns (`App.vue`), so a pane without its document is never painted.
 - **Test list.** The bar's fill is in the allow list of `tests/styles/colorPairs.test.ts`: no text sits on it.
-- **3 MB does show the bar.** The agreed rule expected a 3 MB tab clicked right after a restart not to. Measured in the release build: drawn 720 to 780 ms after the click, bar from about 240 to 620 ms, in four runs. The estimate was right and the wait is longer than the plan assumed. The rule is as agreed; the numbers (`BAR_AFTER_MS`, `BAR_LEFT_MS` in `workbench/paneEditor.ts`) are the owner's to change.
+- **3 MB does show the bar.** The agreed rule expected a 3 MB tab clicked right after a restart not to. Measured in the release build: drawn 720 to 780 ms after the click, bar from about 240 to 620 ms, in four runs. The estimate was right and the wait is longer than the plan assumed. The rule is as agreed; the numbers (`BAR_AFTER_MS`, `BAR_LEFT_MS` in `workbench/paneEditor.ts`) are the owner's to change. **Owner (2026-11-29):** the bar showing on a 3 MB file is OK.
 - **Speed gates after the change** (Windows 11, release, 5 runs): `typing-1mb` 7.0 ms p95 against 16, `startup-large-session` 1361 ms against 1500, `tab-switch` 24.7 ms p95 against 50.
 
 ## P9.1-T64: Ctrl+E renders a large file (2026-11-29)
@@ -619,7 +619,8 @@ The owner then dropped the task (above). Nothing was changed: the default stays 
 - **Fixed on the way, from T63.** The progress of a parse was kept by text, so a second tab of one file started with the first one's figure. It is kept by state.
 - **Fixed on the way, from T57.** A measure asked for before a pane went empty ran on the empty state and threw "Field is not present in this state" (caret of text drag, sticky headings). Both now read the field only if it is there. Found by a test; not looked for in the old release build.
 - **Saving pause, as it was.** On a 32 MiB file with unsaved edits the window stops for about 0.33 s about a second after a key: the session journal writes the whole text. The same in plain source, rendered and back in source.
-- **Name.** The command is called "Toggle Raw Source" in the app; the claims call it Toggle Raw Markdown.- **Speed gates after the change** (Windows 11, release, 5 runs): `open-1mb` 34.2 ms against 100, `typing-1mb` 6.8 ms p95 against 16, `tab-switch` 24.6 ms p95 against 50, `startup-large-session` 1381 ms against 1500.
+- **Name.** The command is called "Toggle Raw Source" in the app; the claims call it Toggle Raw Markdown.
+- **Speed gates after the change** (Windows 11, release, 5 runs): `open-1mb` 34.2 ms against 100, `typing-1mb` 6.8 ms p95 against 16, `tab-switch` 24.6 ms p95 against 50, `startup-large-session` 1381 ms against 1500.
 
 ## P9.1-T65: A rendered large tab after a restart (2026-11-29)
 
@@ -639,3 +640,120 @@ The owner then dropped the task (above). Nothing was changed: the default stays 
 - **While it renders** the strip is gone: the tab has been asked to render.
 - **Seen on the way, not changed:** in a pane about 215 px wide the find bar's two fields are squeezed to nothing and its buttons run off the side. It did so before this task.
 - **Open:** the owner's look at T62 to T66 (ISC-904), so the task stays open.
+
+## P9.1-T67: Exact find counts (2026-11-29)
+
+- **Scenario wording, written before its first run.** `typing-find-3mb` (ISC-908): the `typing-1mb` keys, caret and measure on `realistic-limit.md` (the 3 MiB fixture cut to 3 MiB at a line end), with the query "e" set. The keys start when the count has finished and the marks along the scrollbar are drawn. It fails if the finished count is 10,000 or less, or if the marks are never drawn during the keys. It does not time the count itself, which waits for a pause in typing.
+- **Scenario wording, `find-count` (ISC-898).** In the release build, four queries (a common letter, an absent word, a pattern, a pattern over lines) counted in the 10 MB fixture and in three copies of it. It fails if any slice takes more than 20 ms.
+
+### Held at the startup gate (ISC-845), the owner's call
+
+T67 was held here, uncommitted and with its claims open, until the owner closed the gate (below).
+
+| Launch to rendered text, five runs | Median | Range | CPU idle before the launches |
+| --- | --- | --- | --- |
+| T62, T63 and T64 builds | 1356 to 1381 ms | | 91 to 99% |
+| With T67 | 1506.4 ms, **over** 1500 | 1470 to 1541 ms | 80 to 85% |
+| Committed code, 957ab0c, T67 set aside (the one profile) | 1523.1 ms, **over** | 1508 to 1584 ms | 81 to 84% |
+
+| Phase, median | T64 build | With T67 | 957ab0c |
+| --- | --- | --- | --- |
+| Spawn to window shown | 871 ms | 926 ms | 951 ms |
+| Window shown to rendered | 505 ms | 561 ms | 566 ms |
+
+- **Cause: not found.** The build without T67 misses too, so T67 is not what moved it. It is in T65, T66 or the machine, and one run of one build cannot tell those apart. Both phases rose by about the same share and both over runs started on a busier CPU, which points at the machine; that is not shown. The CPU was near idle when looked at afterwards.
+- **Not re-run then.** The owner's later call is below.
+- **ISC-845** is still marked closed in `ISA.md`, from the T62 run. T65 owed this run, and its first one on committed code since is over.
+
+### Second measurement, the owner's call (2026-11-29)
+
+The owner chose to measure again on a quiet machine. Rules, written before the runs:
+
+- The same scenario, harness and 1500 ms target: two warm-ups, five counted runs.
+- Two release builds, both made first and then run one after the other: the T67 tree, and committed 957ab0c with T67 set aside.
+- A run starts only after the CPU has averaged 91% idle or more over 30 s. 91% is the lowest reading before a counted run in the passing T62 to T64 results.
+- Each build is measured once. The result stands whichever way it falls, with its idle readings beside it.
+
+Read from the earlier result files: the passing and failing runs had the same WebView2 (158.0.4370.45), Windows, Node, scenario settings and clock step, and 11.3 to 11.8 GB of free memory. The idle CPU differed.
+
+Result, **missed on both builds**:
+
+| Build | Median | Range | CPU idle before the launches | Spawn to window shown | Window shown to rendered |
+| --- | --- | --- | --- | --- | --- |
+| With T67 | 1501.8 ms, **over** | 1479 to 1548 ms | 82 to 85% | 935 ms | 567 ms |
+| 957ab0c, T67 set aside | 1510.9 ms, **over** | 1464 to 1533 ms | 83 to 85% | 948 ms | 553 ms |
+
+- **The idle rule did not do its job.** The builds started after 30 s averages of 92.0 and 91.7% idle (the waits before them read 90.0 and 87.2%), yet every counted launch read 82 to 85%. The rule was too weak: 91% was the lowest passing reading, and the median of the passing launches was 97%. The machine was not as idle as in the passing runs.
+- **T67** reads 9 ms under the build without it, well inside the spread of either: no startup cost from T67 shows.
+- **Machine or T65 and T66: still not told apart.** Not tried: the T64 code (fdbf0a8) under the same conditions. Near 1500 ms would point at the machine, near 1380 ms at T65 or T66.
+- **A lead, not a cause.** A per-process sample taken before the builds, with no measurement running, had the Windows compositor (`dwm`) at 6.2% of the whole CPU, about one of 16 cores, out of some 9% busy. Its load during the passing runs is not known.
+- **Not run again.** The gate is the owner's to decide.
+
+### Third measurement: the T64 code beside 957ab0c (2026-11-29)
+
+The owner, seeing results only slightly off, chose to measure the T64 code and not to reopen ISC-845 yet. Rules, written before the runs:
+
+- The same scenario, harness and target. Two release builds: the T64 code (fdbf0a8), and 957ab0c as built for the second measurement.
+- **957ab0c runs again as the control.** Hours after the second measurement a sample read 96% idle with `dwm` at 0.5%, so T64 could not be set beside the earlier numbers.
+- A build's run starts only after the CPU has averaged 95% idle or more over 30 s.
+- Each build is measured once, T64 first. The results stand whichever way they fall, with their idle readings.
+
+Result, **both within the target** (waits before T64: 88.7 then 96.7% idle; before 957ab0c: 97.4%):
+
+| Build | Median | Range | CPU idle before the launches | Spawn to window shown | Window shown to rendered |
+| --- | --- | --- | --- | --- | --- |
+| T64 code, fdbf0a8 | 1176.6 ms | 1128 to 1180 ms | 95 to 99% | 784 ms | 392 ms |
+| 957ab0c, the same build as in the second measurement | 1156.3 ms | 1114 to 1200 ms | 94 to 99% | 777 ms | 387 ms |
+
+- **The earlier misses of 957ab0c came with the machine's state.** One and the same build read 1510.9 ms at 83 to 85% idle and 1156.3 ms at 94 to 99%. What kept the CPU busy is not shown; the compositor lead above fits and was not tested.
+- **T65 and T66:** no startup cost shows. 957ab0c reads 20 ms under the T64 code, inside the spread.
+- **The idle reading does not describe the machine's state well enough.** The T64 code read 1381 ms at 91 to 98% idle when T64 was made, and 1176.6 ms at 95 to 99% today. Builds compare well only when run back to back.
+- **T67 has not been measured on a quiet machine.** Its two runs read 1506.4 and 1501.8 ms, both busy. Whether it is run again, or the gate is closed on this evidence, is the owner's call.
+- ISC-845 is left as it is in `ISA.md`, as the owner asked.
+
+### Fourth measurement: T67 beside 957ab0c (2026-11-29)
+
+The owner chose to measure T67 beside 957ab0c. Rules, written before the runs:
+
+- The same scenario, harness and target. The T67 build of the second measurement, then the 957ab0c build as the control, back to back.
+- A build's run starts only after the CPU has averaged 95% idle or more over 30 s. If that never happens within 15 minutes, it is reported and the threshold stays.
+- Each build is measured once. The results stand whichever way they fall. The owner closes the gate, not the number.
+
+Result, **both within the target** (waits before T67: 94.1 then 97.1% idle; before 957ab0c: 96.7%):
+
+| Build | Median | Range | CPU idle before the launches | Spawn to window shown | Window shown to rendered |
+| --- | --- | --- | --- | --- | --- |
+| With T67 | 1177.8 ms | 1156 to 1203 ms | 96 to 99% | 791 ms | 385 ms |
+| 957ab0c | 1189.2 ms | 1155 to 1206 ms | 94 to 98% | 801 ms | 394 ms |
+
+- **No startup cost from T67:** it reads 11 ms under the build without it, inside the spread.
+
+### Gate closed (2026-11-29, owner)
+
+After these numbers and the real-app check below, the owner answered "Commit T67 and start T68", where closing the gate was the one thing the commit waited for. The target is unchanged and ISC-845 was not reopened.
+
+### Real-app check (2026-11-29, Windows 11, release with T67)
+
+A fresh data folder with three files, each ending in a rare word: just over 10 MB with mixed line endings (plain source), 32 MiB (plain source) and exactly 10 MiB (rendered). The gate was still held.
+
+- **Exact totals** for the query "e": 922,167, 2,950,117 and 922,114, each equal to a count made from the file on disk. On the first file the total showed 1.05 s after the key. The status bar showed the number so far with an ellipsis. No frame took longer than 25 ms during those counts, or longer than 28 ms when the query changed during one.
+- **Marks** filled every row of the track (183 of 183, and 194 of 194 rendered). The rare word had one mark, in the last row, and read "1 of 1".
+- **F3 and Shift+F3** kept the total, went round from 1 to the last number and started no new count.
+- **A query changed during a count, and five letters typed during one,** both ended on the exact total; undoing the letters brought the old total back.
+- **The long pauses while typing are not from the count:** about 0.1 s on the two 10 MB files and 0.3 s on 32 MiB, at about the same times after the last key with the find bar closed (two rounds each). The 32 MiB one is the saving pause noted under T64; the others were not examined. On 32 MiB each round with the bar open also had one frame of 40 to 48 ms that no closed round had, most likely the count after the edit.
+- No errors on the console, the three files unchanged on disk, 1,327 MB private memory at the peak for the app and its web view.
+- **Not seen in the app:** "3 of 6…" with a match selected during a count, and a match across a slice join. The tests cover both.
+
+### Measured on the T67 change (Windows 11, release)
+
+- `typing-find-3mb` (ISC-908): 12.2 ms p95 against 16 (11.9 to 12.5), 277,342 matches, 340 drawings of the marks.
+- `typing-1mb` (ISC-7): 6.3 ms p95 against 16.
+- `typing-find-open` (ISC-260): 10.7 ms median of five runs against 16, but **not repeatable**: one run read 16.9 ms. Not re-run.
+- `find-count` (ISC-898): every slice at most 13 ms over four queries on 10 MB and 30 MB. Another timer waited up to 20.5 ms between slices.
+- `pnpm check` and `pnpm check:rust` passed. A test that waited a fixed 5 ms for the first slice failed in the run just before the gate runs, which ran anyway; it now waits for the slice. The full run on the final tests passed: 212 files, 4602 tests. Two tests outside T67 (`imageResize`, `listIndent`) had each failed once in an earlier full run and passed three times alone.
+### How it is built
+
+- **One search per text and query** (`editor/findScan.ts`), followed by the count and the marks, in slices that end after 8 ms.
+- **A pattern is searched over a copy of each piece's lines.** CodeMirror keeps what a pattern over lines has read of a text; over one text the pieces made that grow to the whole file (a 36.6 ms slice and 8.6 s on 30 MB, then 8.2 ms and 0.2 s).
+- **Limit:** a match of a pattern that spans lines and is longer than about 64 KB can be cut or missed across a join. A pattern on one very long line cannot be interrupted between two matches.
+- **The marks** ask the editor once per row of the track and take those places back through the edits made since the search.

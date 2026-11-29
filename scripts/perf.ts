@@ -129,6 +129,15 @@ function findMetrics(run: RunData): Record<string, number> {
   return { ...typingMetrics(run), 'most match marks drawn at once': v(run.report, 'marksDrawnMax') }
 }
 
+/** The typing numbers, then what shows the marks were drawn for a finished count. */
+function findLargeMetrics(run: RunData): Record<string, number> {
+  return {
+    ...typingMetrics(run),
+    'matches counted before the keys': v(run.report, 'matches'),
+    'drawings of the scrollbar marks': v(run.report, 'tickDrawings'),
+  }
+}
+
 /** The typing numbers, then what shows the outline was scanning and drawing while the keys landed. */
 function outlineMetrics(run: RunData): Record<string, number> {
   const { report } = run
@@ -435,6 +444,22 @@ const SPECS: Record<string, Spec> = {
     targetMs: 16,
     trusted: true,
     metrics: findMetrics,
+  },
+  'typing-find-3mb': {
+    claim: 'ISC-908',
+    page: 'typing-find-3mb',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    metrics: findLargeMetrics,
+  },
+  'find-count': {
+    claim: 'ISC-898',
+    page: 'find-count',
+    headlineName: 'longest slice',
+    targetMs: 0,
+    check: true,
+    timeoutMs: 120_000,
+    metrics: () => ({}),
   },
   'typing-status': {
     claim: 'ISC-774',
@@ -1078,6 +1103,7 @@ async function main(): Promise<void> {
     console.log('perf: generating the 100,000-file workspace (a few minutes the first time)...')
     writeIndexWorkspace(bigWorkspace)
   }
+  if (chosen.includes('typing-find-3mb')) writeLimitFixture()
   if (!skipBuild) build()
   if (!existsSync(EXE)) fail(`${EXE} is missing; run without --skip-build`)
 

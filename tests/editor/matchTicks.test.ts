@@ -6,38 +6,18 @@
  */
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EMPTY_FIND, findEffect, findSupport } from '@/editor/find'
 import {
   TICK_STEP,
-  matchPositions,
   matchTicks,
+  rowsHolding,
   searchHitsOf,
   setSearchHits,
-  tickRows,
 } from '@/editor/matchTicks'
 
 const text = (lines: number): string =>
   Array.from({ length: lines }, (_, i) => `line ${String(i)} needle`).join('\n')
-
-describe('the places the find query matches', () => {
-  const searching = (doc: string, search: string): EditorState =>
-    EditorState.create({ doc, extensions: [findSupport()] }).update({
-      effects: findEffect({ ...EMPTY_FIND, search }),
-    }).state
-
-  it('lists where each match starts, in order, and nothing without a query', () => {
-    expect(matchPositions(searching('a needle b needle', 'needle'))).toEqual([2, 11])
-    expect(matchPositions(searching('a needle', ''))).toEqual([])
-    expect(matchPositions(EditorState.create({ doc: 'needle' }))).toEqual([])
-  })
-
-  it('stops at the cap, so a common letter stays cheap', () => {
-    const state = searching('e'.repeat(500), 'e')
-    expect(matchPositions(state, { cap: 100 })).toHaveLength(100)
-    expect(matchPositions(state)).toHaveLength(500)
-  })
-})
 
 /** A hit of 6 letters starting at `from`. */
 const r = (from: number): { from: number; to: number } => ({ from, to: from + 6 })
@@ -85,15 +65,16 @@ describe('the places the folder search found', () => {
 })
 
 describe('the rows the ticks fall in', () => {
-  it('puts places that share a few pixels in one row, in order', () => {
-    // A 300 px track in 3 px rows has 100 rows.
-    expect(tickRows([0, 0.001, 0.5, 0.5, 1], 300)).toEqual([0, 50, 99])
-    expect(TICK_STEP).toBe(3)
+  it('marks a row that holds a place, once however many it holds', () => {
+    // Four rows, starting at these positions; the last runs to the end.
+    expect(rowsHolding([0, 10, 20, 30], [[1, 2, 3, 25, 99]])).toEqual([0, 2, 3])
+    expect(rowsHolding([0, 10, 20, 30], [[10], [29]])).toEqual([1, 2])
   })
 
-  it('keeps every row inside the track and ignores a place with no height', () => {
-    expect(tickRows([1.5, -1, Number.NaN], 30)).toEqual([0, 9])
-    expect(tickRows([], 300)).toEqual([])
+  it('marks no row that holds no position, and none for no places', () => {
+    expect(rowsHolding([0, 10, 10, Infinity], [[10]])).toEqual([2])
+    expect(rowsHolding([0, 10], [[]])).toEqual([])
+    expect(TICK_STEP).toBe(3)
   })
 })
 
@@ -153,6 +134,65 @@ describe('the strip a view draws', () => {
     v.dispatch({ effects: findEffect(EMPTY_FIND) })
     await frame()
     expect(strip()).toBeNull()
+  })
+
+  /** A long document, the scroller as tall as CodeMirror thinks its text is. */
+  function long(lines: number): EditorView {
+    const v = mount(text(lines))
+    Object.defineProperty(v.scrollDOM, 'scrollHeight', {
+      get: () => v.contentHeight,
+      configurable: true,
+    })
+    return v
+  }
+
+  /** Rows of a 600 px track. */
+  const ROWS = 600 / TICK_STEP
+  const rowsDrawn = (): number[] => boxes().map((box) => parseInt(box.style.top, 10) / TICK_STEP)
+  const until = (done: () => boolean): Promise<void> =>
+    vi.waitFor(() => expect(done()).toBe(true), { timeout: 10_000, interval: 20 })
+
+  it('covers the whole file when it holds far more than 10,000 matches (ISC-901)', async () => {
+    const v = long(30_000)
+    v.dispatch({ effects: findEffect({ ...EMPTY_FIND, search: 'needle' }) })
+    await until(() => rowsDrawn().length === ROWS)
+    expect(rowsDrawn().at(-1)).toBe(ROWS - 1)
+  }, 20_000)
+
+  it('asks the editor for no more positions than the track has rows (ISC-907)', async () => {
+    const v = long(5000)
+    v.dispatch({ effects: findEffect({ ...EMPTY_FIND, search: 'needle' }) })
+    await until(() => rowsDrawn().length === ROWS)
+    await frame()
+    const asked = [
+      vi.spyOn(v, 'lineBlockAt'),
+      vi.spyOn(v, 'lineBlockAtHeight'),
+      vi.spyOn(v, 'coordsAtPos'),
+    ]
+    const calls = (): number => asked.reduce((sum, spy) => sum + spy.mock.calls.length, 0)
+    // One hit more asks for one drawing of the marks.
+    v.dispatch({ effects: setSearchHits.of([r(0)]) })
+    await until(() => calls() > 0)
+    await frame()
+    expect(calls()).toBeLessThanOrEqual(ROWS)
+    vi.restoreAllMocks()
+  }, 20_000)
+
+  it('moves the ticks with the text at once, before the text is searched again', async () => {
+    const v = mount([...Array.from({ length: 20 }, () => 'x'), 'needle'].join('\n'))
+    Object.defineProperty(v.scrollDOM, 'scrollHeight', {
+      get: () => v.contentHeight,
+      configurable: true,
+    })
+    v.dispatch({ effects: findEffect({ ...EMPTY_FIND, search: 'needle' }) })
+    await until(() => boxes().length === 1)
+    const before = rowsDrawn()[0] ?? 0
+    // As many lines again above it, and the tick is lower in the file than it was.
+    v.dispatch({ changes: { from: 0, to: 0, insert: 'x\n'.repeat(200) } })
+    v.dispatch({ changes: { from: v.state.doc.length, insert: '\n' + 'x\n'.repeat(2) } })
+    await frame()
+    expect(boxes()).toHaveLength(1)
+    expect(rowsDrawn()[0]).toBeGreaterThan(before)
   })
 
   it('leaves no strip behind when the view is destroyed with a measure still waiting', async () => {
