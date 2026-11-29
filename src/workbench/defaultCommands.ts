@@ -87,6 +87,7 @@ export const COMMAND_IDS = {
   toggleWordWrap: 'view.toggleWordWrap',
   toggleLineNumbers: 'view.toggleLineNumbers',
   toggleStickyHeadings: 'view.toggleStickyHeadings',
+  toggleMinimap: 'view.toggleMinimap',
   toggleContentWidth: 'view.toggleContentWidth',
   switchTheme: 'view.switchTheme',
   zoomIn: 'view.zoomIn',
@@ -337,6 +338,15 @@ export function registerDefaultCommands(): () => void {
       state: () => isToggleOn('editor.lineNumbers'),
       run: async () => {
         await flipSetting('editor.lineNumbers')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleMinimap,
+      group: 'View',
+      title: 'Toggle Minimap',
+      state: () => isToggleOn('editor.minimap'),
+      run: async () => {
+        await flipSetting('editor.minimap')
       },
     }),
     registerCommand({

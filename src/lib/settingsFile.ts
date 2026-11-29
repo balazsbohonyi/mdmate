@@ -40,6 +40,7 @@ export interface SettingValueMap {
   'editor.lineNumbers': boolean
   'editor.stripedTables': boolean
   'editor.stickyHeadings': boolean
+  'editor.minimap': boolean
   'editor.limitContentWidth': boolean
   'editor.contentMaxWidth': number
   'editor.highlightExtensions': readonly string[]
@@ -429,6 +430,13 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     key: 'editor.stripedTables',
     path: ['editor', 'stripedTables'],
     default: DEFAULT_SETTINGS.editor.stripedTables,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.minimap': {
+    key: 'editor.minimap',
+    path: ['editor', 'minimap'],
+    default: DEFAULT_SETTINGS.editor.minimap,
     check: isBoolean,
     equals: same,
   },

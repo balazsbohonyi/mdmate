@@ -1,3 +1,4 @@
+import { minimapWidth } from './minimap'
 import {
   ChangeSet,
   Facet,
@@ -72,7 +73,7 @@ interface Measured {
   readonly rowHeight: number
   /** Where the text of a line starts, from the editor's left edge. */
   readonly textLeft: number
-  /** The room the vertical scrollbar takes. */
+  /** The room the vertical scrollbar and the minimap take. */
   readonly right: number
 }
 
@@ -199,7 +200,7 @@ class StickyStack {
       }),
       rowHeight,
       textLeft: content.left - editor.left + padding,
-      right: view.scrollDOM.offsetWidth - view.scrollDOM.clientWidth,
+      right: view.scrollDOM.offsetWidth - view.scrollDOM.clientWidth + minimapWidth(view),
     }
   }
 

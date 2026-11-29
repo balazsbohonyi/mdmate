@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 903/932
+progress: 910/932
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T17:17:26Z
+updated: 2026-11-29T18:11:25Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -1990,14 +1990,14 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 ### F15 · Minimap
 Why: the shape of a long file is seen at a glance, and any part of it is one press away.
 
-- [ ] ISC-922: A setting `editor.minimap`, on by default, with a Settings row and a Toggle Minimap command shown On or Off in the command palette and the app menu, turns the minimap on and off in every open tab at once.
-- [ ] ISC-923: Every tab with text (live preview, raw, plain source, large file) has the minimap at the right of the text, beside the scrollbar; an image tab and Settings have none.
-- [ ] ISC-924: The minimap draws the file’s text as small blocks up to 120 columns, coloured by syntax where the file is parsed and in the text colour elsewhere, from theme tokens that change live.
-- [ ] ISC-925: With word wrap on, a long line takes several minimap rows; with it off, one row, cut at the width.
-- [ ] ISC-926: In a file too long for it the minimap scrolls with the text, so the part on screen is always on it.
-- [ ] ISC-927: A pane narrower than 400 px has no minimap.
+- [x] ISC-922: A setting `editor.minimap`, on by default, with a Settings row and a Toggle Minimap command shown On or Off in the command palette and the app menu, turns the minimap on and off in every open tab at once.
+- [x] ISC-923: Every tab with text (live preview, raw, plain source, large file) has the minimap at the right of the text, beside the scrollbar; an image tab and Settings have none.
+- [x] ISC-924: The minimap draws the file’s text as small blocks up to 120 columns, coloured by syntax where the file is parsed and in the text colour elsewhere, from theme tokens that change live.
+- [x] ISC-925: With word wrap on, a long line takes several minimap rows; with it off, one row, cut at the width.
+- [x] ISC-926: In a file too long for it the minimap scrolls with the text, so the part on screen is always on it.
+- [x] ISC-927: A pane narrower than 400 px has no minimap.
 - [ ] ISC-928: Anti: the minimap covers no text, sticky heading, find bar or large-file strip.
-- [ ] ISC-929: Anti: drawing the minimap reads no more lines of the file than it has rows, whatever the file’s size.
+- [x] ISC-929: Anti: drawing the minimap reads no more lines of the file than it has rows, whatever the file’s size.
 - [ ] ISC-930: The part on screen is shaded on the minimap while the pointer is over the minimap or dragging on it.
 - [ ] ISC-931: A press on the minimap outside the shade scrolls so that the pressed line is in the middle of the view.
 - [ ] ISC-932: Dragging the shade scrolls the text, and the shade stays under the pointer.
@@ -2263,8 +2263,16 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-29: P9.1-T69 to T73 added (owner request, grilled and agreed the same day). Claims ISC-912 to ISC-937 are written now, open, so `progress` goes from 893/906 to 893/932. Choices: the minimap is painted from the text and not copied from the page, since only the lines near the view are in the page (36 of 161,774 for a 10 MiB file) ❌ DEAD END: the cloned-page minimap of the KnowledgeBase viewer. A long line takes several rows with word wrap on, as in VS Code; it is on by default; its one setting is on or off. Folder rows of Ctrl+P have no cap, and empty folders are left out, since the index holds files only. Ctrl+Shift+T stays free for reopening a closed tab.
 - 2026-11-29: refined: ISC-313 (P9.1-T70). Folder names now bring folder rows, so the claim says that it speaks of files.
 - 2026-11-29: refined: ISC-801 (P9.1-T70). Ctrl+P file rows draw the sidebar’s icons (ISC-921), so the gray of Monochrome reaches them too; the claim names both places.
+- 2026-11-29: P9.1-T71. ISC-928 stays open: text wider than the column passes beneath the minimap’s left edge and scrolls clear of it, as in VS Code. Whether that counts as covering text is the owner’s call.
 
 ## Verification
+- ISC-922 (2026-11-29, P9.1-T71): `tests/editor/minimap.test.ts`, `tests/workbench/settingToggles.test.ts`; Real app, Windows 11 release build: Toggle Minimap showed On, took it from both panes and showed Off; the Settings switch brought it back.
+- ISC-923 (2026-11-29, P9.1-T71): `tests/editor/minimap.test.ts`; real app: live preview, raw mode, a code file, a text file, a 3 MiB file and a file over 10 MiB had it left of the scrollbar; the image tab and Settings had none.
+- ISC-924 (2026-11-29, P9.1-T71): `tests/editor/minimap.test.ts`; real app: in dark, light, sepia and monochrome the canvas colors were the theme tokens’ and changed with no restart, as did a color set on the root element; the file over 10 MiB drew in one color.
+- ISC-925 (2026-11-29, P9.1-T71): `tests/editor/minimap.test.ts`; real app: with word wrap off, 202 lines drew 202 rows.
+- ISC-926 (2026-11-29, P9.1-T71): `tests/editor/minimap.test.ts`; real app: at seven places in five files the lines on screen were among its rows.
+- ISC-927 (2026-11-29, P9.1-T71): `tests/editor/minimap.test.ts`; real app: panes of 380 and 399 px had none, 400, 401, 430 and 460 px had it.
+- ISC-929 (2026-11-29, P9.1-T71): `tests/editor/minimap.test.ts`: on 200,000 lines, on wrapped lines and on one line of ten million letters, the lines read were at most the rows.
 - ISC-914 (2026-11-29, P9.1-T70): `tests/features/palette.test.ts`; Real app, Windows 11 release build: `ai-docs/` listed five folders with the folder icon above five files.
 - ISC-915, ISC-916, ISC-917 (2026-11-29, P9.1-T70): `pnpm test:rust quick::` (42 passed; the folder tests failed against an empty folder list); real app: `ai-docs/` gave the folder, the folders inside it, then files, and an empty box gave no folder.
 - ISC-918 (2026-11-29, P9.1-T70): `pnpm test:rust quick::`, `tests/features/palette.test.ts` (80 folder rows and 50 file rows); real app on 100,000 files: 1,100 folder rows beside 50 files. ISC-291 still holds: `pnpm perf quick-open-query`, p95 13.5 ms (Windows).

@@ -182,6 +182,13 @@ describe('the app menu', () => {
         state: true,
         disabled: false,
       },
+      {
+        kind: 'item',
+        id: COMMAND_IDS.toggleMinimap,
+        label: 'Toggle Minimap',
+        state: true,
+        disabled: false,
+      },
       { kind: 'separator' },
       {
         kind: 'item',

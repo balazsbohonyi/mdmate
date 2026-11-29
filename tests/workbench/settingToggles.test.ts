@@ -5,7 +5,8 @@
  * its setting, the developer tools by their window, see devtools.test.ts), and flips it through the same change path as the Settings screen, so unsaved edits in the
  * settings.json tab are asked about first and a change is never lost.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { EditorView } from '@codemirror/view'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   documentOfTab,
   followerOfTab,
@@ -13,6 +14,7 @@ import {
   resetDocuments,
   watchDisk,
 } from '@/documents/store'
+import { createView } from '@/editor/create'
 import { commandRows } from '@/features/palette/rows'
 import {
   pendingSettingChange,
@@ -108,6 +110,45 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
     await runCommand(COMMAND_IDS.toggleLineNumbers)
     expect(settings.editor.lineNumbers).toBe(false)
     expect(fileObject()).toEqual({})
+  })
+
+  it('shows the minimap On by default and takes it from every open tab at once (ISC-922)', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    await start()
+    host.files.write('D:/notes/one.md', 'one')
+    host.files.write('D:/notes/two.txt', 'two')
+    const views: EditorView[] = []
+    for (const path of ['D:/notes/one.md', 'D:/notes/two.txt']) {
+      const opened = await openPath(path)
+      const state = documentOfTab(opened)?.followerFor(opened).state
+      if (state === undefined) throw new Error('no document')
+      const parent = document.createElement('div')
+      document.body.append(parent)
+      views.push(createView(parent, state))
+    }
+    const maps = (): number => document.querySelectorAll('[data-minimap]').length
+    const drawn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60))
+    await drawn()
+    expect(maps()).toBe(2)
+    expect(menuState(COMMAND_IDS.toggleMinimap)).toBe(true)
+    expect(paletteState(COMMAND_IDS.toggleMinimap)).toBe(true)
+    expect(getCommand(COMMAND_IDS.toggleMinimap)?.keybinding).toBeUndefined()
+
+    expect(await runCommand(COMMAND_IDS.toggleMinimap)).toBe(true)
+    await drawn()
+    expect(maps()).toBe(0)
+    expect(fileObject()).toEqual({ editor: { minimap: false } })
+    expect(menuState(COMMAND_IDS.toggleMinimap)).toBe(false)
+    expect(paletteState(COMMAND_IDS.toggleMinimap)).toBe(false)
+
+    await runCommand(COMMAND_IDS.toggleMinimap)
+    await drawn()
+    expect(maps()).toBe(2)
+    expect(fileObject()).toEqual({})
+    for (const view of views) view.destroy()
+    document.body.innerHTML = ''
+    vi.restoreAllMocks()
   })
 
   it('shows developer tools Off at the default, On after the toggle, and F12 follows it', async () => {

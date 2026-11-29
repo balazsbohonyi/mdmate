@@ -22,7 +22,11 @@ export async function changeSettingFromCommand<K extends SettingKey>(
 
 /** The settings that are one plain on or off, and have a command that flips them. */
 export type ToggleKey =
-  'editor.wordWrap' | 'editor.lineNumbers' | 'editor.stickyHeadings' | 'editor.limitContentWidth'
+  | 'editor.wordWrap'
+  | 'editor.lineNumbers'
+  | 'editor.stickyHeadings'
+  | 'editor.minimap'
+  | 'editor.limitContentWidth'
 
 /** Whether a toggle is on now. Reads the live settings, so a computed or a command state follows it. */
 export function isToggleOn(key: ToggleKey): boolean {
@@ -33,6 +37,8 @@ export function isToggleOn(key: ToggleKey): boolean {
       return settings.editor.lineNumbers
     case 'editor.stickyHeadings':
       return settings.editor.stickyHeadings
+    case 'editor.minimap':
+      return settings.editor.minimap
     case 'editor.limitContentWidth':
       return settings.editor.limitContentWidth
   }

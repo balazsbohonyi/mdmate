@@ -1284,6 +1284,7 @@ describe('ISC-357: the search box filters the rows of every group', () => {
     expect(rowKeys()).toEqual([
       'editor.wordWrap',
       'editor.lineNumbers',
+      'editor.minimap',
       'editor.stickyHeadings',
       'editor.stripedTables',
       'editor.limitContentWidth',

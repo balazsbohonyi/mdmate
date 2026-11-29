@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view'
 import { StateEffect, type Text } from '@codemirror/state'
 import { createState, createView } from '@/editor/create'
+import { minimap } from '@/editor/minimap'
 import { headingSource, stickyHeadings } from '@/editor/stickyHeadings'
 import type { ScenarioContext, ScenarioOutput } from './params'
 import {
@@ -61,6 +62,7 @@ export async function typing(
   /** What the app adds that a scenario has to ask for, so the others keep their measured load. */
   load: {
     readonly stickyHeadings?: boolean
+    readonly minimap?: boolean
     /** An editor already showing the fixture, to type in instead of one made here. */
     readonly view?: EditorView
   } = {},
@@ -96,11 +98,12 @@ export async function typing(
     return (await ctx.host.outlineScan(asked)).headings
   })
   const sticky = load.stickyHeadings === true ? [stickyHeadings, headings] : []
+  const map = load.minimap === true ? minimap() : []
   const view: EditorView =
     load.view ??
     createView(
       mountEditorHost(),
-      createState(text, [watchKeys, sticky], {
+      createState(text, [watchKeys, sticky, map], {
         parser: ctx.params.parser !== 0,
         preview: ctx.params.preview !== 0,
       }),
@@ -118,7 +121,8 @@ export async function typing(
 
   // The rows over the editor as the keys begin: 0 would mean the stack was not measured.
   const stickyRows = view.dom.querySelectorAll('.cm-md-sticky-row:not(.cm-md-sticky-probe)').length
-  const values = { caret, docBytes: text.length, warmupKeys, stickyRows }
+  const minimaps = view.dom.querySelectorAll('[data-minimap]').length
+  const values = { caret, docBytes: text.length, warmupKeys, stickyRows, minimaps }
 
   if (mode === 'dispatch') {
     for (let i = 0; i < total; i++) {

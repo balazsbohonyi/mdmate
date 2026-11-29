@@ -51,9 +51,10 @@ const scenarios: Record<string, (ctx: ScenarioContext) => Promise<ScenarioOutput
   'startup-large-session': startupLargeSession,
   'open-1mb': open,
   'tab-switch': tabSwitch,
-  'typing-1mb': (ctx) => typing(ctx, 'dispatch', undefined, undefined, { stickyHeadings: true }),
+  'typing-1mb': (ctx) =>
+    typing(ctx, 'dispatch', undefined, undefined, { stickyHeadings: true, minimap: true }),
   'typing-1mb-trusted': (ctx) =>
-    typing(ctx, 'trusted', undefined, undefined, { stickyHeadings: true }),
+    typing(ctx, 'trusted', undefined, undefined, { stickyHeadings: true, minimap: true }),
   'typing-during-scan': typingDuringScan,
   'typing-during-indexing': (ctx) => typingDuringIndexing(ctx, 'dispatch'),
   'typing-during-indexing-trusted': (ctx) => typingDuringIndexing(ctx, 'trusted'),

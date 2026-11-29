@@ -896,3 +896,40 @@ ISC-765's probe passed in the full web run (214 files, 4621 tests). `pnpm check`
 
   The second column is what ships (`content-visibility: auto` on each row). An arrow key on 1,000 rows took 7 to 11 ms. `pnpm perf quick-open-query`: p95 13.5 ms against 50.
 - With that style, on 1,050 rows, the selected row stayed inside the list through wrapping at both ends, paging and 40 arrow presses, at the default zoom and zoomed in four steps.
+
+## P9.1-T71: minimap drawing (2026-11-29)
+
+- Rows are found by walking from the top visible line, back and forward until the canvas is full. No index of the whole file is needed, so ISC-929 holds for any file. The cost: the minimap moves by the share of lines passed, not of rows, so with very uneven wrapping the screen's rows do not move down it at a steady rate.
+- The room is `padding-inline-end` on the scroller, with `scrollbar-gutter: stable`, so a short file keeps the scrollbar's width free too. It is left in place over a tab switch, so no line wraps twice.
+- Its columns are in proportion to the pane (about 90 at 860 px, 44 at 400 px), up to 120.
+- A press on it is swallowed until T72, and the wheel does nothing over it.
+- Syntax colors show only where the editor has parsed; elsewhere the text color.
+
+Real window, release build, Windows 11, 1100 by 720, scale 1:
+
+- Live preview, a code file, a text file, a 3 MiB file and a file over 10 MiB each had it, left of the scrollbar, above a horizontal scrollbar when one shows; the image tab and Settings had none.
+- At seven places from start to end of each, the lines on screen were among its rows.
+- Dark, light, sepia and monochrome: the colors on the canvas were those of the theme's tokens, changed with no restart.
+- Pane widths 380 and 399 px had none; 400, 401, 430 and 460 px had it.
+- No wrapped text lay under it; the sticky headings, the find bar and the large-file strip did not meet it.
+- A table that fitted an 860 px pane before scrolls 60 px sideways with it. Text wider than the column passes beneath its left edge and scrolls clear of it, as in VS Code (checked on that table and on a long line with wrap off). The caret sent to the end of that line landed left of it.
+- A tab switch kept the top line.
+- Raw mode (Ctrl+E) kept it, with no text under it. A foreground color set on the root element, as the theme editor’s picker does it, was on the canvas at once and gone when removed.
+- After a restart the caret came back and was scrolled to the same height on screen, minimap on and off (a Markdown, a 3 MiB and a code file). A scroll place away from the caret was not kept in either case.
+- The Settings switch brought it back in an 860 px pane.
+- The code was written before its tests. Each probe was then seen failing on code broken on purpose: reading every line (ISC-929), a wrong place in a long file (ISC-926), one row for a long line (ISC-925), no width limit (ISC-927), no theme watch (ISC-924), documents without it (ISC-923). Dropping the `refreshMinimap()` call fails no settings-level test: applying settings also puts the theme on the root element, which redraws it. The call stays, and `minimap.test.ts` tests it directly.
+- For T73: `scroll-stability` and `typing-find-3mb` build their own editors, as `typing-1mb` did, and do not take the minimap yet. If T73 needs headroom, each new minimap reads its colors again from the page on its first drawing; one cache for all of them would not.
+- `typing-1mb` builds its own editor and did not take the minimap; it does now, and reports that one was there. `tab-switch` and `open-1mb` open documents, so they had it already.
+
+Speed (release perf build, Windows 11, 5 runs, 95% idle or more over 30 s before each scenario). "Earlier" is the T68 run of the same day, not run back to back:
+
+| Scenario | With the minimap | Earlier | Limit |
+| --- | --- | --- | --- |
+| `typing-1mb` (ISC-7), p95 | 9.4 ms (9.0 to 9.7) | 6.8 ms | 16 ms |
+| `tab-switch` (ISC-6), p95 | 31.3 ms (31.1 to 33.0) | 24.5 ms | 50 ms |
+| `open-1mb` (ISC-5), warm median | 40.5 ms (39.6 to 41.4) | 32.4 ms | 100 ms |
+| `startup-large-session` (ISC-845), median | 1200.9 ms (1180 to 1207) | not run | 1500 ms |
+
+One drawing's own script time in the release app, median and p95: 0.8 and 1.7 ms on a small Markdown file, 1.7 and 4.4 ms on the 3 MiB one, 0.6 and 1.0 ms on a file over 10 MiB. It draws every row again on each change; nothing was tuned.
+
+**Open for the owner: ISC-928.** Wrapped text, the sticky headings, the find bar and the large-file strip never meet the minimap. Text wider than the column does pass beneath its left edge until it is scrolled sideways, which the claim's "covers no text" forbids if read strictly. The task stays open with it.

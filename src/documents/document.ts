@@ -14,6 +14,7 @@ import {
   type Text,
 } from '@codemirror/state'
 import { createFollowerState, createMasterState, parsingEffect } from '@/editor/create'
+import { minimap } from '@/editor/minimap'
 import { imageSink, imageStamp } from '@/editor/imagePaste'
 import { imageContext, imagesMoved } from '@/editor/livePreview/blocks'
 import { codeCopy } from '@/editor/livePreview/codeCopy'
@@ -250,6 +251,7 @@ export class Document implements FollowerHost {
             this.#imageSinkSupport(),
             this.#linkSupport(tabId),
             this.#headingSupport(),
+            minimap(),
             this.#options.extensions ?? [],
           ],
         }),

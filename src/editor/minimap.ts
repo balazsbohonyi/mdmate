@@ -1,0 +1,350 @@
+import { syntaxTree } from '@codemirror/language'
+import { StateEffect, type Extension } from '@codemirror/state'
+import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { highlightTree, tagHighlighter } from '@lezer/highlight'
+import { settings } from '@/lib/settings'
+import { CONTENT_PADDING_X } from './documentWidth'
+import { tokenHighlight } from './highlight'
+import {
+  layoutMinimap,
+  MINIMAP_PAD,
+  minimapSize,
+  rowRuns,
+  type MinimapLayout,
+  type MinimapRow,
+  type MinimapSize,
+  type Span,
+} from './minimapModel'
+
+/**
+ * The minimap, as in VS Code (`editor.minimap`, on by default): the file's text as small blocks at
+ * the right of the editor, left of the scrollbar, colored by syntax where the file is parsed.
+ *
+ * It is a canvas painted from the document's text, since only the lines near the view are in the
+ * page. It lies beside the scroller, over room the scroller keeps free at its end, so wrapped text
+ * never goes under it and a long unwrapped line can be scrolled clear of it. `minimapModel.ts` says
+ * what to draw. The colors are theme tokens, read from the page and read again when the theme on
+ * the root changes. One drawing per frame at most: every cause asks for the same measure.
+ */
+
+const views = new Set<EditorView>()
+
+/** The minimap that holds the room in each view's scroller. */
+const owners = new WeakMap<EditorView, object>()
+
+/** The most letters between two rows that one pass over the syntax tree still covers. */
+const GAP_MAX = 500
+
+/** Says the setting changed. */
+const refresh = StateEffect.define<null>()
+
+/** The theme tokens syntax is colored with, as `highlight.ts` names them. */
+const tokenOf = (color: unknown): string | null =>
+  typeof color === 'string' ? (/^var\(--([\w-]+)\)$/.exec(color)?.[1] ?? null) : null
+
+const highlighter = tagHighlighter(
+  tokenHighlight.specs.flatMap((spec) => {
+    const token = tokenOf(spec.color)
+    return token === null ? [] : [{ tag: spec.tag, class: token }]
+  }),
+)
+
+interface Measured {
+  /** Null when there is no minimap: it is off, or the pane is too narrow. */
+  readonly size: MinimapSize | null
+  readonly right: number
+  readonly bottom: number
+  readonly height: number
+  readonly ratio: number
+  readonly top: number
+  readonly end: number
+}
+
+/** The size the minimap has in this view as it is now, or null for none. */
+function sizeIn(view: EditorView): MinimapSize | null {
+  if (!settings.editor.minimap) return null
+  return minimapSize(view.dom.clientWidth, view.defaultCharacterWidth, pixelRatio())
+}
+
+const pixelRatio = (): number => window.devicePixelRatio || 1
+
+/** The position in lines, from 0, at a height of the document. */
+function linePosition(view: EditorView, height: number): number {
+  const block = view.lineBlockAtHeight(height)
+  const doc = view.state.doc
+  const first = doc.lineAt(block.from).number - 1
+  const past = doc.lineAt(block.to).number
+  const part = block.height > 0 ? Math.min(1, Math.max(0, (height - block.top) / block.height)) : 0
+  return first + part * (past - first)
+}
+
+/** Gives the room the minimap took back to the text. */
+function giveRoomBack(view: EditorView): void {
+  view.scrollDOM.style.paddingInlineEnd = ''
+  view.scrollDOM.style.scrollbarGutter = ''
+}
+
+/**
+ * The colored stretches under the rows, as positions in the document, in order. Rows that lie close
+ * share one pass over the tree; a long line cut short is not walked through to its end.
+ */
+function spansUnder(tree: ReturnType<typeof syntaxTree>, rows: readonly MinimapRow[]): Span[] {
+  const spans: Span[] = []
+  let from = 0
+  let to = -1
+  const pass = (): void => {
+    if (to <= from || tree.length <= from) return
+    highlightTree(
+      tree,
+      highlighter,
+      (start, end, classes) => {
+        const token = classes.slice(classes.lastIndexOf(' ') + 1)
+        spans.push({ from: start, to: end, token })
+      },
+      from,
+      to,
+    )
+  }
+  for (const row of rows) {
+    if (to < 0 || row.from - to > GAP_MAX) {
+      pass()
+      from = row.from
+    }
+    to = row.to
+  }
+  pass()
+  return spans
+}
+
+class Minimap {
+  private readonly view: EditorView
+  private box: HTMLElement | null = null
+  private canvas: HTMLCanvasElement | null = null
+  /** An element no one sees, which turns a token into the color the page gives it. */
+  private probe: HTMLElement | null = null
+  private readonly colors = new Map<string, string>()
+  private wrapped = settings.editor.wordWrap
+  private themes: MutationObserver | null = null
+  private gone = false
+  /** The last rows drawn, for what points at the minimap. */
+  layout: MinimapLayout | null = null
+  /** The room the minimap takes at the right of the scroller, in CSS pixels; 0 for none. */
+  width = 0
+  private readonly onScroll = (): void => {
+    this.measure()
+  }
+
+  constructor(view: EditorView) {
+    this.view = view
+    view.scrollDOM.addEventListener('scroll', this.onScroll, { passive: true })
+    // A theme is put on the root element: its name, its class and the colors a theme file sets.
+    this.themes = new MutationObserver(() => {
+      this.colors.clear()
+      this.measure()
+    })
+    this.themes.observe(view.dom.ownerDocument.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'class', 'style'],
+    })
+    views.add(view)
+    owners.set(view, this)
+    this.measure()
+  }
+
+  update(update: ViewUpdate): void {
+    const wrapped = settings.editor.wordWrap
+    const changed =
+      update.docChanged ||
+      update.geometryChanged ||
+      update.viewportChanged ||
+      update.heightChanged ||
+      wrapped !== this.wrapped ||
+      syntaxTree(update.state) !== syntaxTree(update.startState) ||
+      update.transactions.some((tr) => tr.effects.some((effect) => effect.is(refresh)))
+    this.wrapped = wrapped
+    if (changed) this.measure()
+  }
+
+  destroy(): void {
+    this.gone = true
+    this.view.scrollDOM.removeEventListener('scroll', this.onScroll)
+    this.themes?.disconnect()
+    this.take()
+    views.delete(this.view)
+    if (owners.get(this.view) !== this) return
+    owners.delete(this.view)
+    // A tab switch makes the next minimap at once. The room stays for it, so no line wraps twice.
+    queueMicrotask(() => {
+      if (!owners.has(this.view)) giveRoomBack(this.view)
+    })
+  }
+
+  private measure(): void {
+    this.view.requestMeasure<Measured>({
+      key: this,
+      read: (view) => {
+        const scroller = view.scrollDOM
+        const above = scroller.scrollTop - view.documentPadding.top
+        return {
+          size: sizeIn(view),
+          right: scroller.offsetWidth - scroller.clientWidth,
+          bottom: scroller.offsetHeight - scroller.clientHeight,
+          height: scroller.clientHeight,
+          ratio: pixelRatio(),
+          top: linePosition(view, above),
+          end: linePosition(view, above + scroller.clientHeight),
+        }
+      },
+      write: (measured) => {
+        // A measure asked for before the pane's state was swapped still runs after it.
+        if (!this.gone) this.draw(measured)
+      },
+    })
+  }
+
+  /** Takes the minimap off the page. */
+  private take(): void {
+    this.box?.remove()
+    this.box = null
+    this.canvas = null
+    this.probe = null
+    this.layout = null
+    this.width = 0
+  }
+
+  private add(): { box: HTMLElement; canvas: HTMLCanvasElement } {
+    if (this.box !== null && this.canvas !== null) return { box: this.box, canvas: this.canvas }
+    const box = document.createElement('div')
+    box.className = 'cm-md-minimap'
+    box.dataset.minimap = ''
+    box.setAttribute('aria-hidden', 'true')
+    // A press here moves no focus and selects no text.
+    box.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+    })
+    const canvas = document.createElement('canvas')
+    const probe = document.createElement('span')
+    box.append(canvas, probe)
+    this.view.dom.append(box)
+    this.box = box
+    this.canvas = canvas
+    this.probe = probe
+    this.colors.clear()
+    return { box, canvas }
+  }
+
+  private draw(measured: Measured): void {
+    const { size, ratio } = measured
+    if (size === null || measured.height <= 0) {
+      this.take()
+      giveRoomBack(this.view)
+      return
+    }
+    const { box, canvas } = this.add()
+    this.width = size.width
+    box.style.width = `${String(size.width)}px`
+    box.style.right = `${String(measured.right)}px`
+    box.style.bottom = `${String(measured.bottom)}px`
+    const scroller = this.view.scrollDOM.style
+    scroller.paddingInlineEnd = `calc(${CONTENT_PADDING_X} + ${String(size.width)}px)`
+    // The scrollbar's room stays when a file is too short to scroll, so nothing shifts and the
+    // marks along the scrollbar are not under the minimap.
+    scroller.scrollbarGutter = 'stable'
+
+    const across = size.columns * size.unit
+    const down = Math.max(0, Math.round(measured.height * ratio))
+    // Setting a size clears the canvas, so it is only done when the size changes.
+    if (canvas.width !== across) canvas.width = across
+    if (canvas.height !== down) canvas.height = down
+    canvas.style.width = `${String(across / ratio)}px`
+    canvas.style.height = `${String(down / ratio)}px`
+    canvas.style.marginLeft = `${String(MINIMAP_PAD)}px`
+
+    const rowHeight = size.unit * 2
+    const state = this.view.state
+    const layout = layoutMinimap(state.doc, {
+      top: measured.top,
+      bottom: measured.end,
+      columns: size.columns,
+      wrap: settings.editor.wordWrap,
+      capacity: Math.floor(down / rowHeight),
+    })
+    this.layout = layout
+    const context = canvas.getContext('2d')
+    if (context === null) return
+    context.clearRect(0, 0, across, down)
+    const tree = syntaxTree(state)
+    // A block is a little shorter than its row, so lines stay apart.
+    const block = Math.max(1, rowHeight - Math.max(1, Math.round(size.unit / 2)))
+    let color = ''
+    const spans = spansUnder(tree, layout.rows)
+    let next = 0
+    layout.rows.forEach((row, at) => {
+      if (row.to <= row.from) return
+      while ((spans[next]?.to ?? Infinity) <= row.from) next++
+      const within: Span[] = []
+      for (let i = next; (spans[i]?.from ?? Infinity) < row.to; i++) {
+        const span = spans[i]
+        if (span === undefined) break
+        within.push({ from: span.from - row.from, to: span.to - row.from, token: span.token })
+      }
+      for (const run of rowRuns(state.doc.sliceString(row.from, row.to), within, size.columns)) {
+        const wanted = this.inkOf(run.token ?? 'foreground')
+        if (wanted !== color) {
+          context.fillStyle = wanted
+          color = wanted
+        }
+        context.fillRect(run.column * size.unit, at * rowHeight, run.length * size.unit, block)
+      }
+    })
+  }
+
+  private inkOf(token: string): string {
+    let held = this.colors.get(token)
+    if (held === undefined) {
+      const probe = this.probe
+      if (probe === null) return ''
+      probe.style.color = `var(--${token})`
+      held = getComputedStyle(probe).color
+      this.colors.set(token, held)
+    }
+    return held
+  }
+}
+
+const plugin = ViewPlugin.fromClass(Minimap)
+
+/** The room the minimap takes at the right of a view, in CSS pixels, as the view is now. */
+export function minimapWidth(view: EditorView): number {
+  return view.plugin(plugin) === null ? 0 : (sizeIn(view)?.width ?? 0)
+}
+
+/** A caret brought into view lands left of the minimap. */
+const margins = EditorView.scrollMargins.of((view) => {
+  const width = view.plugin(plugin)?.width ?? 0
+  return width === 0 ? null : { right: width }
+})
+
+const theme = EditorView.baseTheme({
+  '.cm-md-minimap': {
+    position: 'absolute',
+    top: '0',
+    // Over the text scrolled sideways beneath it, which it hides.
+    zIndex: '1',
+    overflow: 'hidden',
+    backgroundColor: 'var(--background)',
+    userSelect: 'none',
+  },
+  '.cm-md-minimap canvas': { display: 'block' },
+  '.cm-md-minimap span': { display: 'none' },
+})
+
+/** The minimap of a document tab. The theme preview does not take it. */
+export function minimap(): Extension {
+  return [plugin, margins, theme]
+}
+
+/** Gives every view that is showing one update, so it asks the setting again. */
+export function refreshMinimap(): void {
+  for (const view of views) view.dispatch({ effects: refresh.of(null) })
+}

@@ -220,6 +220,13 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     control: { kind: 'switch' },
   },
   {
+    key: 'editor.minimap',
+    category: 'editor',
+    label: 'Minimap',
+    description: 'Show the whole file in small at the right of the editor.',
+    control: { kind: 'switch' },
+  },
+  {
     key: 'editor.stickyHeadings',
     category: 'editor',
     label: 'Sticky headings',

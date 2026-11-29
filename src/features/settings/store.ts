@@ -10,6 +10,7 @@ import {
 import { updateContentWidth } from '@/editor/documentWidth'
 import { refreshSourceLanguages } from '@/editor/sourceLanguage'
 import { refreshLineNumbers } from '@/editor/lineNumbers'
+import { refreshMinimap } from '@/editor/minimap'
 import { refreshStickyHeadings } from '@/editor/stickyHeadings'
 import { refreshWordWrap } from '@/editor/wordWrap'
 import type { FileTemplate } from '@/lib/fileTemplate'
@@ -164,8 +165,13 @@ export function applySettingsText(text: string | null): void {
   const wrapped = settings.editor.wordWrap
   const numbered = settings.editor.lineNumbers
   const sticky = settings.editor.stickyHeadings
+  const mapped = settings.editor.minimap
   assignSettings(settingsAfter(settings, parsed))
-  if (settings.editor.stickyHeadings !== sticky) refreshStickyHeadings()
+  if (settings.editor.minimap !== mapped) refreshMinimap()
+  // The sticky headings end where the minimap begins, so they are asked again with it.
+  if (settings.editor.stickyHeadings !== sticky || settings.editor.minimap !== mapped) {
+    refreshStickyHeadings()
+  }
   if (settings.editor.wordWrap !== wrapped) refreshWordWrap()
   if (settings.editor.lineNumbers !== numbered) refreshLineNumbers()
   applyCurrentFontPreset()
