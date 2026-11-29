@@ -3,7 +3,7 @@
 // the keyboard alone, the way a user would, against the browser stand-in for the host.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, type App } from 'vue'
-import { activeDocument, resetDocuments } from '@/documents/store'
+import { activeDocument, openInActivePane, resetDocuments } from '@/documents/store'
 import PaletteHost from '@/features/palette/PaletteHost.vue'
 import { indexStatus } from '@/features/index/status'
 import { commandRows, fileRow, segments } from '@/features/palette/rows'
@@ -19,7 +19,7 @@ import {
   MOCK_THEMES_FOLDER,
   type MockHost,
 } from '@/platform/mock'
-import { clearCommands, registerCommand } from '@/workbench/commands'
+import { clearCommands, registerCommand, setKeybindingOverrides } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { installKeybindings } from '@/workbench/keyboard'
 import { resetWorkbench } from '@/workbench/store'
@@ -804,5 +804,89 @@ describe('Switch Theme opens a list of the themes there are (ISC-395)', () => {
     expect(document.querySelector('[data-palette-summary]')?.textContent).toContain(
       'No theme matches',
     )
+  })
+})
+
+describe('Mod+T opens and closes the theme list (ISC-912, ISC-913)', () => {
+  const ctrlT = { key: 't', code: 'KeyT', ctrlKey: true }
+  const ctrlG = { key: 'g', code: 'KeyG', ctrlKey: true }
+
+  beforeEach(() => {
+    resetSettings()
+    resetSettingsState()
+    resetThemesState()
+  })
+
+  it('opens the theme list from the key, and the key is taken from the page', async () => {
+    await start()
+    const event = press(ctrlT, document.body)
+    await flush()
+    expect(event.defaultPrevented).toBe(true)
+    expect(paletteMode.value).toBe('themes')
+    expect(selectedText()).toBe('Dark In use')
+  })
+
+  it('closes the list on a second press and gives focus back', async () => {
+    await start()
+    const origin = document.createElement('textarea')
+    document.body.append(origin)
+    origin.focus()
+    press(ctrlT, origin)
+    await flush()
+    expect(document.activeElement).toBe(input())
+    press(ctrlT)
+    await flush()
+    expect(paletteMode.value).toBeNull()
+    expect(document.activeElement).toBe(origin)
+  })
+
+  it.each([
+    ['the file picker', ctrlP, 'files'],
+    ['the command palette', ctrlShiftP, 'commands'],
+    ['Go to line', ctrlG, 'line'],
+  ] as const)('switches from %s to the theme list and back', async (_name, key, mode) => {
+    await start()
+    // Go to line needs a tab to jump in.
+    await openInActivePane('/work/readme.md')
+    await flush()
+    press(key, document.body)
+    await flush()
+    expect(paletteMode.value).toBe(mode)
+    press(ctrlT)
+    await flush()
+    expect(paletteMode.value).toBe('themes')
+    press(key)
+    await flush()
+    expect(paletteMode.value).toBe(mode)
+  })
+
+  it('shows the key beside Switch Theme in the command palette', async () => {
+    await start()
+    press(ctrlShiftP, document.body)
+    await flush()
+    await type('switch theme')
+    expect(rowsText()[0]).toBe('Switch Theme Ctrl+T')
+  })
+})
+
+describe('Switch Theme can be rebound (ISC-912)', () => {
+  afterEach(() => {
+    setKeybindingOverrides({})
+  })
+
+  it('answers the new key and no longer the old one', async () => {
+    await start()
+    setKeybindingOverrides({ [COMMAND_IDS.switchTheme]: 'Mod+Shift+M' })
+    expect(press({ key: 't', code: 'KeyT', ctrlKey: true }, document.body).defaultPrevented).toBe(
+      false,
+    )
+    await flush()
+    expect(paletteMode.value).toBeNull()
+    press({ key: 'M', code: 'KeyM', ctrlKey: true, shiftKey: true }, document.body)
+    await flush()
+    expect(paletteMode.value).toBe('themes')
+    press({ key: 'M', code: 'KeyM', ctrlKey: true, shiftKey: true })
+    await flush()
+    expect(paletteMode.value).toBeNull()
   })
 })

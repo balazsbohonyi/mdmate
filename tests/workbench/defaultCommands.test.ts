@@ -124,6 +124,7 @@ describe('the default commands', () => {
       [COMMAND_IDS.zoomIn]: 'Ctrl+=',
       [COMMAND_IDS.zoomOut]: 'Ctrl+-',
       [COMMAND_IDS.zoomReset]: 'Ctrl+0',
+      [COMMAND_IDS.switchTheme]: 'Ctrl+T',
       [COMMAND_IDS.back]: 'Alt+ArrowLeft',
       [COMMAND_IDS.forward]: 'Alt+ArrowRight',
       [COMMAND_IDS.goToLine]: 'Ctrl+G',

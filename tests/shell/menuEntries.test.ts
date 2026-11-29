@@ -212,7 +212,13 @@ describe('the app menu', () => {
         shortcut: 'Ctrl+,',
         disabled: false,
       },
-      { kind: 'item', id: COMMAND_IDS.switchTheme, label: 'Switch Theme', disabled: false },
+      {
+        kind: 'item',
+        id: COMMAND_IDS.switchTheme,
+        label: 'Switch Theme',
+        shortcut: 'Ctrl+T',
+        disabled: false,
+      },
       {
         kind: 'item',
         id: COMMAND_IDS.toggleDevtools,
@@ -252,6 +258,7 @@ describe('the app menu', () => {
       '⌘-',
       '⌘0',
       '⌘,',
+      '⌘T',
     ])
   })
 

@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 893/932
+progress: 895/932
 started: 2026-11-07T00:30:52Z
 updated: 2026-11-29T16:23:35Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1715,8 +1715,8 @@ Why: the look must be yours to change without rebuilding, which is why everythin
 - [x] ISC-800: Monochrome passes the contrast floors and keeps the syntax kinds apart by lightness, or by weight or italic where lightness is not enough.
 - [x] ISC-801: In Monochrome the file-type icons of the sidebar are gray, while images in documents and hex colour squares keep their colours.
 - [x] ISC-802: The owner finds the Monochrome theme right in the real window.
-- [ ] ISC-912: Mod+T runs Switch Theme, is shown beside it in the app menu and the command palette, and can be rebound.
-- [ ] ISC-913: Mod+T with the theme list open closes it and gives focus back; Mod+T switches to the theme list from another picker, and the other pickers’ keys switch from it.
+- [x] ISC-912: Mod+T runs Switch Theme, is shown beside it in the app menu and the command palette, and can be rebound.
+- [x] ISC-913: Mod+T with the theme list open closes it and gives focus back; Mod+T switches to the theme list from another picker, and the other pickers’ keys switch from it.
 
 ### F10 · Image authoring
 Why: screenshots are the most common thing dropped into documentation, and adding one should take a single paste.
@@ -2264,6 +2264,8 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-29: refined: ISC-313 (P9.1-T70). Folder names now bring folder rows, so the claim says that it speaks of files.
 
 ## Verification
+- ISC-912 (2026-11-29, P9.1-T69): `tests/features/palette.test.ts`, `tests/shell/menuEntries.test.ts`, `tests/workbench/defaultCommands.test.ts` (the first and second failed on the old code, 7 tests); real app (release build): Ctrl+T opened the theme list, and the palette and the menu showed Ctrl+T beside Switch Theme.
+- ISC-913 (2026-11-29, P9.1-T69): `tests/features/palette.test.ts`; real app: a second Ctrl+T closed the list with the caret back in the editor, Ctrl+T switched from Go to file and Go to line, Ctrl+P and Ctrl+Shift+P switched from the list, and the text was unchanged.
 - ISC-902 (2026-11-29, P9.1-T68, closed as refined): the drag probe runs of the entry below, 10 MiB fixture in preview after the parse, release build: no backward move in three runs.
 - ISC-904 (2026-11-29): owner review. The owner closed P9.1-T66 and the claims that go with it.
 - ISC-905 (2026-11-29): owner review of the P9.1-T68 build: "Scrolling is working nicely and it's acceptable."

@@ -191,7 +191,7 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 - [x] P9.1-T66: Amber strip for plain source (after T65) — closes ISC-890 to ISC-895, ISC-904 (owner request)
 - [x] P9.1-T67: Exact find count and complete scrollbar marks — closes ISC-896 to ISC-901, ISC-906 to ISC-908 (owner request)
 - [x] P9.1-T68: Scrollbar dragging in large files, time-boxed, last — closes ISC-902, ISC-903, ISC-905 (owner request)
-- [ ] P9.1-T69: Ctrl+T opens and closes the theme list — closes ISC-912, ISC-913 (owner request)
+- [x] P9.1-T69: Ctrl+T opens and closes the theme list — closes ISC-912, ISC-913 (owner request)
 - [ ] P9.1-T70: Folders in Ctrl+P, with folder and file icons (after T69) — closes ISC-914 to ISC-921 (owner request)
 - [ ] P9.1-T71: Minimap drawing, setting and toggle (after T70) — closes ISC-922 to ISC-929 (owner request)
 - [ ] P9.1-T72: Minimap shade, press, drag and wheel (after T71) — closes ISC-930 to ISC-934 (owner request)

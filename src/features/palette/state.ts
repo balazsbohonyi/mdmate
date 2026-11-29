@@ -29,6 +29,7 @@ export const PALETTE_COMMAND_IDS: ReadonlySet<string> = new Set([
 export const PICKER_KEY_IDS: ReadonlySet<string> = new Set([
   ...PALETTE_COMMAND_IDS,
   'navigate.goToLine',
+  'view.switchTheme',
 ])
 
 /**
@@ -50,12 +51,6 @@ export function togglePalette(mode: PaletteMode): void {
           : null
   }
   paletteMode.value = mode
-}
-
-/** Opens a picker from a command: the command palette has already closed, so this opens it fresh. */
-export function openPicker(mode: PaletteMode): void {
-  if (paletteMode.value === mode) return
-  togglePalette(mode)
 }
 
 /**

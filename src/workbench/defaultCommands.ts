@@ -27,7 +27,7 @@ import {
 } from '@/documents/store'
 import { newUntitledTab } from '@/documents/untitled'
 import { canGoBack, canGoForward, goBack, goForward } from '@/documents/history'
-import { openPicker, togglePalette } from '@/features/palette/state'
+import { togglePalette } from '@/features/palette/state'
 import { ensureKeybindingsTemplate } from '@/features/keybindings/store'
 import { flipSetting, isToggleOn } from '@/features/settings/quick'
 import { ensureSettingsTemplate } from '@/features/settings/store'
@@ -391,9 +391,11 @@ export function registerDefaultCommands(): () => void {
       id: COMMAND_IDS.switchTheme,
       group: 'View',
       title: 'Switch Theme',
-      // A pick list of the themes there are; choosing one writes `theme` (features/palette).
+      keybinding: 'Mod+T',
+      // A pick list of the themes there are; choosing one writes `theme` (features/palette). The key
+      // closes the list again.
       run: () => {
-        openPicker('themes')
+        togglePalette('themes')
       },
     }),
     registerCommand({
