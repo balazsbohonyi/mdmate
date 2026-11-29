@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Folder } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { describe, openInActivePane } from '@/documents/store'
 import { indexStatus } from '@/features/index/status'
@@ -10,13 +11,16 @@ import { refreshDevtools } from '@/workbench/devtools'
 import { focusActiveEditor } from '@/workbench/focus'
 import { detectPlatform } from '@/workbench/keybinding'
 import { changeSettingFromCommand } from '@/features/settings/quick'
+import FileIcon from '@/features/tree/FileIcon.vue'
+import { isHiddenByName, showFolderInSidebar } from '@/features/tree/store'
 import { startLineJump } from './lineJump'
-import { commandRows, fileRow, segments, themeRows, type PickRow } from './rows'
+import { commandRows, fileRow, folderRow, segments, themeRows, type PickRow } from './rows'
 import { closePalette, paletteMode, PICKER_KEY_IDS, type PaletteMode } from './state'
 import { reportError } from '@/shell/toasts'
 
 // One box for all the pickers: the file picker (Ctrl+P), the command palette (Ctrl+Shift+P), the
-// theme list and Go to line (Ctrl+G), which has no list. Everything is reachable from the keyboard:
+// theme list and Go to line (Ctrl+G), which has no list. The file picker also finds folders and
+// lists them first; choosing one shows it in the sidebar. Everything is reachable from the keyboard:
 // type to narrow, arrows to move, Enter to choose, Escape to leave. The component loads the first
 // time a picker opens.
 const { mode } = defineProps<{ mode: PaletteMode }>()
@@ -37,9 +41,17 @@ let accepted = false
 // The command list shows whether the developer tools are open, which can change behind its back.
 if (mode === 'commands') void refreshDevtools()
 
+/** The folders the sidebar can show, then the files. A folder the tree hides cannot be shown. */
+function fileRows(found: QuickOpenAnswer): PickRow[] {
+  const folders = found.folders.filter((folder) => !isHiddenByName(folder.path))
+  return [...folders.map(folderRow), ...found.items.map(fileRow)]
+}
+
 const rows = computed<PickRow[]>(() =>
   mode === 'files'
-    ? (answer.value?.items ?? []).map(fileRow)
+    ? answer.value === null
+      ? []
+      : fileRows(answer.value)
     : mode === 'themes'
       ? themeRows(query.value)
       : mode === 'commands'
@@ -51,7 +63,7 @@ const searching = computed(
 )
 
 const TEXTS: Record<PaletteMode, { title: string; placeholder: string }> = {
-  files: { title: 'Go to file', placeholder: 'Type part of a file name' },
+  files: { title: 'Go to file', placeholder: 'Type part of a file or folder name' },
   commands: { title: 'Command palette', placeholder: 'Type the name of a command' },
   themes: { title: 'Switch theme', placeholder: 'Pick a theme' },
   line: { title: 'Go to line', placeholder: 'Line, or line:column' },
@@ -76,14 +88,14 @@ const summary = computed(() => {
     if (mode === 'commands') return 'No command matches'
     if (mode === 'themes') return 'No theme matches'
     if (answer.value !== null && answer.value.indexed === 0) return 'The open folders have no files'
-    return 'No file matches'
+    return 'No file or folder matches'
   }
   return ''
 })
 
 const footer = computed(() => {
   if (mode !== 'files' || answer.value === null) return ''
-  const shown = rows.value.length
+  const shown = answer.value.items.length
   const parts: string[] = []
   if (answer.value.total > shown) parts.push(`${shown} of ${answer.value.total} files`)
   if (answer.value.truncated) parts.push('only the first files of a very large folder are searched')
@@ -92,7 +104,7 @@ const footer = computed(() => {
 
 let sequence = 0
 
-/** Asks the index for the best files. An answer that arrives after a newer question is dropped. */
+/** Asks the index for the matching folders and the best files. An answer that arrives after a newer question is dropped. */
 async function search(keep?: string): Promise<void> {
   const mine = ++sequence
   try {
@@ -101,7 +113,7 @@ async function search(keep?: string): Promise<void> {
     if (mine !== sequence) return
     answer.value = result
     failure.value = null
-    const at = keep === undefined ? -1 : result.items.findIndex((item) => item.path === keep)
+    const at = keep === undefined ? -1 : rows.value.findIndex((row) => row.key === keep)
     selected.value = at >= 0 ? at : 0
   } catch (error) {
     if (mine === sequence) failure.value = `Could not search the files: ${describe(error)}`
@@ -166,15 +178,18 @@ async function accept(at: number): Promise<void> {
   if (row === undefined || row.disabled) return
   closePalette()
   try {
-    if (mode === 'files') {
+    if (row.icon === 'folder') await showFolderInSidebar(row.key)
+    else if (mode === 'files') {
       await openInActivePane(row.key)
       // The tab may already have been the one shown, which wakes no editor (ISC-255).
       focusActiveEditor()
     } else if (mode === 'themes') await changeSettingFromCommand('theme', row.key)
     else await runCommand(row.key)
   } catch (error) {
-    if (mode === 'files') reportError(`Could not open ${row.key}: ${describe(error)}`)
-    else console.error(`Command "${row.key}" failed`, error)
+    if (mode === 'files') {
+      const verb = row.icon === 'folder' ? 'show' : 'open'
+      reportError(`Could not ${verb} ${row.key}: ${describe(error)}`)
+    } else console.error(`Command "${row.key}" failed`, error)
   }
 }
 
@@ -280,7 +295,7 @@ function onKeydown(event: KeyboardEvent): void {
           :aria-selected="index === selected"
           :aria-disabled="row.disabled"
           data-palette-row
-          class="flex items-baseline gap-3 px-3 py-1"
+          class="flex items-baseline gap-3 px-3 py-1 [contain-intrinsic-size:auto_1.75rem] [content-visibility:auto]"
           :class="[
             index === selected ? 'bg-accent text-accent-foreground' : '',
             row.disabled ? 'text-muted-foreground' : '',
@@ -289,6 +304,18 @@ function onKeydown(event: KeyboardEvent): void {
           @click="accept(index)"
         >
           <span class="shrink-0">
+            <Folder
+              v-if="row.icon === 'folder'"
+              data-folder-icon
+              class="mr-1.5 inline-block size-4 align-[-0.2em] text-muted-foreground"
+              :stroke-width="1.5"
+              aria-hidden="true"
+            />
+            <FileIcon
+              v-else-if="row.icon === 'file'"
+              :name="row.label"
+              class="mr-1.5 inline-block align-[-0.2em]"
+            />
             <template
               v-for="(part, at) in segments(row.label, row.labelHits)"
               :key="at"

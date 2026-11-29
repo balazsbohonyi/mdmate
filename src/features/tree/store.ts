@@ -1,4 +1,4 @@
-import { computed, shallowReactive, shallowRef, watch } from 'vue'
+import { computed, nextTick, shallowReactive, shallowRef, watch } from 'vue'
 import {
   describe,
   openInActivePane,
@@ -9,6 +9,7 @@ import { watchIndexStatus } from '@/features/index/status'
 import { settings } from '@/lib/settings'
 import { getHost } from '@/platform'
 import { focusActiveEditor, holdingEditorFocus } from '@/workbench/focus'
+import { showSidebar } from '@/workbench/sidebar'
 import {
   flatten,
   hiddenMatcher,
@@ -186,7 +187,8 @@ export interface ScrollRequest {
   readonly path: string
   /** The root of the copy to scroll to; the first copy when absent. */
   readonly root?: string | undefined
-  readonly kind: 'row' | 'new'
+  /** `folder` is a row that was opened to be looked into: what it holds should show too. */
+  readonly kind: 'row' | 'new' | 'folder'
   readonly n: number
 }
 
@@ -195,7 +197,7 @@ let scrollCount = 0
 
 export function requestScroll(
   path: string,
-  kind: 'row' | 'new' = 'row',
+  kind: ScrollRequest['kind'] = 'row',
   root?: string | null,
 ): void {
   scrollRequest.value = { path, root: root ?? undefined, kind, n: ++scrollCount }
@@ -353,20 +355,47 @@ export async function revealPath(path: string): Promise<void> {
   if (root === undefined) return
   // A row the tree hides has nothing to select or scroll to.
   if (isHiddenByName(path, root)) return
-  const parent = parentPath(path)
+  if (!(await openFoldersAbove(path, root))) return
+  select(path, root)
+  requestScroll(path, 'row', root)
+}
+
+/** Opens the root and every folder between it and `path`; false when the path is not below it. */
+async function openFoldersAbove(path: string, root: string): Promise<boolean> {
   const trail: string[] = []
   for (
-    let folder = parent;
+    let folder = parentPath(path);
     folder !== null && !samePath(folder, root);
     folder = parentPath(folder)
   ) {
     trail.unshift(folder)
-    if (!isInside(folder, root)) return
+    if (!isInside(folder, root)) return false
   }
   await openFolderRow(root, root)
   for (const folder of trail) await openFolderRow(folder, root)
+  return true
+}
+
+/**
+ * Opens a folder with those above it, selects its row and brings it into view with what it holds.
+ * A workspace folder is one too. Does nothing where `revealPath` does nothing.
+ */
+export async function revealFolder(path: string): Promise<void> {
+  const root = rootOf(path)
+  if (root === undefined || isHiddenByName(path, root)) return
+  if (!samePath(path, root) && !(await openFoldersAbove(path, root))) return
+  await openFolderRow(path, root)
   select(path, root)
-  requestScroll(path, 'row', root)
+  requestScroll(path, 'folder', root)
+}
+
+/** Shows a folder in the sidebar, hidden or on another list as it may be, and gives it the keyboard. */
+export async function showFolderInSidebar(path: string): Promise<void> {
+  showSidebar('folders')
+  // The tree has to be on the page before it can hear where to scroll.
+  await nextTick()
+  await revealFolder(path)
+  focusTree()
 }
 
 /**

@@ -187,13 +187,16 @@ describe('file icons (ISC-801)', () => {
     ])
   })
 
-  it('are what the tree marks, and only the tree draws them', () => {
+  it('are what the icon marks, and only the tree and Ctrl+P draw them', () => {
     const sources = readdirSync(resolve(root, 'src'), { recursive: true, encoding: 'utf8' })
       .map((file) => file.replaceAll('\\', '/'))
       .filter((file) => /\.(vue|ts)$/.test(file))
     const holding = (pattern: RegExp): string[] =>
       sources.filter((file) => pattern.test(readFileSync(resolve(root, 'src', file), 'utf8')))
     expect(holding(/data-file-icon/)).toEqual(['features/tree/FileIcon.vue'])
-    expect(holding(/import FileIcon from/)).toEqual(['features/tree/FileTree.vue'])
+    expect(holding(/import FileIcon from/).sort()).toEqual([
+      'features/palette/PaletteHost.vue',
+      'features/tree/FileTree.vue',
+    ])
   })
 })

@@ -10,7 +10,7 @@ import { commandRows, fileRow, segments } from '@/features/palette/rows'
 import { closePalette, paletteMode } from '@/features/palette/state'
 import { resetSettingsState } from '@/features/settings/store'
 import { loadThemes, resetThemesState } from '@/features/themes/store'
-import { resetSettings, settings } from '@/lib/settings'
+import { cloneSettings, DEFAULT_SETTINGS, resetSettings, settings } from '@/lib/settings'
 import { setHost } from '@/platform'
 import { IDLE_INDEX } from '@/platform/indexStatus'
 import {
@@ -19,12 +19,29 @@ import {
   MOCK_THEMES_FOLDER,
   type MockHost,
 } from '@/platform/mock'
+import FileTree from '@/features/tree/FileTree.vue'
+import { fileIconFor } from '@/features/tree/fileIcons'
+import {
+  expandedFolderPaths,
+  resetTree,
+  restoreWorkspace,
+  scrollRequest,
+  selectedPath,
+} from '@/features/tree/store'
 import { clearCommands, registerCommand, setKeybindingOverrides } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { installKeybindings } from '@/workbench/keyboard'
+import {
+  resetSidebar,
+  showSidebar,
+  sidebarPanel,
+  sidebarVisible,
+  toggleSidebar,
+} from '@/workbench/sidebar'
 import { resetWorkbench } from '@/workbench/store'
 import { parseJsonc } from '../helpers/jsonc'
 import { toasts } from '../helpers/toasts'
+import { tooltipApp } from '../helpers/tooltips'
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -150,7 +167,8 @@ describe('Ctrl+P finds a file by a partial name (ISC-130)', () => {
     await start()
     press(ctrlP, document.body)
     await flush()
-    await type('pln')
+    // Letters no folder has in order: `pln` alone would also find the folder `planning`.
+    await type('pln.md')
     expect(rowsText()[0]).toBe('plan.md notes')
     press({ key: 'Enter' })
     await flush()
@@ -222,7 +240,7 @@ describe('Ctrl+P finds a file by a partial name (ISC-130)', () => {
     await type('zzzq')
     expect(rowsText()).toEqual([])
     expect(document.querySelector('[data-palette-summary]')?.textContent).toContain(
-      'No file matches',
+      'No file or folder matches',
     )
     press({ key: 'Enter' })
     await flush()
@@ -279,6 +297,7 @@ describe('Ctrl+P finds a file by a partial name (ISC-130)', () => {
       quickOpenQuery: (query: string) => {
         asked.push(query)
         return Promise.resolve({
+          folders: [],
           items: [{ path: '/work/a.md', rel: 'a.md', nameStart: 0, matches: [] }],
           total: 1,
           indexed: 1,
@@ -300,6 +319,7 @@ describe('Ctrl+P finds a file by a partial name (ISC-130)', () => {
     const patched: MockHost = Object.assign(createMockHost({ files: FILES, roots: ['/work'] }), {
       quickOpenQuery: () =>
         Promise.resolve({
+          folders: [],
           items: names.map((name) => ({
             path: '/work/' + name,
             rel: name,
@@ -888,5 +908,158 @@ describe('Switch Theme can be rebound (ISC-912)', () => {
     press({ key: 'M', code: 'KeyM', ctrlKey: true, shiftKey: true })
     await flush()
     expect(paletteMode.value).toBeNull()
+  })
+})
+
+describe('folders in Ctrl+P (ISC-914, ISC-918 to ISC-921)', () => {
+  const NESTED: Record<string, string> = {
+    '/work/ai-docs/project.md': '#\n',
+    '/work/ai-docs/phases/plan.md': '#\n',
+    '/work/ai-docs/notes.json': '{}',
+    '/work/projects/app/main.ts': 'x\n',
+    '/work/secret/phases.md': '#\n',
+    '/work/readme.md': '#\n',
+  }
+
+  /** The sidebar's tree beside the picker, drawn only while the shell would draw it. */
+  const WithTree = () => [
+    sidebarVisible.value && sidebarPanel.value === 'folders' ? h(FileTree) : null,
+    h(Shell),
+  ]
+
+  async function open(files: Record<string, string> = NESTED, roots = ['/work']): Promise<void> {
+    await start(files, createMockHost({ files, roots }))
+    mounted?.app.unmount()
+    mounted?.root.remove()
+    const root = document.createElement('div')
+    document.body.append(root)
+    const app = tooltipApp(WithTree)
+    app.mount(root)
+    mounted = { app, root }
+    await restoreWorkspace([], [])
+    await flush()
+  }
+
+  async function ask(text: string): Promise<void> {
+    press(ctrlP, document.body)
+    await flush()
+    await type(text)
+  }
+
+  const rowElements = (): HTMLElement[] => [
+    ...document.querySelectorAll<HTMLElement>('[data-palette-row]'),
+  ]
+  const isFolder = (row: HTMLElement): boolean => row.querySelector('[data-folder-icon]') !== null
+  const folderTexts = (): string[] => rowElements().filter(isFolder).map(rowText)
+
+  beforeEach(() => {
+    resetTree()
+    resetSidebar()
+    Object.assign(settings.workspace, cloneSettings(DEFAULT_SETTINGS).workspace)
+  })
+
+  afterEach(() => {
+    resetTree()
+    resetSidebar()
+  })
+
+  it('lists the matching folders above the files, each with the folder icon', async () => {
+    await open()
+    await ask('phases')
+    // The browser stand-in also takes files by letters along their path; the Rust tests hold the
+    // rules for which files match.
+    expect(rowElements().map(isFolder)).toEqual([true, false, false])
+    expect(rowsText()).toEqual(['phases ai-docs', 'phases.md secret', 'plan.md ai-docs/phases'])
+    expect(selectedText()).toBe('phases ai-docs')
+  })
+
+  it('lists a folder named with a closing slash, then what is inside it, then files', async () => {
+    await open()
+    await ask('ai-docs/')
+    expect(folderTexts()).toEqual(['ai-docs', 'phases ai-docs'])
+    expect(rowElements().map(isFolder)).toEqual([true, true, false, false, false])
+  })
+
+  it('lists no folder while nothing is typed', async () => {
+    await open()
+    press(ctrlP, document.body)
+    await flush()
+    expect(rowElements().some(isFolder)).toBe(false)
+  })
+
+  it('gives each file row the icon the sidebar gives its type', async () => {
+    await open()
+    await ask('ai-docs/')
+    const icons = rowElements()
+      .filter((row) => !isFolder(row))
+      .map((row) => [
+        row.querySelector('[data-file-icon]')?.getAttribute('data-file-icon'),
+        fileIconFor(rowText(row).split(' ')[0] ?? ''),
+      ])
+    expect(icons).toHaveLength(3)
+    for (const [drawn, wanted] of icons) expect(drawn).toBe(wanted)
+    expect(new Set(icons.map(([drawn]) => drawn)).size).toBeGreaterThan(1)
+  })
+
+  it('lists every matching folder while the files stop at 50', async () => {
+    const many: Record<string, string> = {}
+    for (let i = 0; i < 80; i++) many[`/work/note${String(i).padStart(2, '0')}/note.md`] = 'x\n'
+    await open(many)
+    await ask('note')
+    expect(folderTexts()).toHaveLength(80)
+    expect(rowElements()).toHaveLength(130)
+    expect(document.querySelector('[data-palette-footer]')?.textContent).toContain('50 of 80 files')
+  })
+
+  it('offers no folder the tree hides, and still its files', async () => {
+    await open()
+    settings.workspace.hiddenNames = ['secret']
+    await ask('secret/')
+    expect(folderTexts()).toEqual([])
+    expect(rowsText()).toEqual(['phases.md secret'])
+  })
+
+  it('says that no file or folder matches', async () => {
+    await open()
+    await ask('zzzq')
+    expect(rowsText()).toEqual([])
+    expect(document.querySelector('[data-palette-summary]')?.textContent).toContain(
+      'No file or folder matches',
+    )
+  })
+
+  it.each([
+    ['hidden', () => toggleSidebar()],
+    ['showing the search', () => showSidebar('search')],
+  ])('shows a chosen folder in the sidebar when it was %s', async (_name, before) => {
+    await open()
+    before()
+    await flush()
+    await ask('phases')
+    press({ key: 'Enter' })
+    await flush()
+    expect(paletteMode.value).toBeNull()
+    expect(activeDocument()).toBeUndefined()
+    expect(sidebarVisible.value).toBe(true)
+    expect(sidebarPanel.value).toBe('folders')
+    expect(expandedFolderPaths.value).toEqual(
+      expect.arrayContaining(['/work', '/work/ai-docs', '/work/ai-docs/phases']),
+    )
+    expect(selectedPath.value).toBe('/work/ai-docs/phases')
+    expect(scrollRequest.value).toMatchObject({ path: '/work/ai-docs/phases', kind: 'folder' })
+    expect(document.activeElement).toBe(document.querySelector('[data-file-tree]'))
+    expect(document.body.textContent).toContain('plan.md')
+  })
+
+  it('opens and selects a workspace folder chosen among several', async () => {
+    const files = { '/alpha/a.md': 'a', '/beta/b.md': 'b' }
+    await open(files, ['/alpha', '/beta'])
+    await ask('beta')
+    expect(folderTexts()).toEqual(['beta'])
+    press({ key: 'Enter' })
+    await flush()
+    expect(selectedPath.value).toBe('/beta')
+    expect(expandedFolderPaths.value).toContain('/beta')
+    expect(document.activeElement).toBe(document.querySelector('[data-file-tree]'))
   })
 })

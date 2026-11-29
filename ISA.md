@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 895/932
+progress: 903/932
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T16:23:35Z
+updated: 2026-11-29T17:17:26Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -869,7 +869,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-798 | bash | list the themes, pick it, base a theme on it and resolve System | present everywhere, System unchanged | pnpm test:web tests/lib/themes.test.ts tests/styles/themes.test.ts | derived: reported-by-owner | | |
 | ISC-799 | bash | read the chroma of every token | zero chroma outside the listed signals, low chroma for the faint ones | pnpm test:web tests/styles/monochrome.test.ts | derived: reported-by-owner | | |
 | ISC-800 | bash | run the contrast pairs and compare the syntax tokens | floors met and no two kinds drawn the same | pnpm test:web tests/styles/themes.test.ts tests/styles/monochrome.test.ts | derived: reported-by-owner | | |
-| ISC-801 | bash | read the style rules under the theme | the filter applies to tree icons in that theme only | pnpm test:web tests/styles/monochrome.test.ts | derived: reported-by-owner | | |
+| ISC-801 | bash | read the style rules under the theme | the filter applies to the file-type icons in that theme only, and only the tree and Ctrl+P draw them | pnpm test:web tests/styles/monochrome.test.ts | derived: reported-by-owner |  |  |
 | ISC-802 | manual | the owner works in it | the owner finds it right | Owner review in the real window | derived: reported-by-owner | | |
 | ISC-803 | bash | delete a link to a folder inside the workspace and one to a folder outside it | the bin gets each link and both folders keep their files | pnpm test:rust delete_entry_removes_a_link | derived: file-management | critical | |
 | ISC-805 | screenshot | open each over a scrolled document with sticky headings and line numbers, and hit-test where they overlap | every sampled point of the overlap shows the overlay | pnpm test:web tests/editor/stickyHeadings.test.ts; hit test in pnpm dev | derived: reported-by-owner | | |
@@ -1713,7 +1713,7 @@ Why: the look must be yours to change without rebuilding, which is why everythin
 - [x] ISC-798: A built-in dark theme Monochrome can be picked in Settings and Switch Theme and used as the base of a user theme, and the System choice stays Dark or Light.
 - [x] ISC-799: Monochrome declares every token, all of them gray except the error red and faint tints for the git statuses, warning, success and the strip under a large file.
 - [x] ISC-800: Monochrome passes the contrast floors and keeps the syntax kinds apart by lightness, or by weight or italic where lightness is not enough.
-- [x] ISC-801: In Monochrome the file-type icons of the sidebar are gray, while images in documents and hex colour squares keep their colours.
+- [x] ISC-801: In Monochrome the file-type icons, in the sidebar and in Ctrl+P, are gray, while images in documents and hex colour squares keep their colours.
 - [x] ISC-802: The owner finds the Monochrome theme right in the real window.
 - [x] ISC-912: Mod+T runs Switch Theme, is shown beside it in the app menu and the command palette, and can be rebound.
 - [x] ISC-913: Mod+T with the theme list open closes it and gives focus back; Mod+T switches to the theme list from another picker, and the other pickers’ keys switch from it.
@@ -1951,14 +1951,14 @@ Why: a large workspace stays quick to search only when mdmate keeps a list of it
 - [x] ISC-321: A rename or move reads files for links only in the workspace roots that hold the file (all of them when roots lie inside one another), so another workspace is neither read nor changed; Find File References looks in the same roots, and in every root for a file no root holds.
 - [x] ISC-704: The bar of the indexing status in the status bar is drawn in the primary colour, its track is unchanged, and the primary colour reads at 3:1 or more on the status bar in Dark, Light and Sepia.
 - [x] ISC-705: The owner finds the indexing bar in the primary colour in the real window during an index run, in Dark, Light and Sepia.
-- [ ] ISC-914: Ctrl+P lists the folders that match what was typed above the matching files, each with the sidebar’s folder icon.
-- [ ] ISC-915: Ctrl+P matches folders as it matches files, judged among folders: with no slash against the folder’s own name, with a slash against its path, and by letters in order only when no folder holds the typed run.
-- [ ] ISC-916: A Ctrl+P query ending in a slash lists the folder it names, then the folders inside it, then the files.
-- [ ] ISC-917: An empty Ctrl+P box lists files only.
-- [ ] ISC-918: Ctrl+P lists every matching folder, with no cap, and keeps the files to their limit of 50.
-- [ ] ISC-919: Anti: Ctrl+P offers no folder that holds no listed file, is excluded from the index or is hidden by the tree.
-- [ ] ISC-920: Choosing a folder in Ctrl+P shows the sidebar on Folders, hidden or not, opens that folder and those above it, selects its row, scrolls to it and gives it the keyboard.
-- [ ] ISC-921: Each file row of Ctrl+P has the sidebar’s icon for its type.
+- [x] ISC-914: Ctrl+P lists the folders that match what was typed above the matching files, each with the sidebar’s folder icon.
+- [x] ISC-915: Ctrl+P matches folders as it matches files, judged among folders: with no slash against the folder’s own name, with a slash against its path, and by letters in order only when no folder holds the typed run.
+- [x] ISC-916: A Ctrl+P query ending in a slash lists the folder it names, then the folders inside it, then the files.
+- [x] ISC-917: An empty Ctrl+P box lists files only.
+- [x] ISC-918: Ctrl+P lists every matching folder, with no cap, and keeps the files to their limit of 50.
+- [x] ISC-919: Anti: Ctrl+P offers no folder that holds no listed file, is excluded from the index or is hidden by the tree.
+- [x] ISC-920: Choosing a folder in Ctrl+P shows the sidebar on Folders, hidden or not, opens that folder and those above it, selects its row, scrolls to it and gives it the keyboard.
+- [x] ISC-921: Each file row of Ctrl+P has the sidebar’s icon for its type.
 
 ### F14 · Git status in the tree
 Why: a folder of projects is easier to read when new, changed and ignored files show in the tree itself, with no separate staging view.
@@ -2262,8 +2262,15 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-29: refined: ISC-902 (P9.1-T68, after the owner’s review). The claim now covers a parsed file, so `progress` goes from 890/906 to 893/906 with ISC-904 and ISC-905. A file still being parsed can step back a little (1 to 199 characters in the fixture, up to about 20,000 in a copy of the owner’s file); the owner accepted the dragging as it is, so no claim is opened for that case.
 - 2026-11-29: P9.1-T69 to T73 added (owner request, grilled and agreed the same day). Claims ISC-912 to ISC-937 are written now, open, so `progress` goes from 893/906 to 893/932. Choices: the minimap is painted from the text and not copied from the page, since only the lines near the view are in the page (36 of 161,774 for a 10 MiB file) ❌ DEAD END: the cloned-page minimap of the KnowledgeBase viewer. A long line takes several rows with word wrap on, as in VS Code; it is on by default; its one setting is on or off. Folder rows of Ctrl+P have no cap, and empty folders are left out, since the index holds files only. Ctrl+Shift+T stays free for reopening a closed tab.
 - 2026-11-29: refined: ISC-313 (P9.1-T70). Folder names now bring folder rows, so the claim says that it speaks of files.
+- 2026-11-29: refined: ISC-801 (P9.1-T70). Ctrl+P file rows draw the sidebar’s icons (ISC-921), so the gray of Monochrome reaches them too; the claim names both places.
 
 ## Verification
+- ISC-914 (2026-11-29, P9.1-T70): `tests/features/palette.test.ts`; Real app, Windows 11 release build: `ai-docs/` listed five folders with the folder icon above five files.
+- ISC-915, ISC-916, ISC-917 (2026-11-29, P9.1-T70): `pnpm test:rust quick::` (42 passed; the folder tests failed against an empty folder list); real app: `ai-docs/` gave the folder, the folders inside it, then files, and an empty box gave no folder.
+- ISC-918 (2026-11-29, P9.1-T70): `pnpm test:rust quick::`, `tests/features/palette.test.ts` (80 folder rows and 50 file rows); real app on 100,000 files: 1,100 folder rows beside 50 files. ISC-291 still holds: `pnpm perf quick-open-query`, p95 13.5 ms (Windows).
+- ISC-919 (2026-11-29, P9.1-T70): `pnpm test:rust quick::` (excluded and empty folders), `tests/features/palette.test.ts` (a hidden name); real app: an empty and an excluded folder were not offered, nor a folder named in `workspace.hiddenNames`, whose file still was.
+- ISC-920 (2026-11-29, P9.1-T70): `tests/features/palette.test.ts`, `tests/features/tree.test.ts`; real app: with the sidebar hidden, and from the Search list, Enter showed the tree with the folder open, selected, in view and focused (Down moved on from it), a workspace folder too, with no tab opened.
+- ISC-921 (2026-11-29, P9.1-T70): `tests/features/palette.test.ts`; real app: Markdown, Vue, TypeScript and CSS rows drew their icons, gray in Monochrome.
 - ISC-912 (2026-11-29, P9.1-T69): `tests/features/palette.test.ts`, `tests/shell/menuEntries.test.ts`, `tests/workbench/defaultCommands.test.ts` (the first and second failed on the old code, 7 tests); real app (release build): Ctrl+T opened the theme list, and the palette and the menu showed Ctrl+T beside Switch Theme.
 - ISC-913 (2026-11-29, P9.1-T69): `tests/features/palette.test.ts`; real app: a second Ctrl+T closed the list with the caret back in the editor, Ctrl+T switched from Go to file and Go to line, Ctrl+P and Ctrl+Shift+P switched from the list, and the text was unchanged.
 - ISC-902 (2026-11-29, P9.1-T68, closed as refined): the drag probe runs of the entry below, 10 MiB fixture in preview after the parse, release build: no backward move in three runs.

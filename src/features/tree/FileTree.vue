@@ -139,9 +139,17 @@ watch(scrollRequest, async (request) => {
   if (element === null || index === -1) return
   const top = index * ROW_HEIGHT
   const height = element.clientHeight > 0 ? element.clientHeight : viewportHeight.value
+  // A folder that was opened to be looked into shows as much of what it holds as fits under it.
+  let bottom = top + ROW_HEIGHT
+  if (request.kind === 'folder') {
+    const depth = treeRows.value[index]?.depth ?? 0
+    let end = index + 1
+    while ((treeRows.value[end]?.depth ?? -1) > depth) end++
+    bottom = Math.min(end * ROW_HEIGHT, top + height)
+  }
   let next = element.scrollTop
   if (top < next) next = top
-  else if (top + ROW_HEIGHT > next + height) next = top + ROW_HEIGHT - height
+  else if (bottom > next + height) next = bottom - height
   if (next !== element.scrollTop) element.scrollTop = next
   scrollTop.value = next
 })

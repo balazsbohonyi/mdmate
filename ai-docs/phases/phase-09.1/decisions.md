@@ -877,3 +877,22 @@ ISC-765's probe passed in the full web run (214 files, 4621 tests). `pnpm check`
 - **Kept.** ISC-903, ISC-910 and ISC-911 close. **ISC-902 stays open** for the owner: it holds on the claims' case and fails on a file still being parsed. ISC-905 is the owner's review, so the task stays open.
 - **Owner review (2026-11-29):** "Scrolling is working nicely and it's acceptable." T68 and T66 are closed, with ISC-904 and ISC-905. ISC-902 is narrowed to a parsed file and closed; the small backward moves in a file still being parsed are accepted.
 - Time box: started 12:32, work finished about 13:50 (+02:00), inside the four hours.
+
+## P9.1-T70: folders in Ctrl+P (2026-11-29)
+
+- The folders are derived from the indexed paths on each query; the index and its cache are unchanged. A root still being read lists the folders found so far.
+- With several folders open, a folder that only holds another workspace folder is not listed under the outer one: the inner root's files belong to the inner root, which is listed by name.
+- A revealed folder scrolls so that as much of what it holds shows as fits, not just its row (`ScrollRequest` kind `folder`). The plan asked for the row in view only.
+- ISC-801's probe named the tree as the only place that draws the file icons; Ctrl+P draws them now, and the claim says so.
+- No cap on folder rows, as the owner asked. Release build, 100,000 files in 1,100 folders, Windows 11, from the input event to the frame after the list changed (median of 5):
+
+| Typed | Folder rows | Before | With off-screen rows not laid out |
+| --- | --- | --- | --- |
+| `s` | 1,000 | 101 ms | 72 ms |
+| `sub` | 1,000 | 83 ms | 59 ms |
+| `/` | 1,100 | 109 ms | 86 ms |
+| `a` | 100 | 37 ms | 36 ms |
+| `note` | 0 | 21 ms | 22 ms |
+
+  The second column is what ships (`content-visibility: auto` on each row). An arrow key on 1,000 rows took 7 to 11 ms. `pnpm perf quick-open-query`: p95 13.5 ms against 50.
+- With that style, on 1,050 rows, the selected row stayed inside the list through wrapping at both ends, paging and 40 arrow presses, at the default zoom and zoomed in four steps.

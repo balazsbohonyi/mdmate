@@ -1,4 +1,4 @@
-//! Ctrl+P: the files of the workspace index, found by a few typed letters.
+//! Ctrl+P: the folders and files of the workspace index, found by a few typed letters.
 //!
 //! The index is `workspace::index`'s: every file under the roots, kept up to date in the
 //! background. A query here only reads it. Opening the picker walks nothing and builds nothing, so a
@@ -13,12 +13,18 @@
 //! What is listed is what the index holds: every file except those under a folder on the built-in
 //! exclusion list (`crate::fs::exclude`), at any depth. The tree hides nothing; this does. While a
 //! root is read for the first time, the files found so far are offered.
+//!
+//! The index holds files only, so the folders are those on the way to a listed file: an empty or an
+//! excluded folder is never one. They are matched by the same rules, judged among folders, and all
+//! that match are answered. A query that ends in a slash lists the folders it names first, then the
+//! folders inside them.
 
 use crate::access::display_path;
 use crate::documents::AppState;
 use crate::workspace::index::{FileEntry, Listing, abs_of, fold};
 use serde::Serialize;
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicUsize, Ordering as Atomic};
 
 /// The longest query that is matched; the rest is ignored.
@@ -33,13 +39,13 @@ const PARALLEL_FROM: usize = 40_000;
 /// The most workers a query uses.
 const MAX_WORKERS: usize = 8;
 
-/// One result.
+/// One result: a file, or a folder.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Item {
-    /// The file, as people read paths; the page opens it as a tree row does.
+    /// Where it is, as people read paths; the page opens it as a tree row does.
     pub(crate) path: String,
     pub(crate) rel: String,
-    /// Where the file's name starts in `rel`, in UTF-16 units like `matches`.
+    /// Where its own name starts in `rel`, in UTF-16 units like `matches`.
     #[serde(rename = "nameStart")]
     pub(crate) name_start: usize,
     /// The letters of `rel` that matched, as UTF-16 offsets.
@@ -49,6 +55,8 @@ pub(crate) struct Item {
 /// The best results for a query.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct Answer {
+    /// Every folder that matched, best first. They are shown above the files and have no limit.
+    pub(crate) folders: Vec<Item>,
     pub(crate) items: Vec<Item>,
     /// How many files matched, of which `items` holds the best.
     pub(crate) total: usize,
@@ -99,13 +107,34 @@ impl Hay {
         self.rel.clear();
         self.rel.extend(list.prefix.chars());
         self.rel.extend(entry.rel.chars());
-        self.folded.clear();
-        self.folded.extend(self.rel.iter().map(|c| fold(*c)));
+        self.finish(false);
+    }
+
+    /// Fills in a folder, `dir` below the root of `list` (empty for the root itself), ending in a
+    /// slash when the query has one to match.
+    fn fill_folder(&mut self, list: &Listing<'_>, dir: &str, slash: bool) {
+        self.rel.clear();
+        if dir.is_empty() {
+            self.rel.extend(list.prefix.trim_end_matches('/').chars());
+        } else {
+            self.rel.extend(list.prefix.chars());
+            self.rel.extend(dir.chars());
+        }
+        self.finish(slash);
+    }
+
+    /// Finds the name in the letters of `rel`, adds the closing slash if asked, and folds them.
+    fn finish(&mut self, slash: bool) {
         self.name_start = self
             .rel
             .iter()
             .rposition(|c| *c == '/')
             .map_or(0, |slash| slash + 1);
+        if slash {
+            self.rel.push('/');
+        }
+        self.folded.clear();
+        self.folded.extend(self.rel.iter().map(|c| fold(*c)));
     }
 }
 
@@ -420,11 +449,134 @@ fn matches(lists: &[Listing<'_>], q: Query<'_>) -> Vec<Candidate> {
     })
 }
 
-/// The best `limit` files of these lists for what was typed. Spaces in the query are ignored, and
+/// Every folder that holds a listed file, once each, as its list and its path below that root. A
+/// workspace folder is one of them (with an empty path) when several are open, as its name then
+/// leads the paths.
+fn folders_of<'a>(lists: &'a [Listing<'_>]) -> Vec<(usize, &'a str)> {
+    let mut found = Vec::new();
+    for (at, list) in lists.iter().enumerate() {
+        if !list.prefix.is_empty() && !list.entries.is_empty() {
+            found.push((at, ""));
+        }
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut last = "";
+        for entry in list.entries {
+            let Some((mut dir, _)) = entry.rel.rsplit_once('/') else {
+                continue;
+            };
+            // The files of one folder mostly follow one another.
+            if dir == last {
+                continue;
+            }
+            last = dir;
+            while seen.insert(dir) {
+                found.push((at, dir));
+                let Some((above, _)) = dir.rsplit_once('/') else {
+                    break;
+                };
+                dir = above;
+            }
+        }
+    }
+    found
+}
+
+/// A folder that matched, and what puts it in its place.
+struct FolderHit {
+    /// The typed text, ending in a slash, is the end of this folder's path.
+    named: bool,
+    points: i32,
+    item: Item,
+}
+
+/// The folders among `all` that match.
+fn score_folders(lists: &[Listing<'_>], all: &[(usize, &str)], q: Query<'_>) -> Vec<FolderHit> {
+    let mut scratch = Scratch::default();
+    let mut at = Vec::new();
+    let mut found = Vec::new();
+    for &(list, dir) in all {
+        let one = &lists[list];
+        scratch.hay.fill_folder(one, dir, !q.name_only);
+        let begin = q.from(&scratch.hay);
+        let start = if q.literal {
+            let hay = &scratch.hay;
+            let Some(start) = literal_start(&hay.rel[begin..], &hay.folded[begin..], q.folded)
+            else {
+                continue;
+            };
+            Some(begin + start)
+        } else {
+            None
+        };
+        at.clear();
+        let Some(points) = score(q.folded, q.typed, &mut scratch, begin, Some(&mut at)) else {
+            continue;
+        };
+        if let Some(start) = start {
+            at.clear();
+            at.extend(start..start + q.folded.len());
+        }
+        let named =
+            q.literal && q.folded.ends_with(&['/']) && scratch.hay.folded.ends_with(q.folded);
+        // The closing slash was only there to be matched: it is no letter of the row.
+        let shown = scratch.hay.rel.len() - usize::from(!q.name_only);
+        let rel = &scratch.hay.rel[..shown];
+        let offsets = utf16_offsets(rel);
+        let path = if dir.is_empty() {
+            display_path(one.root)
+        } else {
+            display_path(&abs_of(one.root, dir))
+        };
+        found.push(FolderHit {
+            named,
+            points,
+            item: Item {
+                path,
+                rel: rel.iter().collect(),
+                name_start: offsets[scratch.hay.name_start],
+                matches: at
+                    .iter()
+                    .filter(|&&c| c < shown)
+                    .map(|&c| offsets[c])
+                    .collect(),
+            },
+        });
+    }
+    found
+}
+
+/// Every folder that matches, best first: the named ones, then more points, the shorter path, and
+/// path order. The text as one unbroken run is asked for first, among folders alone.
+fn matching_folders(lists: &[Listing<'_>], q: Query<'_>) -> Vec<Item> {
+    let all = folders_of(lists);
+    let mut found = score_folders(lists, &all, q);
+    if found.is_empty() {
+        found = score_folders(
+            lists,
+            &all,
+            Query {
+                literal: false,
+                ..q
+            },
+        );
+    }
+    found.sort_by_cached_key(|hit| {
+        let folded: String = hit.item.rel.chars().map(fold).collect();
+        (
+            Reverse(hit.named),
+            Reverse(hit.points),
+            hit.item.rel.chars().count(),
+            folded,
+        )
+    });
+    found.into_iter().map(|hit| hit.item).collect()
+}
+
+/// The folders and the best `limit` files of these lists for what was typed. Spaces in the query are ignored, and
 /// case does not matter. A query with no slash is looked for in file names only; one with a slash
 /// (a backslash counts as one) in the whole path. The typed text must appear as one unbroken run;
 /// only when no file has it are files with the letters in order listed. An empty query lists files
-/// in path order.
+/// in path order and no folder.
 pub(crate) fn search(lists: &[Listing<'_>], cut: bool, typed: &str, limit: usize) -> Answer {
     let typed: Vec<char> = typed
         .chars()
@@ -439,6 +591,11 @@ pub(crate) fn search(lists: &[Listing<'_>], cut: bool, typed: &str, limit: usize
         folded: &query,
         name_only: !typed.contains(&'/'),
         literal: true,
+    };
+    let folders = if query.is_empty() {
+        Vec::new()
+    } else {
+        matching_folders(lists, how)
     };
     let mut found: Vec<Candidate> = if query.is_empty() {
         lists
@@ -508,6 +665,7 @@ pub(crate) fn search(lists: &[Listing<'_>], cut: bool, typed: &str, limit: usize
         })
         .collect();
     Answer {
+        folders,
         items,
         total,
         indexed,
@@ -515,7 +673,7 @@ pub(crate) fn search(lists: &[Listing<'_>], cut: bool, typed: &str, limit: usize
     }
 }
 
-/// The best `limit` files for a query, from the workspace index. Reads the index where it is; never
+/// The folders and the best `limit` files for a query, from the workspace index. Reads the index where it is; never
 /// walks the disk.
 pub(crate) fn query(state: &AppState, typed: &str, limit: usize) -> Answer {
     state
@@ -871,6 +1029,160 @@ mod tests {
         assert_eq!(answer.items[1].name_start, 4);
     }
 
+    // ---- folders
+
+    fn folders(answer: &Answer) -> Vec<&str> {
+        answer.folders.iter().map(|i| i.rel.as_str()).collect()
+    }
+
+    #[test]
+    fn folders_that_match_are_answered_beside_the_files() {
+        let index = of(&[
+            "ai-docs/project.md",
+            "ai-docs/phases/plan.md",
+            "src/docs.rs",
+            "src/main.rs",
+        ]);
+        let answer = index.search("docs", 10);
+        assert_eq!(folders(&answer), ["ai-docs"]);
+        assert_eq!(names(&answer), ["src/docs.rs"]);
+    }
+
+    #[test]
+    fn without_a_slash_a_folder_is_found_by_its_own_name_only() {
+        // `docs/phases` holds "docs" only through the folder above it.
+        let index = of(&["docs/phases/plan.md", "a/mydocs/x.md"]);
+        let answer = index.search("docs", 10);
+        let mut found = folders(&answer);
+        found.sort_unstable();
+        assert_eq!(found, ["a/mydocs", "docs"]);
+    }
+
+    #[test]
+    fn with_a_slash_a_folder_is_found_by_its_path() {
+        let index = of(&["docs/phases/plan.md", "other/phases/x.md"]);
+        assert_eq!(folders(&index.search("docs/ph", 10)), ["docs/phases"]);
+        assert_eq!(folders(&index.search("docs\\ph", 10)), ["docs/phases"]);
+    }
+
+    #[test]
+    fn folders_have_letters_in_order_only_when_no_folder_has_the_text() {
+        // A file holds "pln" together; no folder does, so the folders are matched by letters in
+        // order all the same.
+        let index = of(&["plan/xplnx.md", "explain/a.md"]);
+        let answer = index.search("pln", 10);
+        assert_eq!(names(&answer), ["plan/xplnx.md"]);
+        let mut found = folders(&answer);
+        found.sort_unstable();
+        assert_eq!(found, ["explain", "plan"]);
+        // One folder with the text together hides the scattered ones.
+        let with_text = of(&["plan/a.md", "xplnx/a.md"]);
+        assert_eq!(folders(&with_text.search("pln", 10)), ["xplnx"]);
+    }
+
+    #[test]
+    fn a_trailing_slash_lists_the_named_folder_then_what_is_inside_it() {
+        let index = of(&[
+            "ai-docs/project.md",
+            "ai-docs/phases/phase-01/plan.md",
+            "ai-docs/standards/rust.md",
+            "projects/deep/er/ai-docs/a.md",
+            "other/b.md",
+        ]);
+        let answer = index.search("ai-docs/", 50);
+        assert_eq!(
+            folders(&answer),
+            [
+                "ai-docs",
+                "projects/deep/er/ai-docs",
+                "ai-docs/phases",
+                "ai-docs/standards",
+                "ai-docs/phases/phase-01",
+            ]
+        );
+        assert_eq!(answer.total, 4);
+    }
+
+    #[test]
+    fn an_empty_box_lists_no_folder() {
+        let index = of(&["a/b.md"]);
+        assert!(index.search("", 10).folders.is_empty());
+        assert!(index.search("  ", 10).folders.is_empty());
+    }
+
+    #[test]
+    fn every_matching_folder_is_listed_while_the_files_keep_their_limit() {
+        let paths: Vec<String> = (0..80).map(|i| format!("note{i:02}/note.md")).collect();
+        let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+        let answer = of(&refs).search("note", 50);
+        assert_eq!(
+            (answer.folders.len(), answer.items.len(), answer.total),
+            (80, 50, 80)
+        );
+    }
+
+    #[test]
+    fn a_folder_is_listed_once_however_its_files_are_ordered() {
+        // A root still being read for the first time is not in path order.
+        let index = of(&["a/x/1.md", "b/1.md", "a/2.md", "a/x/3.md", "b/4.md"]);
+        let answers = ["a", "b", "x"].map(|typed| index.search(typed, 10));
+        let found: Vec<&str> = answers.iter().flat_map(folders).collect();
+        assert_eq!(found, ["a", "b", "a/x"]);
+    }
+
+    #[test]
+    fn a_folder_row_says_its_name_its_letters_and_its_path() {
+        let index = of(&["docs/plans/a.md"]);
+        let answer = index.search("pl", 10);
+        let [item] = answer.folders.as_slice() else {
+            panic!("{answer:?}")
+        };
+        assert_eq!((item.rel.as_str(), item.name_start), ("docs/plans", 5));
+        assert_eq!(item.matches, [5, 6]);
+        let wanted = display_path(&abs_of(Path::new("/root"), "docs/plans"));
+        assert_eq!(item.path, wanted);
+        // The slash typed after a name has no letter of the row to mark.
+        let slashed = index.search("plans/", 10);
+        assert_eq!(slashed.folders[0].matches, [5, 6, 7, 8, 9]);
+    }
+
+    #[test]
+    fn with_several_folders_open_each_is_listed_by_name_and_with_one_it_is_not() {
+        let (one, two, none) = (of(&["a.md", "sub/b.md"]), of(&["c.md"]), of(&[]));
+        let lists = [
+            Listing {
+                prefix: "alpha/".into(),
+                root: Path::new("/alpha"),
+                entries: &one.entries,
+            },
+            Listing {
+                prefix: "alto/".into(),
+                root: Path::new("/alto"),
+                entries: &two.entries,
+            },
+            Listing {
+                prefix: "album/".into(),
+                root: Path::new("/album"),
+                entries: &none.entries,
+            },
+        ];
+        let answer = search(&lists, false, "al", 10);
+        // The root with no file is not offered.
+        assert_eq!(folders(&answer), ["alto", "alpha"]);
+        assert_eq!(answer.folders[0].path, display_path(Path::new("/alto")));
+        assert_eq!(answer.folders[0].name_start, 0);
+        assert_eq!(
+            folders(&search(&lists, false, "alpha/", 10)),
+            ["alpha", "alpha/sub"]
+        );
+        let alone = [Listing {
+            prefix: String::new(),
+            root: Path::new("/alpha"),
+            entries: &one.entries,
+        }];
+        assert!(search(&alone, false, "al", 10).folders.is_empty());
+    }
+
     // ---- the workspace index
 
     fn state() -> Arc<AppState> {
@@ -940,6 +1252,13 @@ mod tests {
             shown(&answer),
             ["a/b/c/deep.md", "notes.txt", "pic.png", "top.md"]
         );
+        // Neither an excluded folder nor an empty one is offered as a folder.
+        fs::create_dir_all(dir.path().join("empty/inside")).expect("dirs");
+        state.index().changed(&dir.path().join("empty"));
+        for typed in ["git", "node", "pkg", "target", "debug", "empty", "inside"] {
+            assert!(query(&state, typed, 50).folders.is_empty(), "{typed}");
+        }
+        assert_eq!(folders(&query(&state, "b", 50)), ["a/b"]);
     }
 
     #[test]

@@ -11,6 +11,7 @@ import { tooltipApp } from '../helpers/tooltips'
 import { resetDocuments } from '@/documents/store'
 import { BUILT_IN_HIDDEN_NAMES, cloneSettings, DEFAULT_SETTINGS, settings } from '@/lib/settings'
 import {
+  FALLBACK_VIEWPORT_HEIGHT,
   flatten,
   isMarkdownName,
   joinPath,
@@ -34,6 +35,7 @@ import {
   removeRootFolder,
   resetTree,
   restoreWorkspace,
+  revealFolder,
   revealPath,
   scrollRequest,
   select,
@@ -746,6 +748,33 @@ describe('the drawn tree (ISC-99, ISC-580)', () => {
     expect(rows().length).toBeLessThan(200)
     expect(rows().some((row) => row.textContent?.includes('note-07000.md'))).toBe(true)
     expect(rows().some((row) => row.textContent?.includes('note-00001.md'))).toBe(false)
+  })
+
+  it.each([
+    // The folder's row and its five files fit, so the last of them ends at the bottom edge.
+    ['all of what it holds', 5, 1006 * ROW_HEIGHT - FALLBACK_VIEWPORT_HEIGHT],
+    // Too many to fit: the folder's row goes to the top.
+    ['its row at the top', 100, 1000 * ROW_HEIGHT],
+  ])('scrolls to a revealed folder showing %s (ISC-920)', async (_name, held, wanted) => {
+    const files: Record<string, string> = {}
+    for (let index = 0; index < 999; index++)
+      files[`/big/a${String(index).padStart(4, '0')}/x`] = ''
+    for (let index = 0; index < held; index++)
+      files[`/big/m/note-${String(index).padStart(3, '0')}.md`] = ''
+    for (let index = 0; index < 50; index++)
+      files[`/big/z-${String(index).padStart(2, '0')}.md`] = ''
+    start({ files, roots: ['/big'] })
+    await restoreWorkspace([])
+    await flush()
+    const root = mountTree()
+    await flush()
+    const scroller = root.querySelector<HTMLElement>('[data-file-tree]')
+    if (scroller === null) throw new Error('no tree')
+    await revealFolder('/big/m')
+    await flush()
+    expect(selectedPath.value).toBe('/big/m')
+    expect(expandedFolderPaths.value).toContain('/big/m')
+    expect(scroller.scrollTop).toBe(wanted)
   })
 
   it('draws a row per entry for a small folder, in the listing order', async () => {
