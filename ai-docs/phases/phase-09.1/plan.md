@@ -10,7 +10,7 @@
 - **Plan first, then add to this file.** The owner writes a small plan for each fix. Its task gets a section below and a line in `ai-docs/tasks.md` before the code changes.
 - **Every fix has a claim.** A bug reopens the claim that should have caught it, or adds a new one (`ai-docs/standards/isa.md`). The probe fails on the old code first.
 - **Scope stays small.** A fix that grows into a feature moves to Phase 10 or a phase of its own.
-- **Order:** T2 to T10 run in order. T10 starts with a spike and may move to Phase 10 (recorded in `ISA.md` Decisions). T11 was added later and touches nothing the others do, so it can run before T9. T12 to T19 were added on 2026-11-21 (owner review) and run in order; each is independent of the others, except that T17 and T18 both add fields to the session snapshot (`src/documents/session.ts`), so they run one after the other. T20 to T28 were added on 2026-11-21 (owner review) and run in order: T20, T25 and T26 all add Settings rows, T27 follows T26 (it reads what the tree lists), and T28 follows T27 and T21 (it adds theme tokens the way T21 does). T29 and T30 were added on 2026-11-22 (owner review) and run in order; both touch the live-preview themes. T32 to T35 were added on 2026-11-23 (owner review) and run in order, except that T34 and T35 touch nothing the others do and can go first. T32 and T33 both touch the code box (`box.ts`), so T33 follows T32. The same review gave eight follow-ups to done tasks (below), which are not tasks: each reopens the claim it makes false and is committed under the tag of the task it amends. T54 to T56 were added on 2026-11-27 (owner review) and run in order; none depends on another. T57 to T60 were added on 2026-11-28 (owner review); T58 follows T57, and T59 and T60 are independent. T62 to T68 were added on 2026-11-28 (owner review of large files): T62 to T66 run in order, T67 is independent, and T68 goes last. T58 was dropped for them.
+- **Order:** T2 to T10 run in order. T10 starts with a spike and may move to Phase 10 (recorded in `ISA.md` Decisions). T11 was added later and touches nothing the others do, so it can run before T9. T12 to T19 were added on 2026-11-21 (owner review) and run in order; each is independent of the others, except that T17 and T18 both add fields to the session snapshot (`src/documents/session.ts`), so they run one after the other. T20 to T28 were added on 2026-11-21 (owner review) and run in order: T20, T25 and T26 all add Settings rows, T27 follows T26 (it reads what the tree lists), and T28 follows T27 and T21 (it adds theme tokens the way T21 does). T29 and T30 were added on 2026-11-22 (owner review) and run in order; both touch the live-preview themes. T32 to T35 were added on 2026-11-23 (owner review) and run in order, except that T34 and T35 touch nothing the others do and can go first. T32 and T33 both touch the code box (`box.ts`), so T33 follows T32. The same review gave eight follow-ups to done tasks (below), which are not tasks: each reopens the claim it makes false and is committed under the tag of the task it amends. T54 to T56 were added on 2026-11-27 (owner review) and run in order; none depends on another. T57 to T60 were added on 2026-11-28 (owner review); T58 follows T57, and T59 and T60 are independent. T62 to T68 were added on 2026-11-28 (owner review of large files): T62 to T66 run in order, T67 is independent, and T68 goes last. T58 was dropped for them. T69 to T73 were added on 2026-11-29 (owner request) and run in order.
 - **Claims:** a task's claims are written open in `ISA.md` when the task is planned (as for T12 to T28), and the task's own commit sets them to `[x]`. P9.1-T1 to T11 added theirs in the task's commit; `ai-docs/standards/isa.md` says before code.
 - **Branch:** `feat/phase-09.1-polish`.
 
@@ -955,6 +955,46 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 **Out:** a thumb of our own, placed by document position, is feature-sized (hidden native bar, theme and pane rules, the scrollbar marks). If the bar is not met, drop ISC-902, 903 and 905, add a Remaining Work line with that proposal, and undo the attempt.
 
 **Done when:** ISC-902, 903 and 905 close, or are dropped as above with the numbers recorded. The swing shows at 3 MB too, so a kept change also reruns ISC-6, ISC-72 (`scroll-stability`) and ISC-765.
+
+## P9.1-T69: Theme list key
+
+**Fix:** `Mod+T` on `view.switchTheme`; the command toggles its picker; its id joins `PICKER_KEY_IDS`, so the key works with a picker open. Free today: Ctrl+T and Ctrl+Shift+T reach the page and nothing takes them (release build, 2026-11-29).
+
+**Done when:** fail-first tests pass, the key opens and closes the list in the real window, checks green. Closes ISC-912 and ISC-913.
+
+## P9.1-T70: Folders in Ctrl+P
+
+**How:** `workspace/quick.rs` derives the folders from the paths the index holds (no change to the index or its cache) and answers them beside the files. The page filters out those the tree hides (`isHiddenByName`), draws them first with the tree's folder icon, and file rows with `FileIcon`. Choosing one: `showSidebar('folders')`, `revealPath`, open it, focus its row.
+
+**Defaults:** with several folders open, a workspace folder is listed by its name; with one open it is not. Command and theme pickers are unchanged.
+
+**Risks:** a one-letter query can match thousands of folders, all listed. If the box is slow on the 100,000-file workspace, ask the owner before capping.
+
+**Done when:** fail-first tests pass, `pnpm perf quick-open-query` holds (ISC-291) with folders answered, real-app check, checks green. Closes ISC-914 to ISC-921.
+
+## P9.1-T71: Minimap drawing
+
+**How:** a view plugin in `src/editor/` with a canvas beside the scroller, sized for the display scale. Rows come from the document text: only those on the canvas, wrapped at the minimap's 120 columns when word wrap is on. Position is mapped by line, not by pixel height, since off-screen heights are estimates. Colours: syntax tree where parsed, theme tokens, redrawn on a theme change. One redraw per frame at most.
+
+**Out:** the rendered look, other settings (side, size, characters).
+
+**Risks:** typing and tab switch (gates); sticky headings and the scrollbar marks sit at the same edge.
+
+**Done when:** fail-first tests pass, screenshots in every built-in theme, checks green. Closes ISC-922 to ISC-929.
+
+## P9.1-T72: Minimap pointer
+
+**How:** pointer events on the canvas; nothing reaches the editor's selection. Behaviour as VS Code's, from memory, for the owner to correct: shade on hover, press centres the line, drag moves the shade, wheel scrolls.
+
+**Done when:** fail-first tests pass, drag probe in a long file, checks green. Closes ISC-930 to ISC-934.
+
+## P9.1-T73: Minimap marks and speed
+
+**How:** matches and hits for the rows shown, from the search the bar and the scrollbar marks share (`findScan.ts`); the selection from the state.
+
+**Speed:** with the minimap on, rerun ISC-4 to ISC-7 (gates: stop on a miss), ISC-72 and ISC-908, quiet machine, release build. The rest of the phase-end reruns waits for the owner.
+
+**Done when:** fail-first tests pass, the reruns hold, the owner accepts the minimap, checks green. Closes ISC-935 to ISC-937.
 
 ## Follow-ups on done tasks (2026-11-22)
 

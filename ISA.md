@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 893/906
+progress: 893/932
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T14:55:26Z
+updated: 2026-11-29T16:23:35Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -976,6 +976,32 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-909 | bash | show a tab that at 200 ms needs under 300 ms more | no bar | pnpm test:web tests/workbench/largeProgress.test.ts | derived: reported-by-owner |  |  |
 | ISC-910 | bash | press on the scrollbar, then end the press each way | the height is let go every time | pnpm test:web tests/editor/scrollHold.test.ts | derived: reported-by-owner |  |  |
 | ISC-911 | bash | show documents whose only short line is code | the body text size is read | pnpm test:web tests/editor/textSample.test.ts; Real app run on a release build: sample documents | derived: reported-by-owner |  |  |
+| ISC-912 | bash | press Mod+T; read the menu, the palette and the keyboard list; rebind it | the theme list opens and the new key works | pnpm test:web tests/workbench/defaultCommands.test.ts tests/features/palette.test.ts | derived: owner request |  |  |
+| ISC-913 | bash | press Mod+T and the other picker keys with each picker open | closes or switches, and focus comes back | pnpm test:web tests/features/palette.test.ts | derived: owner request |  |  |
+| ISC-914 | bash | type a name that folders and files hold | folder rows first, each with the folder icon | pnpm test:web tests/features/palette.test.ts; Real app run | derived: owner request |  |  |
+| ISC-915 | bash | queries with and without a slash, a run and scattered letters | only the folders the rules name | pnpm test:rust quick | derived: owner request |  |  |
+| ISC-916 | bash | type a folder name and a slash | the folder, its folders, then files | pnpm test:rust quick | derived: owner request |  |  |
+| ISC-917 | bash | open Ctrl+P and type nothing | no folder row | pnpm test:rust quick | derived: owner request |  |  |
+| ISC-918 | bash | a query that 80 folders and 80 files match | 80 folder rows and 50 file rows | pnpm test:rust quick; pnpm test:web tests/features/palette.test.ts | derived: owner request |  |  |
+| ISC-919 | bash | empty, excluded and hidden folders in a workspace | none is offered | pnpm test:rust quick; pnpm test:web tests/features/palette.test.ts | derived: owner request |  |  |
+| ISC-920 | bash | choose a nested folder with the sidebar hidden | sidebar shown, folder open, selected, in view, focused | pnpm test:web tests/features/palette.test.ts; Real app run | derived: owner request |  |  |
+| ISC-921 | bash | file rows of several types | the tree’s icon on each | pnpm test:web tests/features/palette.test.ts | derived: owner request |  |  |
+| ISC-922 | bash | toggle from Settings, the palette, the menu and the file | every open tab follows | pnpm test:web tests/editor/minimap.test.ts tests/workbench/settingToggles.test.ts | derived: owner request |  |  |
+| ISC-923 | bash | open each kind of tab | a minimap on text tabs only | pnpm test:web tests/editor/minimap.test.ts; Real app run | derived: owner request |  |  |
+| ISC-924 | bash | draw a parsed and a half parsed file, then change theme | colours by syntax, then plain, from tokens | pnpm test:web tests/editor/minimap.test.ts; Real app run: screenshots | derived: owner request |  |  |
+| ISC-925 | bash | a 1000 character line with wrap on and off | several rows, then one | pnpm test:web tests/editor/minimap.test.ts | derived: owner request |  |  |
+| ISC-926 | bash | scroll a long file to places from start to end | the lines on screen are among its rows | pnpm test:web tests/editor/minimap.test.ts; Real app run | derived: owner request |  |  |
+| ISC-927 | bash | narrow and widen a pane | gone under 400 px, back above | pnpm test:web tests/editor/minimap.test.ts; Real app run | derived: owner request |  |  |
+| ISC-928 | screenshot | long lines, sticky headings, find bar and strip in view | no overlap | Real app run: rectangles and screenshots | derived: owner request |  |  |
+| ISC-929 | bash | draw for a 10 MiB file | lines read at most the rows | pnpm test:web tests/editor/minimap.test.ts | derived: owner request |  |  |
+| ISC-930 | bash | move the pointer over, away and drag | shade only while over or dragging | pnpm test:web tests/editor/minimapPointer.test.ts | derived: owner request |  |  |
+| ISC-931 | bash | press far from the shade | the pressed line in the middle | pnpm test:web tests/editor/minimapPointer.test.ts; Real app run | derived: owner request |  |  |
+| ISC-932 | bash | drag the shade from top to bottom of a long file | text follows, shade under the pointer | Real app run on a release build: drag probe | derived: owner request |  |  |
+| ISC-933 | screenshot | turn the wheel over the minimap | the text scrolls | Real app run | derived: owner request |  |  |
+| ISC-934 | bash | press, drag and wheel with the caret placed | caret and focus unchanged | pnpm test:web tests/editor/minimapPointer.test.ts; Real app run | derived: owner request |  |  |
+| ISC-935 | bash | a find query and a folder search hit | marked on their rows | pnpm test:web tests/editor/minimapMarks.test.ts | derived: owner request |  |  |
+| ISC-936 | bash | select within and across lines | marked on their rows | pnpm test:web tests/editor/minimapMarks.test.ts | derived: owner request |  |  |
+| ISC-937 | manual | the owner uses the minimap | the owner finds it right | Owner review in the real window | derived: owner request |  |  |
 
 ## Features
 
@@ -1689,6 +1715,8 @@ Why: the look must be yours to change without rebuilding, which is why everythin
 - [x] ISC-800: Monochrome passes the contrast floors and keeps the syntax kinds apart by lightness, or by weight or italic where lightness is not enough.
 - [x] ISC-801: In Monochrome the file-type icons of the sidebar are gray, while images in documents and hex colour squares keep their colours.
 - [x] ISC-802: The owner finds the Monochrome theme right in the real window.
+- [ ] ISC-912: Mod+T runs Switch Theme, is shown beside it in the app menu and the command palette, and can be rebound.
+- [ ] ISC-913: Mod+T with the theme list open closes it and gives focus back; Mod+T switches to the theme list from another picker, and the other pickers’ keys switch from it.
 
 ### F10 · Image authoring
 Why: screenshots are the most common thing dropped into documentation, and adding one should take a single paste.
@@ -1912,7 +1940,7 @@ Why: a large workspace stays quick to search only when mdmate keeps a list of it
 - [x] ISC-292: Anti: indexing a root never pushes typing past 16 ms p95 work per key.
 - [x] ISC-293: The rename and move rewrite, Find File References and folder search take their file list from the index, and walk only a root that is not indexed yet or was cut by the cap.
 - [x] ISC-294: Quick Open, link scans and folder search offer no file under an excluded folder.
-- [x] ISC-313: Ctrl+P matches a query with no slash against file names only, so a folder name never makes a file match; a query with a slash (or a backslash) matches the whole path.
+- [x] ISC-313: Ctrl+P matches a query with no slash against a file’s own name only, so a folder name never makes a file match; a query with a slash (or a backslash) matches the whole path.
 - [x] ISC-314: Ctrl+P lists only the files whose name holds the typed text as one unbroken run (case and spaces aside); when no file does, it lists files whose name holds the letters in order, so `pln` still finds `plan.md`.
 - [x] ISC-315: With `links.onRename` set to `never` (the default until Phase 8 says otherwise), a rename or move only renames or moves, when it can be done: nothing is asked, no file is read for links, and no link is changed.
 - [x] ISC-316: With `links.onRename` set to `ask`, a rename or move asks before any file is read for links; the buttons are "Yes" (first, has the keyboard), "No" and "Cancel"; only "Yes" reads the workspace and then rewrites with no second question, "No" only renames or moves, and Cancel leaves everything as it was.
@@ -1923,6 +1951,14 @@ Why: a large workspace stays quick to search only when mdmate keeps a list of it
 - [x] ISC-321: A rename or move reads files for links only in the workspace roots that hold the file (all of them when roots lie inside one another), so another workspace is neither read nor changed; Find File References looks in the same roots, and in every root for a file no root holds.
 - [x] ISC-704: The bar of the indexing status in the status bar is drawn in the primary colour, its track is unchanged, and the primary colour reads at 3:1 or more on the status bar in Dark, Light and Sepia.
 - [x] ISC-705: The owner finds the indexing bar in the primary colour in the real window during an index run, in Dark, Light and Sepia.
+- [ ] ISC-914: Ctrl+P lists the folders that match what was typed above the matching files, each with the sidebar’s folder icon.
+- [ ] ISC-915: Ctrl+P matches folders as it matches files, judged among folders: with no slash against the folder’s own name, with a slash against its path, and by letters in order only when no folder holds the typed run.
+- [ ] ISC-916: A Ctrl+P query ending in a slash lists the folder it names, then the folders inside it, then the files.
+- [ ] ISC-917: An empty Ctrl+P box lists files only.
+- [ ] ISC-918: Ctrl+P lists every matching folder, with no cap, and keeps the files to their limit of 50.
+- [ ] ISC-919: Anti: Ctrl+P offers no folder that holds no listed file, is excluded from the index or is hidden by the tree.
+- [ ] ISC-920: Choosing a folder in Ctrl+P shows the sidebar on Folders, hidden or not, opens that folder and those above it, selects its row, scrolls to it and gives it the keyboard.
+- [ ] ISC-921: Each file row of Ctrl+P has the sidebar’s icon for its type.
 
 ### F14 · Git status in the tree
 Why: a folder of projects is easier to read when new, changed and ignored files show in the tree itself, with no separate staging view.
@@ -1950,6 +1986,26 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - [x] ISC-778: After a checkout made outside the app the branch shown updates without reopening the file.
 - [x] ISC-779: Anti: showing the branch writes nothing to a repository and adds no git process for a repository whose status is already read.
 - [x] ISC-780: The owner finds the branch name right in the real window.
+
+### F15 · Minimap
+Why: the shape of a long file is seen at a glance, and any part of it is one press away.
+
+- [ ] ISC-922: A setting `editor.minimap`, on by default, with a Settings row and a Toggle Minimap command shown On or Off in the command palette and the app menu, turns the minimap on and off in every open tab at once.
+- [ ] ISC-923: Every tab with text (live preview, raw, plain source, large file) has the minimap at the right of the text, beside the scrollbar; an image tab and Settings have none.
+- [ ] ISC-924: The minimap draws the file’s text as small blocks up to 120 columns, coloured by syntax where the file is parsed and in the text colour elsewhere, from theme tokens that change live.
+- [ ] ISC-925: With word wrap on, a long line takes several minimap rows; with it off, one row, cut at the width.
+- [ ] ISC-926: In a file too long for it the minimap scrolls with the text, so the part on screen is always on it.
+- [ ] ISC-927: A pane narrower than 400 px has no minimap.
+- [ ] ISC-928: Anti: the minimap covers no text, sticky heading, find bar or large-file strip.
+- [ ] ISC-929: Anti: drawing the minimap reads no more lines of the file than it has rows, whatever the file’s size.
+- [ ] ISC-930: The part on screen is shaded on the minimap while the pointer is over the minimap or dragging on it.
+- [ ] ISC-931: A press on the minimap outside the shade scrolls so that the pressed line is in the middle of the view.
+- [ ] ISC-932: Dragging the shade scrolls the text, and the shade stays under the pointer.
+- [ ] ISC-933: The wheel over the minimap scrolls the text.
+- [ ] ISC-934: Anti: using the minimap moves no caret and takes no focus from the editor.
+- [ ] ISC-935: The minimap marks the find matches and the folder search hits among the rows it shows.
+- [ ] ISC-936: The minimap marks the selection.
+- [ ] ISC-937: The owner finds the minimap right in the real window, compared with VS Code’s.
 
 ## Decisions
 
@@ -2204,6 +2260,8 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-29: P9.1-T67 was held at the startup gate (ISC-845), missed on a busy machine with and without the change. After the paired runs on a quiet machine the owner closed the gate; ISC-845 was not reopened.
 - 2026-11-29: added ISC-910 and ISC-911 (P9.1-T68), so `progress` goes from 887/904 to 890/906. P9.1-T68 holds the scroll height while the scrollbar is pressed, a fix its plan did not list, and keeps short code lines out of the sampled text size. Both were kept after the comparison. ISC-902 stays open for the owner: it holds on the parsed fixture and not on a file just opened. ISC-905 is the owner’s review.
 - 2026-11-29: refined: ISC-902 (P9.1-T68, after the owner’s review). The claim now covers a parsed file, so `progress` goes from 890/906 to 893/906 with ISC-904 and ISC-905. A file still being parsed can step back a little (1 to 199 characters in the fixture, up to about 20,000 in a copy of the owner’s file); the owner accepted the dragging as it is, so no claim is opened for that case.
+- 2026-11-29: P9.1-T69 to T73 added (owner request, grilled and agreed the same day). Claims ISC-912 to ISC-937 are written now, open, so `progress` goes from 893/906 to 893/932. Choices: the minimap is painted from the text and not copied from the page, since only the lines near the view are in the page (36 of 161,774 for a 10 MiB file) ❌ DEAD END: the cloned-page minimap of the KnowledgeBase viewer. A long line takes several rows with word wrap on, as in VS Code; it is on by default; its one setting is on or off. Folder rows of Ctrl+P have no cap, and empty folders are left out, since the index holds files only. Ctrl+Shift+T stays free for reopening a closed tab.
+- 2026-11-29: refined: ISC-313 (P9.1-T70). Folder names now bring folder rows, so the claim says that it speaks of files.
 
 ## Verification
 - ISC-902 (2026-11-29, P9.1-T68, closed as refined): the drag probe runs of the entry below, 10 MiB fixture in preview after the parse, release build: no backward move in three runs.
