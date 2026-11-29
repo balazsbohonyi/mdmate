@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 887/904
+progress: 890/906
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T10:27:12Z
+updated: 2026-11-29T11:47:57Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -974,6 +974,8 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-907 | bash | measure the marks of a query with more matches than the track has rows | no more position lookups than rows | pnpm test:web tests/editor/matchTicks.test.ts | derived: reported-by-owner |  |  |
 | ISC-908 | bash | typing scenario on the 3 MiB fixture with a one-letter query open, release build | p95 under 16 ms | pnpm perf typing-find-3mb | derived: reported-by-owner |  | deep |
 | ISC-909 | bash | show a tab that at 200 ms needs under 300 ms more | no bar | pnpm test:web tests/workbench/largeProgress.test.ts | derived: reported-by-owner |  |  |
+| ISC-910 | bash | press on the scrollbar, then end the press each way | the height is let go every time | pnpm test:web tests/editor/scrollHold.test.ts | derived: reported-by-owner |  |  |
+| ISC-911 | bash | show documents whose only short line is code | the body text size is read | pnpm test:web tests/editor/textSample.test.ts; Real app run on a release build: sample documents | derived: reported-by-owner |  |  |
 
 ## Features
 
@@ -1040,9 +1042,11 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-894: Anti: the find bar, with or without its replace row, never covers the strip, in a split or narrow pane too.
 - [x] ISC-895: Anti: no strip shows for a file that is not Markdown or for Markdown within the limit.
 - [ ] ISC-902: Dragging the scrollbar thumb down the 10 MiB fixture at constant speed never moves the top line backward, in the release build.
-- [ ] ISC-903: In that drag the largest gap between the thumb and the pointer is at most half the baseline recorded in the phase decisions.
+- [x] ISC-903: In that drag the largest gap between the thumb and the pointer is at most half the baseline recorded in the phase decisions.
 - [ ] ISC-904: The owner finds large files right in the real window: the progress bar, Ctrl+E, the strip and a restart.
 - [ ] ISC-905: The owner finds scrollbar dragging in a 10 MB file clearly better than before.
+- [x] ISC-910: A height held for a press on the scrollbar is let go when the button is released, the pointer is cancelled, the window loses focus, the page is hidden or the pointer moves with no button down.
+- [x] ISC-911: Anti: in live preview a code line never sets the text size the editor estimates heights from.
 
 ### F1 · Sublime workbench
 Why: a dense keyboard-driven layout you can rearrange freely is what separates this from a note app.
@@ -2198,8 +2202,16 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-29: refined: ISC-842 (P9.1-T63). The editor area of a tab that is being drawn may now hold the progress bar of ISC-873; a previous tab, source and a spinner stay ruled out. A 3 MB tab clicked right after a restart is drawn about 0.75 s later, so the rule agreed for ISC-873 shows the bar there for about 0.4 s. The decision of 2026-11-28 expected it not to; the numbers are the owner's to change.
 - 2026-11-29: refined: ISC-260 and ISC-310 (P9.1-T67, agreed with the owner on 2026-11-28). The count and the scrollbar marks no longer stop at 10,000 matches or after a time limit; they run in slices to the end of the file. Marks in the text keep their limit.
 - 2026-11-29: P9.1-T67 was held at the startup gate (ISC-845), missed on a busy machine with and without the change. After the paired runs on a quiet machine the owner closed the gate; ISC-845 was not reopened.
+- 2026-11-29: added ISC-910 and ISC-911 (P9.1-T68), so `progress` goes from 887/904 to 890/906. P9.1-T68 holds the scroll height while the scrollbar is pressed, a fix its plan did not list, and keeps short code lines out of the sampled text size. Both were kept after the comparison. ISC-902 stays open for the owner: it holds on the parsed fixture and not on a file just opened. ISC-905 is the owner’s review.
 
 ## Verification
+- ISC-902 (2026-11-29, P9.1-T68, left open for the owner): drag probe on the release build, Windows 11, scale 1, three runs. On the 10 MiB fixture in preview after the parse: no backward move (the baseline run in turn with it: 0, 1, 0). On the same fixture just opened, while it was still being parsed: 0, 2 and 1 backward moves of the top line, 199, 3 and 1 characters, with the scroll position itself moving forward. The claim says never, so it is not closed. All cases are in ai-docs/phases/phase-09.1/decisions.md.
+- ISC-903 (2026-11-29, P9.1-T68): drag probe, 10 MiB fixture in preview after the parse, release builds of before and after run in turn, three each, after 95% idle or more. Largest gap between thumb and pointer 5.6, 7.4 and 5.9 px; before, 108.4, 109.4 and 97.4 px, so the limit is 54.2 px, half their median. The earlier 24 runs in decisions.md were for diagnosis and are not the baseline.
+- ISC-910 (2026-11-29, P9.1-T68): `pnpm test:web tests/editor/scrollHold.test.ts`. Real app (release build, two panes, line numbers on): no height was left held after any drag or after a press on the track, and a drag in one pane did not hold the other. A cancelled pointer, lost focus and a hidden page are covered by the page tests only.
+- ISC-911 (2026-11-29, P9.1-T68): `pnpm test:web tests/editor/textSample.test.ts`. Release build: documents whose only short candidate line is code (`x = 1` without and with a language, a line that is all comment or all string, a line of 20 characters) read the 24 px body line, where the build before read the 21 px code line; code in a list or a quote, and code with a tab, read 24 px too. Over 61 places, twice, the 10 MiB fixture and copies of a 10 MB and a 3 MB file of the owner read one size at all 122 reads.
+- ISC-5, ISC-6, ISC-7 (2026-11-29, P9.1-T68): release perf build, Windows 11, Ryzen 7 8840HS, five runs each after 95% idle or more. Warm open of 1 MB 32.4 ms against 100; tab switch p95 24.5 ms against 50 (24.2 to 24.7); typing p95 6.8 ms against 16 (6.5 to 7.0).
+- ISC-72 (2026-11-29, P9.1-T68): `pnpm perf scroll-stability` on the same build: the top line moved 0.41 px going up and 0.05 px going down (limit 2), and the injected 40 px jump was read back.
+- ISC-765 (2026-11-29, P9.1-T68): `tests/editor/stickyHeadings.test.ts` passes with the change, in a full `pnpm test:web` of 214 files and 4621 tests.
 - ISC-896 (2026-11-29): `tests/editor/search.test.ts`. Real app, Windows 11 release build: the query "e" read 922,167, 2,950,117 and 922,114 results on files of just over 10 MB, 32 MiB and 10 MiB, each equal to a count made from the file on disk; a rare word at the end of each read 1. Limit: a match of a pattern that spans lines and is longer than about 64 KB can be cut or missed across a slice join.
 - ISC-897 (2026-11-29): `tests/editor/search.test.ts`, `tests/workbench/find.test.ts`. Real app, Windows 11 release build: the status bar showed "N results…" while the counts ran.
 - ISC-898 (2026-11-29): `tests/editor/search.test.ts`; `pnpm perf find-count` (release build, Windows 11): four queries on 10 MB and 30 MB, every slice at most 13 ms against 20. Real app, Windows 11 release build: no frame over 25 ms during the counts of one query. Limit: a pattern on one very long line cannot be interrupted between two matches.

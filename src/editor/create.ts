@@ -13,6 +13,7 @@ import { appKeys } from './appKeys'
 import { findSupport } from './find'
 import { matchTicks } from './matchTicks'
 import { revealMark } from './revealMark'
+import { scrollHold } from './scrollHold'
 import { tokenHighlight } from './highlight'
 import { listEditing } from './lists'
 import { hoverHints } from './hoverHints'
@@ -185,6 +186,7 @@ const common: Extension = [
   revealMark(),
   matchTicks(),
   stickyHeadings,
+  scrollHold(),
 ]
 const withParser: Extension = [
   common,
@@ -248,6 +250,8 @@ const followerBase: Extension = [
   hoverHints(),
   // The headings over the top visible line; it draws only where a document gives it a source.
   stickyHeadings,
+  // The height stays while the scrollbar is pressed, so the thumb follows the pointer.
+  scrollHold(),
 ]
 
 /** The parser and all that needs it, which a tab above the size limit gets only on request. */

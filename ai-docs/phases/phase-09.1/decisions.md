@@ -757,3 +757,122 @@ A fresh data folder with three files, each ending in a rare word: just over 10 M
 - **A pattern is searched over a copy of each piece's lines.** CodeMirror keeps what a pattern over lines has read of a text; over one text the pieces made that grow to the whole file (a 36.6 ms slice and 8.6 s on 30 MB, then 8.2 ms and 0.2 s).
 - **Limit:** a match of a pattern that spans lines and is longer than about 64 KB can be cut or missed across a join. A pattern on one very long line cannot be interrupted between two matches.
 - **The marks** ask the editor once per row of the track and take those places back through the edits made since the search.
+
+## P9.1-T68: Scrollbar dragging in large files
+
+- **Time box:** started 2026-11-29 12:32 (+02:00), ends 16:32.
+- **Baseline build:** the release build of the committed T67 source, kept aside as `baseline-a1a9eaa.exe`. A candidate is compared with it run again, back to back.
+
+### Step 1: the sampled text size is the cause of the swing (2026-11-29, Windows 11, release)
+
+- Jumps to 61 places, twice, on a copy of one of the owner's 10 MB files: CodeMirror's text size read 24 px line and 8.8 px character at 108 reads with a total height of 5.99 to 6.01 million px, and 21 px and 8.2 px at 14 reads with 5.21 to 5.22 million. 21 px is the line of a code box. No other pair appeared.
+- The 10 MiB fixture hardly shows it: one pair at all 122 reads, 5.00 to 5.01 million px.
+
+### Drag probe, rules written before its first run
+
+- Release build, window 1100 by 720, scale 1, a fresh data folder per run. Real mouse events through the debugging port take the thumb (17 px in a 624 px track, measured from pictures) and move it 590 px down in 8 s, the pointer's place taken from the clock.
+- Read after every painted frame: the thumb's place, worked out from the scroll position and the total height, the gap to the pointer, the top line's document position, the total height and the frame time. The thumb is not read from the screen during the drag.
+- Two files: the 10 MiB fixture, which the claims name, and the copy of the owner's file, which shows the report.
+- Four cases: preview after the parse has finished and 5 s more, preview as soon as it is drawn, raw with wrap, raw without. Three runs each, the median reported.
+- The press counts only if the element under it is the scroller. A run whose thumb does not follow the pointer at all is reported and not counted.
+
+### Baseline (2026-11-29, Windows 11, release of the committed T67 source)
+
+Medians of three runs; all 24 counted. CPU idle was not recorded for these runs, so they diagnose and are not the figures a fix is judged against. The pointer went 590 px.
+
+| File, case | Largest gap, px | Thumb ended at, px | Backward moves of the top line | Total height jumps over 1% |
+| --- | --- | --- | --- | --- |
+| Fixture, preview parsed | 100.7 | 491 | 1 | 0 |
+| Fixture, preview fresh | 94.7 | 493 | 0 | 0 |
+| Fixture, raw with wrap | 118.6 | 470 | 0 | 0 |
+| Fixture, raw without wrap | 6.5 | 585 | 0 | 0 |
+| Owner's copy, preview parsed | 67.8 | 521 | 12 | 33 |
+| Owner's copy, preview fresh | 47.9 | 543 | 14 | 26 |
+| Owner's copy, raw with wrap | 137.5 | 453 | 0 | 0 |
+| Owner's copy, raw without wrap | 7.6 | 585 | 0 | 0 |
+
+- Backward moves reached 1.18 million characters in the owner's copy and about 18,000 in the fixture.
+- Frames: median 18 ms in every case; the 95th percentile was 18 to 36 ms in the fixture and 18 to 70 ms in the owner's copy.
+- "Fresh" had parsed 50,000 characters of 10 million at the first read, so the two preview cases differ as meant.
+
+### Cause of the gap (diagnosis runs, one each)
+
+- **Not the editor's own scroll writes.** Raw with wrap: logging them read a 115 px gap (238 writes that nearly cancel out, +25,612 px in all); dropping them all read 110 px.
+- **Chromium loses drag movement when the total height changes under a held thumb.** A plain scroll box over the app, without CodeMirror, same drag: height still, 5 px gap, thumb at 590; height changed every other frame by up to 300 px, 43 px and 545; by up to 20 px, 42 px and 549; once a second, 9 px and 584. The size of the change hardly matters, how often it happens does. With wrap on, the editor corrects its height estimates through the whole drag (about 220 height changes in 8 s); without wrap it makes none.
+- **The height changes are close to the whole lag.** Three diagnosis runs with the height held for as long as the thumb was pressed (an injected style, one run each): fixture preview 6 px and no backward move, fixture raw with wrap 6 px and none, both the figure of raw without wrap. At the release the height moved by 0.6 to 1.8%.
+- **In the owner's copy that was not enough:** 73 px, 12 backward moves and the thumb up to 70 px ahead. The editor's own height map still flips between the two text sizes under a held outer height, and at the release it moved the height by 13%.
+
+### Which lines the text size comes from (2026-11-29, small documents in the release build)
+
+| Only candidate line, among long body lines | Size read |
+| --- | --- |
+| A short body line before a short code line | 24 px, body |
+| Code line `x = 1`, no language | 21 px, code |
+| The same with a language, and short lines that are one colour from end to end | 21 px, code |
+| Code line of 20 characters | 21 px, code |
+| Code line of 21 characters, or a longer one | 24 px |
+| Code line with a character outside ASCII | 24 px |
+| Short heading, setext heading, frontmatter | 24 px |
+
+So a code line of 1 to 20 printable ASCII characters is taken, and syntax colouring does not stop it.
+
+### What is built, and a deviation from the plan
+
+- **The height is held while the scrollbar is pressed** (`editor/scrollHold.ts`). Not among the fixes the plan lists in step 4. It is not a thumb of our own: the browser's bar stays, nothing about drawing changes, and the height is only kept from moving until the pointer is let go.
+- **A short code line carries an empty element** that takes it out of the sampling (`editor/livePreview/textSample.ts`).
+- **Not done from step 1:** the height at which CodeMirror starts scaling was not looked for. It concerns only renders of about 32 MiB.
+
+### Candidate comparison, rules written before its first run
+
+- **The claims' case** is the 10 MiB fixture in preview, parsed. The other cases and the owner's copy are reported and do not decide ISC-902 and ISC-903.
+- The baseline build and the candidate run in turn, three times each, after the CPU has averaged 95% idle or more over 30 s.
+- ISC-902 holds when none of the candidate's three runs has a backward move.
+- ISC-903 holds when the largest of the candidate's three largest gaps is at most half the median of the baseline's three, from these runs.
+- A candidate run with any frame showing no text fails. The release is reported: the thumb's move and where the top line goes.
+
+### Comparison (2026-11-29, Windows 11, release builds, 95.9 to 97.8% idle before each case)
+
+Three runs of each build in turn. "Gap" is the median of the three largest gaps with the range; "back" and "blank" are the three runs' counts of backward moves and of frames showing no text.
+
+| File, case | Gap, baseline, px | Gap, fixed, px | Back, baseline | Back, fixed | Blank, baseline | Blank, fixed |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Fixture, preview parsed (the claims' case)** | 108.4 (97.4 to 109.4) | 5.9 (5.6 to 7.4) | 0, 1, 0 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| Owner's copy, preview parsed | 67.4 (66.4 to 146.6) | 9.5 (9.4 to 11.9) | 13, 10, 7 | 0, 0, 0 | 18, 14, 10 | 4, 7, 9 |
+| Fixture, raw with wrap | 134.6 (133.4 to 138.7) | 6.0 (5.9 to 6.0) | 0, 3, 1 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| Owner's copy, raw with wrap | 137.4 (104.3 to 137.5) | 8.6 (7.9 to 8.7) | 1, 1, 0 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| Fixture, preview fresh | 91.0 (89.4 to 98.4) | 7.8 (7.6 to 9.0) | 2, 1, 2 | 0, 2, 1 | 0, 0, 0 | 0, 0, 0 |
+| Owner's copy, preview fresh | 62.2 (60.8 to 67.0) | 11.0 (9.4 to 11.2) | 13, 9, 10 | 5, 4, 3 | 18, 17, 26 | 0, 0, 1 |
+| Fixture, raw without wrap | 5.8 (5.4 to 5.9) | 5.3 (5.1 to 5.6) | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+
+- **ISC-903 holds on the claims' case:** the largest of the fixed build's gaps is 7.4 px against half the baseline median, 54.2 px.
+- **ISC-902 holds on the claims' case:** no backward move in three runs.
+- **Not in a file still being parsed.** In preview straight after opening, backward moves remain: 199, 3 and 1 characters in the fixture (the scroll position moved on while the text above it was laid out anew) and up to about 20,000 in the owner's copy, down from about a million.
+- **The blank-frame rule failed on the owner's copy.** All three parsed runs of the fixed build had frames with no text (4, 7 and 9), and so did one run just opened (1). The baseline had more (18, 14 and 10 parsed; 18, 17 and 26 just opened), so large jumps bring them without the hold too: the fix cuts them and does not remove them.
+- **At the release** the height is read afresh and the thumb moves up: 3 to 4 px in the fixture parsed, about 11 px in its raw view, 15 to 18 px in the owner's copy parsed, about 30 px in its raw view, and 41 to 49 px in files just opened. The line at the top of the view stayed where it was in every run where it could be read.
+- Frame times did not get worse: in every case the median of the three 95th percentiles was no higher with the fix. Single longest frames varied both ways (up to 150 ms in the baseline, 133 ms with the fix).
+- **The sampled size no longer changes** (the 61 jumps of step 1, run twice, on the fixed build). The owner's 10 MB copy, a copy of one of their 3 MB files and the fixture each read one pair at all 122 reads, 24 px and 8.8 px. The total height moved by 1.2% (5.99 to 6.06 million px), 3.3% (1.81 to 1.87) and 0.2%, against 13% before in the owner's files.
+- Counted by the scroll position alone, the fixed build never went back except in the owner's copy just opened: twice a run, by up to 13,000 px (about 1 px of thumb).
+
+### Speed gates and other claims (2026-11-29, release perf build, 95% idle or more before each)
+
+| Scenario | Result | Limit |
+| --- | --- | --- |
+| `typing-1mb` (ISC-7), p95 | 6.8 ms (6.5 to 7.0) | 16 ms |
+| `tab-switch` (ISC-6), p95 | 24.5 ms (24.2 to 24.7) | 50 ms |
+| `open-1mb` (ISC-5), warm median | 32.4 ms (31.7 to 34.2) | 100 ms |
+| `scroll-stability` (ISC-72), up and down | 0.41 and 0.05 px | 2 px |
+
+ISC-765's probe passed in the full web run (214 files, 4621 tests). `pnpm check` and `pnpm check:rust` exit 0.
+
+### Further checks in the real window (release build, two panes, line numbers on)
+
+- Line numbers stayed on their lines before, during and after a drag (0.1 px at most), and the gutter was held and let go with the text. A drag in one pane did not hold the other. Pictures taken while held and after the release looked the same.
+- A press on the track moved by a page and let go. A short file with no scrollbar was never held.
+- On a short code line, which carries the empty element: a click past its end put the caret at the end; typing, Home, End, the arrows, selecting to the start and undo behaved; the files on disk were unchanged. No page errors.
+- **Reaching the bottom.** A held height can differ from the real one, so one drag to the bottom may stop short. In two runs of each build on files just opened, the fixed build reached the end in one drag all 4 times; the build before needed a second drag 3 times of 4. In an earlier run of the fixed build, after other drags, one pane stopped 13,841 px short and a second drag reached the end.
+- Seen and not from this change: with a pane about 420 px wide, the view scrolls sideways where a certain stretch of the fixture is in view, the same in both builds. Not examined.
+
+### Outcome
+
+- **Kept.** ISC-903, ISC-910 and ISC-911 close. **ISC-902 stays open** for the owner: it holds on the claims' case and fails on a file still being parsed. ISC-905 is the owner's review, so the task stays open.
+- Time box: started 12:32, work finished about 13:50 (+02:00), inside the four hours.

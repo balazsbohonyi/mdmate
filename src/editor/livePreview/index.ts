@@ -24,6 +24,7 @@ import { CopyWidget } from './codeCopy'
 import { IndentWidget } from './indent'
 import { listSpace } from './listSpace'
 import { SwatchWidget } from './swatch'
+import { textSample } from './textSample'
 import { previewTheme } from './theme'
 import { classes, scanPreview, type PreviewItem } from './scan'
 
@@ -162,7 +163,7 @@ const atomic = EditorView.atomicRanges.of((view) => view.plugin(plugin)?.hidden 
  * CodeMirror alone, which the walk test uses to show that atomic ranges change nothing today.
  */
 export function livePreview(options: { atomic?: boolean } = {}): Extension {
-  const base = [previewTheme, boxTheme, plugin, outer, listSpace]
+  const base = [previewTheme, boxTheme, plugin, outer, listSpace, textSample]
   const inline = options.atomic === false ? base : [...base, atomic]
   return [inline, blockLayer()]
 }
