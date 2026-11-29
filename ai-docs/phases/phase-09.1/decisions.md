@@ -980,3 +980,8 @@ Speed with the minimap on, `pnpm perf`, release build, Windows 11, five runs eac
 - `typing-find-3mb` has the smallest margin of the gates: p99 is 17.1 ms. This is its first run with the minimap on.
 - `typing-find-3mb` and `scroll-stability` now include the minimap and fail without one. The claims' wording is unchanged.
 - ISC-937, the owner's review of the minimap, is open, so the task stays unticked.
+
+## P9.1-T71 and T72 accepted (2026-11-29)
+
+- The owner accepted text passing beneath the minimap and the 60 px sideways scroll of a table (T71), and focus moving to a pane whose minimap is pressed (T72). ISC-928 and ISC-934 are reworded to that and closed; both tasks are ticked.
+- The owner accepted most of T73 and asked for a clearer, rounded shade, shown while the wheel scrolls, and for no minimap on a file that fits. These are follow-ups in plan.md. ISC-937 stays open until the owner has seen them.

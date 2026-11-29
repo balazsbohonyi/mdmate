@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 916/932
+progress: 918/932
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T19:32:23Z
+updated: 2026-11-29T20:12:53Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -992,13 +992,13 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-925 | bash | a 1000 character line with wrap on and off | several rows, then one | pnpm test:web tests/editor/minimap.test.ts | derived: owner request |  |  |
 | ISC-926 | bash | scroll a long file to places from start to end | the lines on screen are among its rows | pnpm test:web tests/editor/minimap.test.ts; Real app run | derived: owner request |  |  |
 | ISC-927 | bash | narrow and widen a pane | gone under 400 px, back above | pnpm test:web tests/editor/minimap.test.ts; Real app run | derived: owner request |  |  |
-| ISC-928 | screenshot | long lines, sticky headings, find bar and strip in view | no overlap | Real app run: rectangles and screenshots | derived: owner request |  |  |
+| ISC-928 | screenshot | long lines, sticky headings, find bar and strip in view | no overlap but a line wider than the column | Real app run: rectangles and screenshots | derived: owner request |  |  |
 | ISC-929 | bash | draw for a 10 MiB file | lines read at most the rows | pnpm test:web tests/editor/minimap.test.ts | derived: owner request |  |  |
 | ISC-930 | bash | move the pointer over, away and drag | shade only while over or dragging | pnpm test:web tests/editor/minimapPointer.test.ts | derived: owner request |  |  |
 | ISC-931 | bash | press far from the shade | the pressed line in the middle | pnpm test:web tests/editor/minimapPointer.test.ts; Real app run | derived: owner request |  |  |
 | ISC-932 | bash | drag the shade from top to bottom of a long file | text follows, shade under the pointer | Real app run on a release build: drag probe | derived: owner request |  |  |
 | ISC-933 | screenshot | turn the wheel over the minimap | the text scrolls | Real app run | derived: owner request |  |  |
-| ISC-934 | bash | press, drag and wheel with the caret placed | caret and focus unchanged | pnpm test:web tests/editor/minimapPointer.test.ts; Real app run | derived: owner request |  |  |
+| ISC-934 | bash | press, drag and wheel with the caret placed, in one pane and two | caret unchanged; focus moves only to the pressed pane | pnpm test:web tests/editor/minimapPointer.test.ts; Real app run | derived: owner request |  |  |
 | ISC-935 | bash | a find query and a folder search hit | marked on their rows | pnpm test:web tests/editor/minimapMarks.test.ts | derived: owner request |  |  |
 | ISC-936 | bash | select within and across lines | marked on their rows | pnpm test:web tests/editor/minimapMarks.test.ts | derived: owner request |  |  |
 | ISC-937 | manual | the owner uses the minimap | the owner finds it right | Owner review in the real window | derived: owner request |  |  |
@@ -1996,13 +1996,13 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-925: With word wrap on, a long line takes several minimap rows; with it off, one row, cut at the width.
 - [x] ISC-926: In a file too long for it the minimap scrolls with the text, so the part on screen is always on it.
 - [x] ISC-927: A pane narrower than 400 px has no minimap.
-- [ ] ISC-928: Anti: the minimap covers no text, sticky heading, find bar or large-file strip.
+- [x] ISC-928: Anti: the minimap covers no sticky heading, find bar or large-file strip, and no text but the part of a line wider than the column, which passes beneath it until scrolled sideways.
 - [x] ISC-929: Anti: drawing the minimap reads no more lines of the file than it has rows, whatever the file’s size.
 - [x] ISC-930: The part on screen is shaded on the minimap while the pointer is over the minimap or dragging on it.
 - [x] ISC-931: A press on the minimap outside the shade scrolls so that the pressed line is in the middle of the view.
 - [x] ISC-932: Dragging the shade scrolls the text, and the shade stays under the pointer.
 - [x] ISC-933: The wheel over the minimap scrolls the text.
-- [ ] ISC-934: Anti: using the minimap moves no caret and takes no focus from the editor.
+- [x] ISC-934: Anti: using the minimap moves no caret and takes no focus within its pane; a press on another pane’s minimap focuses that pane, as any press there does.
 - [x] ISC-935: The minimap marks the find matches and the folder search hits among the rows it shows.
 - [x] ISC-936: The minimap marks the selection.
 - [ ] ISC-937: The owner finds the minimap right in the real window, compared with VS Code’s.
@@ -2265,8 +2265,12 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-29: refined: ISC-801 (P9.1-T70). Ctrl+P file rows draw the sidebar’s icons (ISC-921), so the gray of Monochrome reaches them too; the claim names both places.
 - 2026-11-29: P9.1-T71. ISC-928 stays open: text wider than the column passes beneath the minimap’s left edge and scrolls clear of it, as in VS Code. Whether that counts as covering text is the owner’s call.
 - 2026-11-29: P9.1-T72. ISC-934 stays open: in two panes a press on the other pane’s minimap focuses that pane, as any press in a pane does, so the other editor loses the keyboard. In one pane no focus moves. Whether the pane rule stands is the owner’s call.
+- 2026-11-29: refined: ISC-928 (owner: "covers no text accepted; table behaviour also accepted"). A line wider than the column passes beneath the minimap, as in VS Code, and a table that fitted the pane can now scroll sideways by about 60 px.
+- 2026-11-29: refined: ISC-934 (owner: "changing focus to split pane when pressing minimap, accepted"). A press on another pane’s minimap focuses that pane.
 
 ## Verification
+- ISC-928 (2026-11-29, P9.1-T71, owner’s acceptance): real app, Windows 11 release build: no wrapped text, sticky heading, find bar or large-file strip under the minimap; a line wider than the column passes beneath it and scrolls clear.
+- ISC-934 (2026-11-29, P9.1-T72, owner’s acceptance): `tests/editor/minimapPointer.test.ts`; real app: no caret moved; in one pane the focus stayed, the find box’s too; in two panes the pressed pane was focused.
 - ISC-935 (2026-11-29, P9.1-T73): `tests/editor/minimapMarks.test.ts` (failed first); real app, Windows 11 release build: a pixel probe found the find matches and the folder search hits on the right rows and columns of the minimap, in five files and four themes.
 - ISC-936 (2026-11-29, P9.1-T73): `tests/editor/minimapMarks.test.ts` (failed first); real app: the same probe for dragged selections and for a whole file selected; none was left once the selection was gone.
 - ISC-4 (2026-11-29, P9.1-T73, minimap on): `pnpm perf startup` (release build, Windows 11, five runs): launch to editable 539.8 ms median (536.3 to 549.3) against 1500.
