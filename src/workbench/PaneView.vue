@@ -7,6 +7,7 @@ import FindBar from './FindBar.vue'
 import { findBars } from './find'
 import { focusActiveEditor } from './focus'
 import ImageView from './ImageView.vue'
+import LargeFileStrip from './LargeFileStrip.vue'
 import PaneNotice from './PaneNotice.vue'
 import { pinnedCount, type PaneNode } from './splitTree'
 import { isRaw } from './rawMode'
@@ -120,6 +121,10 @@ function startDrag(id: string, event: PointerEvent): void {
           :pane-id="pane.id"
           :tab-id="pane.activeTab"
           :doc-id="activeDocId"
+        />
+        <LargeFileStrip
+          :doc-id="activeDocId"
+          :tab-id="pane.activeTab"
         />
       </template>
       <ImageView

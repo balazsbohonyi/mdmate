@@ -20,7 +20,7 @@ import { resetWorkbench, selectTab, splitActivePane, workbenchLayout } from '@/w
 vi.mock('@/documents/largeFile', () => ({
   LARGE_FILE_BYTES: 600_000,
   isLargeFile: (bytes: number) => bytes > 600_000,
-  largeFileNotice: () => 'Plain text: the file is large.',
+  largeFileNotice: () => 'Showing Markdown source: the file is large.',
 }))
 
 const SECTION = [

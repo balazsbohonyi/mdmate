@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 872/904
+progress: 878/904
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-28T23:55:01Z
+updated: 2026-11-29T00:14:16Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -1033,12 +1033,12 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-887: A restored rendered tab that is never shown stays rendered at the start after that.
 - [x] ISC-888: Closing a rendered tab above the limit forgets the choice, so the file opens as plain source again.
 - [x] ISC-889: Anti: preparing restored tabs in idle time parses no tab above the limit.
-- [ ] ISC-890: A Markdown tab shown as plain source because of its size has a strip at the bottom of its pane, under the find bar and over the status bar, in place of the notice at the top.
-- [ ] ISC-891: The strip says that the file is over 10 MB and names the current shortcut of Toggle Raw Markdown.
-- [ ] ISC-892: The strip has an amber fill from theme tokens in every built-in theme, with readable text.
-- [ ] ISC-893: The strip goes once the tab is rendered and returns with plain source.
-- [ ] ISC-894: Anti: the find bar, with or without its replace row, never covers the strip, in a split or narrow pane too.
-- [ ] ISC-895: Anti: no strip shows for a file that is not Markdown or for Markdown within the limit.
+- [x] ISC-890: A Markdown tab shown as plain source because of its size has a strip at the bottom of its pane, under the find bar and over the status bar, in place of the notice at the top.
+- [x] ISC-891: The strip says that the file is over 10 MB and names the current shortcut of Toggle Raw Markdown.
+- [x] ISC-892: The strip has an amber fill from theme tokens in every built-in theme, with readable text.
+- [x] ISC-893: The strip goes once the tab is rendered and returns with plain source.
+- [x] ISC-894: Anti: the find bar, with or without its replace row, never covers the strip, in a split or narrow pane too.
+- [x] ISC-895: Anti: no strip shows for a file that is not Markdown or for Markdown within the limit.
 - [ ] ISC-902: Dragging the scrollbar thumb down the 10 MiB fixture at constant speed never moves the top line backward, in the release build.
 - [ ] ISC-903: In that drag the largest gap between the thumb and the pointer is at most half the baseline recorded in the phase decisions.
 - [ ] ISC-904: The owner finds large files right in the real window: the progress bar, Ctrl+E, the strip and a restart.
@@ -1681,7 +1681,7 @@ Why: the look must be yours to change without rebuilding, which is why everythin
 - [x] ISC-742: The `checkbox-background` token exists in each built-in theme and in the theme editor with a usage text, tinted to the page in Sepia.
 - [x] ISC-766: A setting `editor.stickyHeadings`, on by default, with a Settings row and a palette command, turns the sticky headings on and off live.
 - [x] ISC-798: A built-in dark theme Monochrome can be picked in Settings and Switch Theme and used as the base of a user theme, and the System choice stays Dark or Light.
-- [x] ISC-799: Monochrome declares every token, all of them gray except the error red and faint tints for the git statuses, warning and success.
+- [x] ISC-799: Monochrome declares every token, all of them gray except the error red and faint tints for the git statuses, warning, success and the strip under a large file.
 - [x] ISC-800: Monochrome passes the contrast floors and keeps the syntax kinds apart by lightness, or by weight or italic where lightness is not enough.
 - [x] ISC-801: In Monochrome the file-type icons of the sidebar are gray, while images in documents and hex colour squares keep their colours.
 - [x] ISC-802: The owner finds the Monochrome theme right in the real window.
@@ -2198,6 +2198,12 @@ Why: a folder of projects is easier to read when new, changed and ignored files 
 - 2026-11-29: refined: ISC-842 (P9.1-T63). The editor area of a tab that is being drawn may now hold the progress bar of ISC-873; a previous tab, source and a spinner stay ruled out. A 3 MB tab clicked right after a restart is drawn about 0.75 s later, so the rule agreed for ISC-873 shows the bar there for about 0.4 s. The decision of 2026-11-28 expected it not to; the numbers are the owner's to change.
 
 ## Verification
+- ISC-890 (2026-11-29): `tests/workbench/largeStrip.test.ts` (failed before the change). Real app, Windows 11 release build, screenshots in the four built-in themes: the strip is at the foot of the pane, over the status bar, and nothing is at the top.
+- ISC-891 (2026-11-29): `tests/workbench/largeStrip.test.ts` (failed before the change), with the default keys, a new shortcut and none. Real app, Windows 11 release build: it reads "Showing Markdown source because this file is over 10 MB. Press Ctrl+E to render it (may be slow)."
+- ISC-892 (2026-11-29): `tests/styles/themes.test.ts` and `tests/styles/colorPairs.test.ts` (failed before the change): the fill is amber in each theme, faint in Monochrome, and its text holds 4.5:1. Seen on screen in Dark, Light, Sepia and Monochrome.
+- ISC-893 (2026-11-29): `tests/workbench/largeStrip.test.ts` (failed before the change). Real app, Windows 11 release build: Ctrl+E took the strip away with the render, from the progress bar on, and a second Ctrl+E brought it back with the source.
+- ISC-894 (2026-11-29): Real app, Windows 11 release build: with find, and with find and replace, in one pane, in the lower half of a split, in panes 429 px wide and in one 215 px wide, nine points of each strip were uncovered, its text was not cut, it stayed inside its pane and the find bar ended above it.
+- ISC-895 (2026-11-29): `tests/workbench/largeStrip.test.ts`: no strip for a large `.js` file or a small Markdown file; each case fails when its condition is taken out.
 - ISC-884 (2026-11-29): `tests/documents/largeRender.test.ts`; the restart cases failed before the change, and the case of a file shrunk below the limit fails when that check is taken out. Real app, Windows 11 release build: a rendered tab of about 10 MiB, after a close and a start, was drawn rendered again 2.3 s after the first look at it; `session.json` held it as rendered after the close, so Rust keeps the field.
 - ISC-885 (2026-11-29): `tests/documents/largeRender.test.ts`; fails when a cancelled render is written as rendered.
 - ISC-886 (2026-11-29): `tests/documents/largeRender.test.ts`: a close during a render and a render paused behind another tab (both fail when a render under way is written), and a slow disk at a restart (failed before the change; also fails when the parser does not wait for the write). Real app, Windows 11 release build: the app was killed with the bar at 32% of a first render of a 32 MiB file, and again at 21% of the same file's render at a start. Both times `session.json`, read before the next start, did not mark that tab, and the next start showed plain source with no bar in the 5 s watched.

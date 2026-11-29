@@ -630,3 +630,12 @@ The owner then dropped the task (above). Nothing was changed: the default stays 
 - **Limit: a disk that cannot be written.** The render goes on if the session write fails. The old mark may then still be on disk, and a render that crashes the app would be tried again at each start for as long as writes keep failing.
 - **Rust unchanged.** The session store keeps the page's snapshot as free JSON.
 - **Speed gates** not run for this task: the restore path gained two field reads and idle preparing only skips tabs above the limit, which no gate has. `startup-large-session` runs with the gates of a later task of this batch.
+
+## P9.1-T66: Amber strip for plain source (2026-11-29)
+
+- **A component of its own,** `LargeFileStrip.vue`, as it sits at the foot of the pane and the notices of `PaneNotice.vue` sit at its top.
+- **Colours.** A new pair, `warning-strip` and `warning-strip-foreground`, listed in the colour editor. Monochrome gives it a faint amber, so ISC-799 is reworded to allow it. A user theme without the two takes its base's.
+- **No shortcut.** With Toggle Raw Source unbound the strip says "Run Toggle Raw Source to render it".
+- **While it renders** the strip is gone: the tab has been asked to render.
+- **Seen on the way, not changed:** in a pane about 215 px wide the find bar's two fields are squeezed to nothing and its buttons run off the side. It did so before this task.
+- **Open:** the owner's look at T62 to T66 (ISC-904), so the task stays open.

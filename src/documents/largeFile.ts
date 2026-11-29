@@ -11,7 +11,11 @@ export function isLargeFile(bytes: number): boolean {
   return bytes > LARGE_FILE_BYTES
 }
 
-/** What the pane says about a document that opened as plain source. */
-export function largeFileNotice(): string {
-  return 'Plain text: files above 10 MB open without live preview or highlighting, so typing stays fast.'
+/**
+ * What the strip under a Markdown tab that opened as plain source says. `keys` is the shortcut of
+ * Toggle Raw Source, if it has one.
+ */
+export function largeFileNotice(keys: string | undefined): string {
+  const how = keys === undefined ? 'Run Toggle Raw Source' : `Press ${keys}`
+  return `Showing Markdown source because this file is over 10 MB. ${how} to render it (may be slow).`
 }

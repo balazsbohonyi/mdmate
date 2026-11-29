@@ -40,6 +40,9 @@ export const THEME_TOKEN_USAGE: Readonly<Record<string, string>> = {
     'Text on a solid destructive fill: the close-window button when you point at it, and the red bubble that says a file name is not allowed, for example because it already exists.',
   warning:
     'A hint that is not an error: contrast warnings under a color here, and the note that a keyboard shortcut is already taken.',
+  'warning-strip':
+    'The fill of the strip at the foot of a pane that shows a large Markdown file as its source.',
+  'warning-strip-foreground': 'The text on that strip.',
   success: 'Good news: the "In use" badge on the theme that is in use.',
   border:
     'Lines: borders of panels and fields, separators in menus, table and code block outlines, and the horizontal rule in a document.',

@@ -323,3 +323,19 @@ describe('the Sepia theme (ISC-446)', () => {
     }
   })
 })
+
+describe('the strip under a large file (ISC-892)', () => {
+  it('is amber in every theme, faintly in Monochrome', () => {
+    for (const [name, tokens] of parsed) {
+      const value = resolveToken(tokens, '--warning-strip')
+      const [, chroma, hue] = /^oklch\(\s*[\d.]+\s+([\d.]+)\s+([\d.]+)/.exec(value) ?? []
+      expect(Number(hue), name).toBeGreaterThanOrEqual(55)
+      expect(Number(hue), name).toBeLessThanOrEqual(95)
+      expect(Number(chroma), name).toBeGreaterThanOrEqual(name === 'monochrome' ? 0.04 : 0.1)
+    }
+  })
+
+  it('has its text held to the contrast floor', () => {
+    expect(CONTRAST_PAIRS).toContainEqual(['warning-strip-foreground', 'warning-strip', 4.5])
+  })
+})

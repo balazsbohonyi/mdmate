@@ -29,6 +29,9 @@
   --destructive-foreground: var(--background);
   /* A hint that needs a second look but is not an error: amber, readable on the page. */
   --warning: oklch(0.82 0.14 82);
+  /* The strip under a large file shown as its source: an amber fill, and dark text on it. */
+  --warning-strip: oklch(0.78 0.14 78);
+  --warning-strip-foreground: oklch(0.2 0.03 70);
   --success: oklch(0.8 0.15 150);
   --border: oklch(0.33 0.014 262);
   --input: oklch(0.37 0.015 262);

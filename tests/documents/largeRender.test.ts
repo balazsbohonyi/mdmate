@@ -33,7 +33,7 @@ import {
 vi.mock('@/documents/largeFile', () => ({
   LARGE_FILE_BYTES: 100_000,
   isLargeFile: (bytes: number) => bytes > 100_000,
-  largeFileNotice: () => 'Plain text: the file is large.',
+  largeFileNotice: () => 'Showing Markdown source: the file is large.',
 }))
 
 const section = '## Heading\n\nSome **bold** text and a [link](https://example.com).\n\n'
@@ -181,15 +181,15 @@ describe('ISC-876: the command on a plain tab above the limit', () => {
     expect(follower?.parseShare()).toBeLessThan(0.5)
   })
 
-  it('takes the plain text notice away, and brings it back with the source', async () => {
+  it('takes the source strip away, and brings it back with the source', async () => {
     await openLarge()
-    expect(document.body.textContent).toContain('Plain text:')
+    expect(document.body.textContent).toContain('Showing Markdown source')
     await toggle()
     await until(() => rendered(viewOf()))
-    expect(document.body.textContent).not.toContain('Plain text:')
+    expect(document.body.textContent).not.toContain('Showing Markdown source')
     await toggle()
     await until(() => plain(viewOf()))
-    expect(document.body.textContent).toContain('Plain text:')
+    expect(document.body.textContent).toContain('Showing Markdown source')
   })
 })
 

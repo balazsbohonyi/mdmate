@@ -46,6 +46,7 @@ export const ENFORCED: Record<string, string> = {
   'tab-active': 'tab-active-foreground',
   statusbar: 'statusbar-foreground',
   destructive: 'destructive-foreground',
+  'warning-strip': 'warning-strip-foreground',
 }
 
 /** A class token: the variants before the last colon, then the utility. */

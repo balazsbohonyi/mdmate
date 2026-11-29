@@ -87,7 +87,7 @@ describe('the size cutoff', () => {
     const tab = await openPath('/f/over.md')
     expect(hasParser(tab)).toBe(false)
     expect(docMeta(documentOfTab(tab)?.id ?? -1)?.plainSource).toBe(true)
-    expect(largeFileNotice()).toContain('10 MB')
+    expect(largeFileNotice('Ctrl+E')).toContain('over 10 MB')
   })
 
   it('opens an 11 MB file as plain source with every character of it', async () => {

@@ -37,7 +37,15 @@ const lightnessOf = (token: string): number => {
 /** The error red keeps its color. */
 const RED = ['destructive', 'syntax-invalid']
 /** Signals that keep a faint tint. */
-const FAINT = ['git-added', 'git-untracked', 'git-conflicted', 'git-modified', 'warning', 'success']
+const FAINT = [
+  'git-added',
+  'git-untracked',
+  'git-conflicted',
+  'git-modified',
+  'warning',
+  'success',
+  'warning-strip',
+]
 
 describe('Monochrome is gray (ISC-799)', () => {
   it('declares every token', () => {

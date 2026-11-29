@@ -98,6 +98,8 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
+  --color-warning-strip: var(--warning-strip);
+  --color-warning-strip-foreground: var(--warning-strip-foreground);
   --color-success: var(--success);
   --color-border: var(--border);
   --color-input: var(--input);

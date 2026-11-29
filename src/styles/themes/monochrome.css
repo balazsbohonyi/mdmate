@@ -26,6 +26,9 @@
   --destructive: oklch(0.72 0.16 25);
   --destructive-foreground: var(--background);
   --warning: oklch(0.84 0.07 82);
+  /* The strip under a large file shown as its source: an amber fill, and dark text on it. */
+  --warning-strip: oklch(0.76 0.075 80);
+  --warning-strip-foreground: var(--background);
   --success: oklch(0.82 0.06 150);
   --border: oklch(0.33 0 0);
   --input: oklch(0.37 0 0);
