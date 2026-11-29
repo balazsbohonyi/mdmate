@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 922/936
+progress: 923/936
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T23:11:46Z
+updated: 2026-11-29T23:45:10Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -2009,7 +2009,7 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-934: Anti: using the minimap moves no caret and takes no focus within its pane; a press on another pane’s minimap focuses that pane, as any press there does.
 - [x] ISC-935: The minimap marks the find matches and the folder search hits among the rows it shows.
 - [x] ISC-936: The minimap marks the selection.
-- [ ] ISC-937: The owner finds the minimap right in the real window, compared with VS Code’s.
+- [x] ISC-937: The owner finds the minimap right in the real window, compared with VS Code’s.
 - [x] ISC-938: The minimap’s shade comes from a theme token and, laid over the minimap’s ground, makes it at least 0.28 lighter in OKLab lightness in the dark themes and at least 0.1 darker in the light ones.
 - [x] ISC-939: The minimap’s shade has rounded corners of 4 to 8 px.
 - [x] ISC-940: A text that would fit its pane at the full width, without scrolling, has no minimap and has the minimap’s room; the minimap comes when the text would no longer fit so and goes when it would again.
@@ -2283,6 +2283,7 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-30: refined: ISC-908 (owner: "the numbers are not that bad, and it’s also fine ton consider those numbers without having the minimap toggled"). The limit is judged with the minimap off. With it on, the scenario is still run and its numbers recorded, with no limit of their own.
 
 ## Verification
+- ISC-937 (2026-11-30): Owner review in the real window, in two rounds: the first asked for a clearer rounded shade, the wheel and no minimap on a file that fits; after those and a stronger dark shade, the owner wrote "ISC 937 signed off".
 - ISC-938 (2026-11-30, P9.1-T72 follow-up): `tests/styles/minimapShade.test.ts` (failed at 22% in dark and monochrome). Real app, Windows 11 release build: 36% white in dark and monochrome, 0.30 lighter by the tokens; screenshots with the text still seen beneath.
 - ISC-908 (2026-11-30): `pnpm perf typing-find-3mb --set minimap=0`, release build, Windows 11, five runs after a quiet CPU: 12.0 ms p95 per key against 16 (11.8 to 13.0).
 - ISC-923 (2026-11-29, P9.1-T71 follow-up): `tests/editor/minimap.test.ts`, `minimapFit.test.ts`. Real app, Windows 11 release build: a minimap on long Markdown, code, text, 3 MiB and over-10 MiB tabs and in raw mode; none on short ones, an image tab or Settings.

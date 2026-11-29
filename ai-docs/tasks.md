@@ -195,7 +195,7 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 - [x] P9.1-T70: Folders in Ctrl+P, with folder and file icons (after T69) — closes ISC-914 to ISC-921 (owner request)
 - [x] P9.1-T71: Minimap drawing, setting and toggle (after T70) — closes ISC-922 to ISC-929 (owner request)
 - [x] P9.1-T72: Minimap shade, press, drag and wheel (after T71) — closes ISC-930 to ISC-934 (owner request)
-- [ ] P9.1-T73: Minimap marks and speed gates (after T72) — closes ISC-935 to ISC-937 (owner request)
+- [x] P9.1-T73: Minimap marks and speed gates (after T72) — closes ISC-935 to ISC-937 (owner request)
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

@@ -1036,3 +1036,7 @@ The owner asked for a rerun on a rested machine against a build without these ch
 - With the minimap on, find typing on 3 MiB sits at 16 ms, and single runs pass it in both builds. The minimap costs about 4 ms a key there (15.9 against 12.0, the same build).
 - ISC-908 is closed as the owner now has it, with the minimap off.
 - ISC-937 stays open, so T73 stays unticked.
+
+## Minimap signed off (2026-11-30)
+
+- The owner signed off the minimap (ISC-937), with the follow-ups above in it. P9.1-T73 is ticked.
