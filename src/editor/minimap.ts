@@ -10,11 +10,11 @@ import {
   MINIMAP_PAD,
   minimapSize,
   rowRuns,
-  type MinimapLayout,
   type MinimapRow,
   type MinimapSize,
   type Span,
 } from './minimapModel'
+import { watchPointer, type Drawn } from './minimapPointer'
 
 /**
  * The minimap, as in VS Code (`editor.minimap`, on by default): the file's text as small blocks at
@@ -120,6 +120,8 @@ class Minimap {
   private readonly view: EditorView
   private box: HTMLElement | null = null
   private canvas: HTMLCanvasElement | null = null
+  /** The part of the file on screen, seen while the pointer is on the minimap. */
+  private shade: HTMLElement | null = null
   /** An element no one sees, which turns a token into the color the page gives it. */
   private probe: HTMLElement | null = null
   private readonly colors = new Map<string, string>()
@@ -127,7 +129,7 @@ class Minimap {
   private themes: MutationObserver | null = null
   private gone = false
   /** The last rows drawn, for what points at the minimap. */
-  layout: MinimapLayout | null = null
+  drawn: Drawn | null = null
   /** The room the minimap takes at the right of the scroller, in CSS pixels; 0 for none. */
   width = 0
   private readonly onScroll = (): void => {
@@ -208,7 +210,8 @@ class Minimap {
     this.box = null
     this.canvas = null
     this.probe = null
-    this.layout = null
+    this.shade = null
+    this.drawn = null
     this.width = 0
   }
 
@@ -218,17 +221,18 @@ class Minimap {
     box.className = 'cm-md-minimap'
     box.dataset.minimap = ''
     box.setAttribute('aria-hidden', 'true')
-    // A press here moves no focus and selects no text.
-    box.addEventListener('mousedown', (event) => {
-      event.preventDefault()
-    })
     const canvas = document.createElement('canvas')
+    const shade = document.createElement('div')
+    shade.className = 'cm-md-minimap-shade'
+    shade.dataset.minimapShade = ''
     const probe = document.createElement('span')
-    box.append(canvas, probe)
+    box.append(canvas, shade, probe)
+    watchPointer(box, this.view, () => this.drawn)
     this.view.dom.append(box)
     this.box = box
     this.canvas = canvas
     this.probe = probe
+    this.shade = shade
     this.colors.clear()
     return { box, canvas }
   }
@@ -262,14 +266,19 @@ class Minimap {
 
     const rowHeight = size.unit * 2
     const state = this.view.state
-    const layout = layoutMinimap(state.doc, {
+    const asked = {
       top: measured.top,
       bottom: measured.end,
       columns: size.columns,
       wrap: settings.editor.wordWrap,
       capacity: Math.floor(down / rowHeight),
-    })
-    this.layout = layout
+    }
+    const layout = layoutMinimap(state.doc, asked)
+    this.drawn = { layout, asked, rowHeight: rowHeight / ratio }
+    if (this.shade !== null) {
+      this.shade.style.top = `${String((layout.shownFrom * rowHeight) / ratio)}px`
+      this.shade.style.height = `${String((layout.shownRows * rowHeight) / ratio)}px`
+    }
     const context = canvas.getContext('2d')
     if (context === null) return
     context.clearRect(0, 0, across, down)
@@ -334,8 +343,20 @@ const theme = EditorView.baseTheme({
     overflow: 'hidden',
     backgroundColor: 'var(--background)',
     userSelect: 'none',
+    cursor: 'default',
+    touchAction: 'none',
   },
   '.cm-md-minimap canvas': { display: 'block' },
+  '.cm-md-minimap-shade': {
+    position: 'absolute',
+    left: '0',
+    right: '0',
+    backgroundColor: 'var(--scrollbar-thumb)',
+    opacity: '0',
+    pointerEvents: 'none',
+  },
+  '.cm-md-minimap[data-over] .cm-md-minimap-shade': { opacity: '0.5' },
+  '.cm-md-minimap[data-dragging] .cm-md-minimap-shade': { opacity: '0.7' },
   '.cm-md-minimap span': { display: 'none' },
 })
 

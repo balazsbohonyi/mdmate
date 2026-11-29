@@ -77,6 +77,8 @@ export interface MinimapLayout {
   /** The first row that is on screen in the editor, and how many rows are. */
   readonly shownFrom: number
   readonly shownRows: number
+  /** Whether the rows are the whole file, from its first to its last. */
+  readonly whole: boolean
 }
 
 /**
@@ -86,7 +88,7 @@ export interface MinimapLayout {
  */
 export function layoutMinimap(doc: Lines, view: MinimapView): MinimapLayout {
   const { columns, wrap, capacity } = view
-  if (capacity <= 0) return { rows: [], shownFrom: 0, shownRows: 0 }
+  if (capacity <= 0) return { rows: [], shownFrom: 0, shownRows: 0, whole: false }
   const read = new Map<number, { from: number; length: number; rows: number }>()
   const lineOf = (n: number): { from: number; length: number; rows: number } => {
     let held = read.get(n)
@@ -151,11 +153,41 @@ export function layoutMinimap(doc: Lines, view: MinimapView): MinimapLayout {
   // The file ended before the canvas did: the room goes to rows from above.
   walkBack(capacity - below.length)
 
-  return {
-    rows: [...above.reverse(), ...below],
-    shownFrom: above.length,
-    shownRows: shown,
+  const rows = [...above.reverse(), ...below]
+  const end = rows.at(-1)
+  const whole =
+    back.line === 1 &&
+    back.row === 0 &&
+    end?.line === doc.lines &&
+    end.from === rowAt(doc.lines, lineOf(doc.lines).rows - 1).from
+  return { rows, shownFrom: above.length, shownRows: shown, whole }
+}
+
+/**
+ * The position, in lines, that the top of the screen goes to when the top of the shade is dragged
+ * to `row` of the canvas, or 'end' for the bottom of the file. The way back of `layoutMinimap`: a
+ * whole file lies still under the shade, and a longer one moves with it, so the shade covers the
+ * canvas from top to bottom as the text goes from its start to its end.
+ */
+export function positionForShade(
+  doc: Lines,
+  view: MinimapView,
+  layout: MinimapLayout,
+  row: number,
+): number | 'end' {
+  const room = doc.lines - (view.bottom - view.top)
+  if (room <= 0 || row <= 0) return 0
+  if (!layout.whole) {
+    const share = row / Math.max(1, view.capacity - layout.shownRows)
+    return share >= 1 ? 'end' : share * room
   }
+  const under = layout.rows[Math.floor(row)]
+  if (under === undefined) return 'end'
+  const first = layout.rows.findIndex((other) => other.line === under.line)
+  let count = 0
+  while (layout.rows[first + count]?.line === under.line) count++
+  const position = under.line - 1 + (row - first) / count
+  return position >= room ? 'end' : position
 }
 
 /** A stretch of a row drawn in one color. `token` is a theme token, or null for the text color. */

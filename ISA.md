@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 910/932
+progress: 914/932
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T18:11:25Z
+updated: 2026-11-29T18:34:07Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -1998,10 +1998,10 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-927: A pane narrower than 400 px has no minimap.
 - [ ] ISC-928: Anti: the minimap covers no text, sticky heading, find bar or large-file strip.
 - [x] ISC-929: Anti: drawing the minimap reads no more lines of the file than it has rows, whatever the file’s size.
-- [ ] ISC-930: The part on screen is shaded on the minimap while the pointer is over the minimap or dragging on it.
-- [ ] ISC-931: A press on the minimap outside the shade scrolls so that the pressed line is in the middle of the view.
-- [ ] ISC-932: Dragging the shade scrolls the text, and the shade stays under the pointer.
-- [ ] ISC-933: The wheel over the minimap scrolls the text.
+- [x] ISC-930: The part on screen is shaded on the minimap while the pointer is over the minimap or dragging on it.
+- [x] ISC-931: A press on the minimap outside the shade scrolls so that the pressed line is in the middle of the view.
+- [x] ISC-932: Dragging the shade scrolls the text, and the shade stays under the pointer.
+- [x] ISC-933: The wheel over the minimap scrolls the text.
 - [ ] ISC-934: Anti: using the minimap moves no caret and takes no focus from the editor.
 - [ ] ISC-935: The minimap marks the find matches and the folder search hits among the rows it shows.
 - [ ] ISC-936: The minimap marks the selection.
@@ -2264,8 +2264,13 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-29: refined: ISC-313 (P9.1-T70). Folder names now bring folder rows, so the claim says that it speaks of files.
 - 2026-11-29: refined: ISC-801 (P9.1-T70). Ctrl+P file rows draw the sidebar’s icons (ISC-921), so the gray of Monochrome reaches them too; the claim names both places.
 - 2026-11-29: P9.1-T71. ISC-928 stays open: text wider than the column passes beneath the minimap’s left edge and scrolls clear of it, as in VS Code. Whether that counts as covering text is the owner’s call.
+- 2026-11-29: P9.1-T72. ISC-934 stays open: in two panes a press on the other pane’s minimap focuses that pane, as any press in a pane does, so the other editor loses the keyboard. In one pane no focus moves. Whether the pane rule stands is the owner’s call.
 
 ## Verification
+- ISC-930 (2026-11-29, P9.1-T72): `tests/editor/minimapPointer.test.ts` (failed first); Real app, Windows 11 release build: the shade was clear away from the minimap, seen over it and while dragged.
+- ISC-931 (2026-11-29, P9.1-T72): `tests/editor/minimapPointer.test.ts`; real app: presses at three heights in five files put the pressed line, or the one beside it, in the middle.
+- ISC-932 (2026-11-29, P9.1-T72): `tests/editor/minimapPointer.test.ts`; real app drag probe on five files up to 161,781 lines: the pointer stayed on the shade, at most 9.3 px from where it took it, from the first line to the last and back.
+- ISC-933 (2026-11-29, P9.1-T72): `tests/editor/minimapPointer.test.ts`; real app: wheel steps of 400 and -150 px over the minimap scrolled the text by as much.
 - ISC-922 (2026-11-29, P9.1-T71): `tests/editor/minimap.test.ts`, `tests/workbench/settingToggles.test.ts`; Real app, Windows 11 release build: Toggle Minimap showed On, took it from both panes and showed Off; the Settings switch brought it back.
 - ISC-923 (2026-11-29, P9.1-T71): `tests/editor/minimap.test.ts`; real app: live preview, raw mode, a code file, a text file, a 3 MiB file and a file over 10 MiB had it left of the scrollbar; the image tab and Settings had none.
 - ISC-924 (2026-11-29, P9.1-T71): `tests/editor/minimap.test.ts`; real app: in dark, light, sepia and monochrome the canvas colors were the theme tokens’ and changed with no restart, as did a color set on the root element; the file over 10 MiB drew in one color.

@@ -933,3 +933,17 @@ Speed (release perf build, Windows 11, 5 runs, 95% idle or more over 30 s before
 One drawing's own script time in the release app, median and p95: 0.8 and 1.7 ms on a small Markdown file, 1.7 and 4.4 ms on the 3 MiB one, 0.6 and 1.0 ms on a file over 10 MiB. It draws every row again on each change; nothing was tuned.
 
 **Open for the owner: ISC-928.** Wrapped text, the sticky headings, the find bar and the large-file strip never meet the minimap. Text wider than the column does pass beneath its left edge until it is scrolled sideways, which the claim's "covers no text" forbids if read strictly. The task stays open with it.
+
+## P9.1-T72: minimap pointer (2026-11-29)
+
+- As VS Code, from memory: the shade shows while the pointer is over the minimap or dragging; a press outside it centers the line and starts no drag; the wheel scrolls, and Ctrl with the wheel is left to zoom. The owner corrects this at review.
+- A drag asks for a line, not a pixel height. Setting it once overshot by about 4,600 lines at one step on the 3 MiB file, when the editor corrected its estimates; the place is now set again in the next 4 frames.
+- A press keeps a sideways scroll place, which bringing a line into view would reset.
+- **Open for the owner: ISC-934.** In two panes, a press on the other pane's minimap focuses that pane, as a press anywhere in a pane does, so the first editor loses the keyboard. No caret moves. In one pane the keyboard stays where it is, the find box too: a letter typed after press, drag and wheel went into it. The task stays open with this claim. Changing it means a press on a minimap not choosing its pane.
+
+Real window, release build, Windows 11, 16 steps down and back in each of five files (Markdown, code, text, 3 MiB, over 10 MiB):
+
+- While the shade could still move, the pointer was on it at every step, at most 9.3 px from where it was taken, and the text never went the wrong way. A drag reached the last line and the first. It went on with the pointer out over the text, and stopped with the button.
+- Presses at three heights put the pressed line, or the one beside it, in the middle; near the end of a file, as near as the end allows.
+- The wheel scrolled by its own distance. The shade was seen only with the pointer there. In one pane, caret and focus were as before.
+- The jsdom tests do not reach the settling frames; the drag in the real window is their proof.
