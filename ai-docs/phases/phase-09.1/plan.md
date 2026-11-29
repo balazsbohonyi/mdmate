@@ -996,6 +996,14 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 
 **Done when:** fail-first tests pass, the reruns hold, the owner accepts the minimap, checks green. Closes ISC-935 to ISC-937.
 
+## Follow-ups on done tasks (2026-11-29)
+
+Same rules as the tables below. From the owner’s review of the minimap.
+
+| Follow-up | Amends | Claims | Where |
+|---|---|---|---|
+| A clearer, rounded shade, shown while the wheel scrolls | P9.1-T72 | ISC-930 reworded; ISC-938, ISC-939 | token `minimap-shade`: theme files, `tokens.css`, `themeTokens.ts`, `themeTokenUsage.ts`; `minimap.ts`, `minimapPointer.ts` |
+
 ## Follow-ups on done tasks (2026-11-22)
 
 Not tasks. Each one reopens or adds the claim named, fails its probe on the old code first, and is committed as `[P9.1-Tn] ...` with the tag of the task it amends.

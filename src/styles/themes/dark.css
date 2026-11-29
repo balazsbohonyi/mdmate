@@ -78,6 +78,7 @@
   --table-stripe: oklch(0.29 0.014 262);
   /* The sticky headings over the top of a document: a step lighter than the page. */
   --sticky-background: oklch(0.275 0.014 262);
+  --minimap-shade: oklch(1 0 0 / 36%);
   /* The inside of an unchecked task box: a step off the page, so it reads as a box. */
   --checkbox-background: oklch(0.27 0.014 262);
   --syntax-heading: var(--foreground);

@@ -88,6 +88,7 @@ const NAMES: Readonly<Record<ThemeGroup, readonly string[]>> = {
     'gutter-foreground',
     'table-stripe',
     'sticky-background',
+    'minimap-shade',
     'checkbox-background',
   ],
   syntax: [

@@ -154,6 +154,8 @@ class Minimap {
   /** The Find bar's matches, followed while there is a minimap to mark them on. */
   private matches: MatchFollow | null = null
   private gone = false
+  /** Stops watching the editor for the shade. */
+  private unwatch: (() => void) | null = null
   /** The last rows drawn, for what points at the minimap. */
   drawn: Drawn | null = null
   /** The room the minimap takes at the right of the scroller, in CSS pixels; 0 for none. */
@@ -239,6 +241,8 @@ class Minimap {
   private take(): void {
     this.matches?.destroy()
     this.matches = null
+    this.unwatch?.()
+    this.unwatch = null
     this.box?.remove()
     this.box = null
     this.canvas = null
@@ -260,7 +264,7 @@ class Minimap {
     shade.dataset.minimapShade = ''
     const probe = document.createElement('span')
     box.append(canvas, shade, probe)
-    watchPointer(box, this.view, () => this.drawn)
+    this.unwatch = watchPointer(box, this.view, () => this.drawn)
     this.view.dom.append(box)
     this.box = box
     this.canvas = canvas
@@ -420,12 +424,14 @@ const theme = EditorView.baseTheme({
     position: 'absolute',
     left: '0',
     right: '0',
-    backgroundColor: 'var(--scrollbar-thumb)',
+    backgroundColor: 'var(--minimap-shade)',
+    borderRadius: 'calc(var(--radius) * 1.5)',
     opacity: '0',
     pointerEvents: 'none',
   },
-  '.cm-md-minimap[data-over] .cm-md-minimap-shade': { opacity: '0.5' },
-  '.cm-md-minimap[data-dragging] .cm-md-minimap-shade': { opacity: '0.7' },
+  '.cm-md-minimap:is([data-over], [data-dragging], [data-scrolling]) .cm-md-minimap-shade': {
+    opacity: '1',
+  },
   '.cm-md-minimap span': { display: 'none' },
 })
 

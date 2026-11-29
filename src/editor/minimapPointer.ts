@@ -4,11 +4,15 @@ import { positionForShade, type MinimapLayout, type MinimapView } from './minima
 /**
  * The pointer on the minimap, as in VS Code: a press outside the shade brings the pressed line to
  * the middle, the shade can be dragged, and the wheel scrolls the text. Only the scroll place
- * changes; the caret and the keyboard stay where they are.
+ * changes; the caret and the keyboard stay where they are. The shade is seen while the pointer is
+ * on the minimap or dragging it, and while the wheel scrolls the editor.
  */
 
 /** The frames a dragged place is set again in, as the editor measures the lines it has come to. */
 const SETTLE_FRAMES = 4
+
+/** How long after the last turn of the wheel the shade stays, in ms. */
+const SCROLL_SHOWN_MS = 800
 
 /** What the last drawing showed. */
 export interface Drawn {
@@ -27,7 +31,12 @@ function heightAt(view: EditorView, position: number): number {
   return block.top + ((position - first) / (past - first)) * block.height
 }
 
-export function watchPointer(box: HTMLElement, view: EditorView, drawn: () => Drawn | null): void {
+/** Watches the pointer for the minimap in `box`; the answer stops what reaches beyond it. */
+export function watchPointer(
+  box: HTMLElement,
+  view: EditorView,
+  drawn: () => Drawn | null,
+): () => void {
   /** How far below the top of the shade it was taken, while it is dragged. */
   let grab: number | null = null
   const heightIn = (event: MouseEvent): number => event.clientY - box.getBoundingClientRect().top
@@ -123,4 +132,20 @@ export function watchPointer(box: HTMLElement, view: EditorView, drawn: () => Dr
     },
     { passive: true },
   )
+
+  // A turn of the wheel anywhere on the editor, the minimap too, shows where the text has got to.
+  let leaving: ReturnType<typeof setTimeout> | undefined
+  const wheeled = (event: WheelEvent): void => {
+    if (event.ctrlKey || event.deltaY === 0) return
+    box.setAttribute('data-scrolling', '')
+    clearTimeout(leaving)
+    leaving = setTimeout(() => {
+      box.removeAttribute('data-scrolling')
+    }, SCROLL_SHOWN_MS)
+  }
+  view.dom.addEventListener('wheel', wheeled, { passive: true })
+  return () => {
+    clearTimeout(leaving)
+    view.dom.removeEventListener('wheel', wheeled)
+  }
 }

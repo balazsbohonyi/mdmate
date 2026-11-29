@@ -158,6 +158,33 @@ describe('the pointer on the minimap', () => {
     expect(shown(view)).toBe(false)
   })
 
+  it('shades the part on screen while the wheel scrolls the text, and a moment after (ISC-930)', async () => {
+    const view = await open()
+    const box = view.dom.querySelector<HTMLElement>('[data-minimap]')
+    const turn = (deltaY: number, more: WheelEventInit = {}): void => {
+      view.contentDOM.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY, ...more }))
+    }
+    vi.useFakeTimers()
+    try {
+      expect(box?.hasAttribute('data-scrolling')).toBe(false)
+      turn(120)
+      expect(box?.hasAttribute('data-scrolling')).toBe(true)
+      vi.advanceTimersByTime(500)
+      turn(-120)
+      vi.advanceTimersByTime(500)
+      // Still there: the time runs from the last turn of the wheel.
+      expect(box?.hasAttribute('data-scrolling')).toBe(true)
+      vi.advanceTimersByTime(1000)
+      expect(box?.hasAttribute('data-scrolling')).toBe(false)
+      // Zooming and a sideways turn move nothing the shade shows.
+      turn(120, { ctrlKey: true })
+      turn(0, { deltaX: 120 })
+      expect(box?.hasAttribute('data-scrolling')).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('brings a pressed line outside the shade to the middle (ISC-931)', async () => {
     const view = await open()
     const y = top(view) + height(view) + 100

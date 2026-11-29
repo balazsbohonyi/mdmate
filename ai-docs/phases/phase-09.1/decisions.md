@@ -985,3 +985,9 @@ Speed with the minimap on, `pnpm perf`, release build, Windows 11, five runs eac
 
 - The owner accepted text passing beneath the minimap and the 60 px sideways scroll of a table (T71), and focus moving to a pane whose minimap is pressed (T72). ISC-928 and ISC-934 are reworded to that and closed; both tasks are ticked.
 - The owner accepted most of T73 and asked for a clearer, rounded shade, shown while the wheel scrolls, and for no minimap on a file that fits. These are follow-ups in plan.md. ISC-937 stays open until the owner has seen them.
+
+## Minimap follow-up: a clearer shade (2026-11-29 and 30)
+
+- Shade: the new token `minimap-shade` at full opacity, replacing the scrollbar thumb’s color at half strength. Corners are `--radius` × 1.5, 6 px.
+- It also shows while the wheel scrolls, and goes 800 ms after the last turn. Keyboard and scrollbar scrolling do not show it; the owner asked about the wheel.
+- On the 30th the owner found the light and sepia shades right and the dark ones still faint. Dark and monochrome go from 22% to 36% white, which lightens the ground by 0.30 in OKLab where it was 0.19.
