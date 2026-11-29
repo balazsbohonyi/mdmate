@@ -23,6 +23,7 @@ import { watchPointer, type Drawn } from './minimapPointer'
 /**
  * The minimap, as in VS Code (`editor.minimap`, on by default): the file's text as small blocks at
  * the right of the editor, left of the scrollbar, colored by syntax where the file is parsed.
+ * Unlike VS Code, a text that would fit its pane without scrolling has none, and has its room.
  *
  * It also marks the selection behind the text, and over it the Find bar's matches and the folder
  * search's hits; a row with a mark is tinted from side to side, so a short one is seen.
@@ -79,9 +80,34 @@ interface Measured {
   readonly right: number
   readonly bottom: number
   readonly height: number
+  /** The height of all of the text at the full width of the pane. */
+  readonly content: number
   readonly ratio: number
   readonly top: number
   readonly end: number
+}
+
+/**
+ * The height of all of the text as it would be with no minimap, which says whether it is to have
+ * one. A height that does not hang on whether the minimap is there cannot take it away and bring it
+ * back in turns, as a picture shrinking with a narrower column would. Where the minimap's room is
+ * held, the page is laid out once without it and put back before anything is painted; a text over
+ * two panes tall scrolls either way and is spared that.
+ */
+function heightAtFullWidth(scroller: HTMLElement): number {
+  const { paddingInlineEnd, scrollbarGutter } = scroller.style
+  const beside = scroller.scrollHeight
+  if (paddingInlineEnd === '' || beside > 2 * scroller.clientHeight) return beside
+  const { scrollTop, scrollLeft } = scroller
+  scroller.style.paddingInlineEnd = ''
+  scroller.style.scrollbarGutter = ''
+  const full = scroller.scrollHeight
+  scroller.style.paddingInlineEnd = paddingInlineEnd
+  scroller.style.scrollbarGutter = scrollbarGutter
+  // With less to scroll, the page pulls the scroll place back, down or across.
+  if (scroller.scrollTop !== scrollTop) scroller.scrollTop = scrollTop
+  if (scroller.scrollLeft !== scrollLeft) scroller.scrollLeft = scrollLeft
+  return full
 }
 
 /** The size the minimap has in this view as it is now, or null for none. */
@@ -160,6 +186,8 @@ class Minimap {
   drawn: Drawn | null = null
   /** The room the minimap takes at the right of the scroller, in CSS pixels; 0 for none. */
   width = 0
+  /** True while there is none because the text fits its pane. */
+  fitted = false
   private readonly onScroll = (): void => {
     this.measure()
   }
@@ -225,6 +253,7 @@ class Minimap {
           right: scroller.offsetWidth - scroller.clientWidth,
           bottom: scroller.offsetHeight - scroller.clientHeight,
           height: scroller.clientHeight,
+          content: heightAtFullWidth(scroller),
           ratio: pixelRatio(),
           top: linePosition(view, above),
           end: linePosition(view, above + scroller.clientHeight),
@@ -280,6 +309,14 @@ class Minimap {
   private draw(measured: Measured): void {
     const { size, ratio } = measured
     if (size === null || measured.height <= 0) {
+      this.fitted = false
+      this.take()
+      giveRoomBack(this.view)
+      return
+    }
+    // A pixel over is what rounding leaves.
+    this.fitted = measured.content <= measured.height + 1
+    if (this.fitted) {
       this.take()
       giveRoomBack(this.view)
       return
@@ -398,7 +435,8 @@ const plugin = ViewPlugin.fromClass(Minimap)
 
 /** The room the minimap takes at the right of a view, in CSS pixels, as the view is now. */
 export function minimapWidth(view: EditorView): number {
-  return view.plugin(plugin) === null ? 0 : (sizeIn(view)?.width ?? 0)
+  const held = view.plugin(plugin)
+  return held === null || held.fitted ? 0 : (sizeIn(view)?.width ?? 0)
 }
 
 /** A caret brought into view lands left of the minimap. */

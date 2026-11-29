@@ -15,6 +15,8 @@ export interface PerfParams {
   preview: number
   /** 0 opens documents as plain source, with no Markdown parser (P0-T9 size cutoff). */
   parser: number
+  /** typing-find-3mb: 1 (the default) types with the minimap on, 0 with it off, which ISC-908 is judged by. */
+  minimap: number
   /** typing-outline-open: 1 mounts the Outline panel, 0 makes the same edits with no panel (the control that shows what the panel itself costs). */
   outline: number
   /** typing-outline-open: 0 stops the session journal before the keys, to show what it costs a key (default 1, the app's own behaviour). */
@@ -36,6 +38,7 @@ export const DEFAULT_PARAMS: PerfParams = {
   keyIntervalMs: 50,
   preview: 1,
   parser: 1,
+  minimap: 1,
   outline: 1,
   journal: 1,
   phase: 0,

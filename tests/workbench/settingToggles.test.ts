@@ -115,6 +115,8 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
   it('shows the minimap On by default and takes it from every open tab at once (ISC-922)', async () => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    // Taller than the pane: a text that fits has no minimap.
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(4000)
     await start()
     host.files.write('D:/notes/one.md', 'one')
     host.files.write('D:/notes/two.txt', 'two')

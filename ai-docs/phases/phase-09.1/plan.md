@@ -1003,6 +1003,7 @@ Same rules as the tables below. From the owner’s review of the minimap.
 | Follow-up | Amends | Claims | Where |
 |---|---|---|---|
 | A clearer, rounded shade, shown while the wheel scrolls | P9.1-T72 | ISC-930 reworded; ISC-938, ISC-939 | token `minimap-shade`: theme files, `tokens.css`, `themeTokens.ts`, `themeTokenUsage.ts`; `minimap.ts`, `minimapPointer.ts` |
+| No minimap for a file that fits its pane | P9.1-T71 | ISC-923 reworded; ISC-940, ISC-941 | `minimap.ts` |
 
 ## Follow-ups on done tasks (2026-11-22)
 

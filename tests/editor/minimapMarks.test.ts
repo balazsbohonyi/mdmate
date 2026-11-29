@@ -69,6 +69,8 @@ describe('the marks on the minimap', () => {
     )
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => 900)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => 400)
+    // Taller than its pane: a text that fits has no minimap (minimapFit.test.ts).
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => 4000)
     if (!('getClientRects' in Range.prototype)) {
       Object.assign(Range.prototype, { getClientRects: () => [] })
     }

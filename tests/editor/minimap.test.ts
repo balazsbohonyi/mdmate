@@ -215,6 +215,8 @@ describe('the minimap in the editor', () => {
     )
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => paneWidth)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => 400)
+    // Taller than its pane: a text that fits has no minimap (minimapFit.test.ts).
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => 4000)
     // jsdom resolves no custom property: a token's color is given back as its name.
     const computed = window.getComputedStyle.bind(window)
     vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {

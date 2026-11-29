@@ -991,3 +991,48 @@ Speed with the minimap on, `pnpm perf`, release build, Windows 11, five runs eac
 - Shade: the new token `minimap-shade` at full opacity, replacing the scrollbar thumb’s color at half strength. Corners are `--radius` × 1.5, 6 px.
 - It also shows while the wheel scrolls, and goes 800 ms after the last turn. Keyboard and scrollbar scrolling do not show it; the owner asked about the wheel.
 - On the 30th the owner found the light and sepia shades right and the dark ones still faint. Dark and monochrome go from 22% to 36% white, which lightens the ground by 0.30 in OKLab where it was 0.19.
+
+## Minimap follow-up: no minimap on a file that fits (2026-11-29 and 30)
+
+- A file has a minimap only if it would scroll at the full width. A file crossing that line moves its text, as the column narrows from 812 to 711 px at the default window. The find bar takes height, so it can bring a minimap to a file that only just fits.
+- ❌ DEAD END: judging the fit by the height on screen, with a memory of the one case that bounced. A wide picture shrinks with the column, so a text could fit beside the minimap and scroll without it; typing there changed the minimap 20 times in ten keys. Taking the height at the full width has no such case and needs no memory. Such a text keeps its minimap although it does not scroll beside it.
+- Taking that height lays the page out once without the room and puts it back before painting. The first version let the view slide about 90 px back from the far right with word wrap off; the sideways place is now restored too.
+- Cost of that layout, 100 timed rounds in the real app: 0.3 ms median, 0.5 ms p95 on Markdown 1.5 panes tall; 1.7 and 5.2 ms on 50 dense lines 2 panes tall. It runs at each drawing, scrolling included, only for a file with a minimap under two panes tall. No speed scenario has such a file, and `tab-switch` switches between two 1 MiB files, so neither this step nor a switch between a fitting and a long file is measured.
+
+Speed, `pnpm perf`, release build, Windows 11, five runs each, each after 30 s of 95% idle CPU:
+
+| Claim | Scenario | Follow-ups | Limit | T73 |
+| --- | --- | --- | --- | --- |
+| ISC-5 | open-1mb, warm | 41.9 ms | 100 | 41.8 |
+| ISC-6 | tab-switch, p95 | 36.5 ms | 50 | 36.8 |
+| ISC-7 | typing-1mb, p95 | 9.7 ms | 16 | 9.0 |
+| ISC-7 | typing-1mb-trusted, p95 | 10.4 ms | 16 | 8.9 |
+| ISC-908 | typing-find-3mb, p95 | 15.7 ms | 16 | 14.0 |
+
+Typing had risen, so two builds were measured back to back. A is this tree with only `minimap.ts` put back to the last commit; B is this tree. The new `minimapPointer.ts` with its wheel listener, the token and the theme files were in both.
+
+| Scenario, p95 | A, old `minimap.ts` | B, follow-ups | Limit |
+| --- | --- | --- | --- |
+| typing-find-3mb | 16.3 ms (15.8 to 16.5) | 16.9 ms (15.9 to 18.0) | 16 |
+| typing-1mb-trusted | 10.8 ms (10.4 to 11.1) | 10.9 ms (10.3 to 11.0) | 16 |
+
+- The gate claims measured here (ISC-5, 6 and 7) are within their limits. Startup (ISC-4) was not measured again.
+- ISC-908 read over its limit in A and in B, and is reopened. The T73 build had read 14.0 ms about two hours before. Tonight’s runs had the same WebView2 (158.0.4370.45) and about as much free memory (9.8 to 10.1 GB, then 9.2). Script (update) p95 hardly moved, 7.3 to 7.7 to 7.9 ms, while frame render p95 rose from 6.9 to between 9.0 and 9.6 ms, and from 4.3 to 5.7 ms in typing without Find. This points away from the minimap’s script, but no build without any of the follow-ups was measured tonight, so the shade’s styles are not ruled out and the cause is not known. A and B overlap, so a cost of the new `minimap.ts` under about 1 ms is neither shown nor ruled out.
+- The margin was already thin with the minimap: 12.2 ms without it and 14.0 with it, hours apart, so that difference is a hint and not a measured cost. Untried savings: mark work is done for every row even with no mark, and each new minimap reads its colors from the page again.
+- Open for the owner: bring `typing-find-3mb` under 16 ms, measure again on a rested machine, or change the target. Nothing was tuned.
+- ISC-937 stays open, so T73 stays unticked.
+
+### Find typing, measured again (2026-11-30)
+
+The owner asked for a rerun on a rested machine against a build without these changes, and accepted judging the limit with the minimap off. `typing-find-3mb` takes that as `--set minimap=0`. A is every file under `src` as in commit 1767682; B is this tree. Each build was followed by four minutes’ rest, and each scenario by 30 s of 95% idle CPU before it. Release build, Windows 11, five runs each:
+
+| Scenario, p95 | A, last commit | B, follow-ups | Limit |
+| --- | --- | --- | --- |
+| typing-find-3mb, minimap on | 15.5 ms (14.7 to 16.4) | 15.9 ms (15.3 to 16.5) | none |
+| typing-find-3mb, minimap off | not run | 12.0 ms (11.8 to 13.0) | 16 |
+| typing-1mb-trusted | 10.6 ms (10.2 to 11.3) | 10.9 ms (10.6 to 11.4) | 16 |
+
+- The build without the follow-ups reads about what the one with them does, 0.4 and 0.3 ms less, with overlapping runs. So they do not explain the rise from 14.0 ms; what does is not known. A cost of theirs under about 0.5 ms is neither shown nor ruled out.
+- With the minimap on, find typing on 3 MiB sits at 16 ms, and single runs pass it in both builds. The minimap costs about 4 ms a key there (15.9 against 12.0, the same build).
+- ISC-908 is closed as the owner now has it, with the minimap off.
+- ISC-937 stays open, so T73 stays unticked.
