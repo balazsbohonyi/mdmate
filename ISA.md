@@ -2292,9 +2292,9 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-30: refined: ISC-306 and ISC-309 (P9.1-T74, owner: the marked match could not be unmarked; yes to hiding the search’s marks when the Search panel is left, to Escape in the editor, and to an emptied box clearing at once). Only a search jump’s mark counts as the clicked match: Go to line marks its line through the same extension and is left alone.
 
 ## Verification
-- ISC-306 (2026-11-30, P9.1-T74): `tests/features/search.test.ts`, `tests/features/searchMarks.test.ts`; real app, Windows 11 release build: the opened match marked, gone with the panel and back with it.
-- ISC-309 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first: after typing above a hit, a change of tab left the marks off their words); real app: on their words after typing and a change of tab.
-- ISC-942 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first); real app: no mark in text, scrollbar or minimap with Folders, Outline or no sidebar, all back with Search.
+- ISC-306 (2026-11-30, P9.1-T74): `tests/features/search.test.ts`, `tests/features/searchMarks.test.ts` (failed first: after typing above it, a result opened on other words); real app, Windows 11 release build: the opened match marked, after typing too, gone with the panel and back with it.
+- ISC-309 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first: after typing above a hit, a change of tab, and a second tab of the file, had the marks off their words); real app: on their words in both cases.
+- ISC-942 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first); real app: no mark in text or scrollbar with Folders, Outline or no sidebar, all back with Search; the minimap’s marked pixels went from 1222 to 0 with Folders and back.
 - ISC-943 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first); real app: Escape cleared both panes with 12 rows kept; a result and a new search brought the marks back.
 - ISC-944 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts`; real app: Escape with a selection, a selected picture and during a text drag left the marks, and the Find tick stayed.
 - ISC-945 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first); real app: the emptied box left no row or mark and the idle line.

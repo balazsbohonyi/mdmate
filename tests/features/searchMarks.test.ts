@@ -221,6 +221,44 @@ describe('the marks and the Search panel (ISC-942)', () => {
   })
 })
 
+describe('a result in a file edited since the search (ISC-306, ISC-309)', () => {
+  it('opens on its match, not on the line and column the search read', async () => {
+    await start()
+    await search('needle')
+    const a = await click(0)
+    a.dispatch({ changes: { from: 0, insert: 'XXXX\n' } })
+    await flush()
+    await click(1)
+    expect(revealed()).toEqual(['Needle'])
+    expect(a.state.selection.main.head).toBe(a.state.doc.line(4).from + 6)
+  })
+
+  it('marks its words in a second tab of the file too', async () => {
+    await start()
+    await search('needle')
+    const a = await click(0)
+    a.dispatch({ changes: { from: 0, insert: 'XXXX\n' } })
+    await flush()
+    await runCommand(COMMAND_IDS.splitRight)
+    await flush()
+    const second = shown()
+    expect(second).not.toBe(a)
+    expect(wordsAt(second)).toEqual(['needle', 'Needle'])
+    expect(wordsAt(a)).toEqual(['needle', 'Needle'])
+  })
+
+  it('opens at the start of a match that was deleted, with no mark', async () => {
+    await start()
+    await search('needle')
+    const a = await click(0)
+    a.dispatch({ changes: { from: 4, to: 10 } })
+    await flush()
+    await click(0)
+    expect(a.state.selection.main.head).toBe(4)
+    expect(revealed()).toEqual([])
+  })
+})
+
 describe('Escape in the editor (ISC-943)', () => {
   it('removes the marks from every file and keeps the list; a result brings them back', async () => {
     await start()

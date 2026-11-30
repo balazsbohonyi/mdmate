@@ -11,7 +11,7 @@ import {
 import { drawSelection, EditorView, keymap } from '@codemirror/view'
 import { appKeys } from './appKeys'
 import { findSupport } from './find'
-import { matchTicks } from './matchTicks'
+import { matchTicks, placedHitsField } from './matchTicks'
 import { revealMark } from './revealMark'
 import { scrollHold } from './scrollHold'
 import { tokenHighlight } from './highlight'
@@ -225,7 +225,7 @@ export function createState(
  * shows it. Views show follower states, which hand their edits to this one.
  */
 export function createMasterState(doc: string, extensions: Extension = []): EditorState {
-  return EditorState.create({ doc, extensions: [history(), extensions] })
+  return EditorState.create({ doc, extensions: [history(), placedHitsField, extensions] })
 }
 
 /** What every follower gets: the default keys without history, which lives on the master. */

@@ -1045,6 +1045,7 @@ The owner asked for a rerun on a rested machine against a build without these ch
 ## P9.1-T74: Folder search marks can be dismissed (2026-11-30)
 
 - The editor keeps the hits’ places while they are hidden. Emptying them instead would have made them again from the search’s lines and columns on return, off their words after an edit.
-- That fault was already there across a change of tab, so the places are now made again only when the search’s list for the file changes.
-- Opening a result still goes to the line and column the search read, so after an edit above it the caret and the clicked mark can land off the match until the search is run again. Not changed here.
+- That fault was already there across a change of tab, which made the places again from those numbers.
+- A second look found two more of that fault: a result opened after an edit above it, and a second tab of an edited file, both used the line and column the search read. ISC-306 and ISC-309 were reopened. The document’s master state now holds the places, since it sees every edit from every tab; tabs copy them and a result opens on them.
+- A file closed and opened again after its search gets its places from the search’s lines and columns, as does one reloaded whole from disk.
 - Documents take one caret, so ISC-944 names no case of several.

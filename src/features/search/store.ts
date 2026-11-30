@@ -1,5 +1,5 @@
 import { computed, shallowRef } from 'vue'
-import { describe, followerOfTab, openInActivePane } from '@/documents/store'
+import { describe, documentOfTab, followerOfTab, openInActivePane } from '@/documents/store'
 import { dirtyBuffers } from '@/features/links/rewrite'
 import { includeForFolder, scopeText } from './folderFilter'
 import { pathKey, samePath, workspaceRoots } from '@/features/tree/store'
@@ -294,6 +294,15 @@ async function reveal(hit: SearchHit): Promise<void> {
   const tab = await openInActivePane(hit.path)
   const follower = followerOfTab(tab)
   if (follower === undefined) return
+  // Where the document has the hit now, which an edit since the search may have moved.
+  const list = hitsOfFile(hit.path)
+  const at = list.indexOf(hit)
+  const place = at < 0 ? undefined : documentOfTab(tab)?.searchPlaces(list)[at]
+  if (place !== undefined) {
+    follower.reveal(place.from, place.to - place.from)
+    return
+  }
+  // A hit that a newer search has taken off the list.
   const doc = follower.state.doc
   const line = doc.line(Math.min(Math.max(hit.line, 1), doc.lines))
   follower.reveal(line.from + Math.min(hit.column, line.length), hit.length)

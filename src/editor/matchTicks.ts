@@ -1,4 +1,12 @@
-import { Prec, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
+import {
+  Prec,
+  StateEffect,
+  StateField,
+  type ChangeDesc,
+  type EditorState,
+  type Extension,
+  type Text,
+} from '@codemirror/state'
 import { Decoration, EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { lowerBound } from './findScan'
 import { MatchFollow } from './matchFollow'
@@ -23,6 +31,55 @@ export interface SearchHitRange {
 /** The places the folder search found in this file; an empty list takes the marks away. */
 export const setSearchHits = StateEffect.define<readonly SearchHitRange[]>()
 
+/** An edit moves the places with the text, so a mark keeps covering its match. */
+function moved(places: readonly SearchHitRange[], changes: ChangeDesc): readonly SearchHitRange[] {
+  return places.map((hit) => ({
+    from: changes.mapPos(hit.from, 1),
+    to: changes.mapPos(hit.to, -1),
+  }))
+}
+
+/** A hit as the search read it: a line from 1, and UTF-16 units into that line. */
+export interface FoundHit {
+  readonly line: number
+  readonly column: number
+  readonly length: number
+}
+
+function placeIn(text: Text, hit: FoundHit): SearchHitRange {
+  const line = text.line(Math.min(Math.max(hit.line, 1), text.lines))
+  const from = line.from + Math.min(hit.column, line.length)
+  return { from, to: Math.min(from + hit.length, line.to) }
+}
+
+/**
+ * Takes a file's list of hits into the state that owns its text. The list may have grown since it
+ * was last given; the places already made stay where the edits have taken them.
+ */
+export const placeSearchHits = StateEffect.define<readonly FoundHit[]>()
+
+/** A list of hits and where each of them is now. */
+export const placedHitsField = StateField.define<{
+  readonly list: readonly FoundHit[]
+  readonly places: readonly SearchHitRange[]
+} | null>({
+  create: () => null,
+  update(value, tr) {
+    const held =
+      value !== null && tr.docChanged
+        ? { list: value.list, places: moved(value.places, tr.changes) }
+        : value
+    for (const effect of tr.effects) {
+      if (!effect.is(placeSearchHits)) continue
+      const list = effect.value
+      const kept = held?.list === list ? held.places : []
+      const added = list.slice(kept.length).map((hit) => placeIn(tr.state.doc, hit))
+      return { list, places: [...kept, ...added] }
+    }
+    return held
+  },
+})
+
 const NONE: readonly SearchHitRange[] = []
 
 const hitsField = StateField.define<readonly SearchHitRange[]>({
@@ -31,13 +88,7 @@ const hitsField = StateField.define<readonly SearchHitRange[]>({
     for (const effect of tr.effects) {
       if (effect.is(setSearchHits)) return effect.value
     }
-    // An edit moves the places with the text, so a mark keeps covering its match.
-    return tr.docChanged && value.length > 0
-      ? value.map((hit) => ({
-          from: tr.changes.mapPos(hit.from, 1),
-          to: tr.changes.mapPos(hit.to, -1),
-        }))
-      : value
+    return tr.docChanged && value.length > 0 ? moved(value, tr.changes) : value
   },
   // Every hit shows in the text in the muted Find color; the one a click opened is drawn over it.
   provide: (field) =>

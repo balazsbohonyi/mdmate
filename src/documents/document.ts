@@ -14,6 +14,12 @@ import {
   type Text,
 } from '@codemirror/state'
 import { createFollowerState, createMasterState, parsingEffect } from '@/editor/create'
+import {
+  placedHitsField,
+  placeSearchHits,
+  type FoundHit,
+  type SearchHitRange,
+} from '@/editor/matchTicks'
 import { minimap } from '@/editor/minimap'
 import { imageSink, imageStamp } from '@/editor/imagePaste'
 import { imageContext, imagesMoved } from '@/editor/livePreview/blocks'
@@ -194,6 +200,19 @@ export class Document implements FollowerHost {
       readOnlyFacet(opened.readOnly),
     ])
     this.#saved = { doc: this.#master.doc, endings: endingsOf(this.#master) }
+  }
+
+  /**
+   * Where the folder search's hits are in the text as it is now. They are made from the lines and
+   * columns the search read when a list is first asked about, and the master moves them with every
+   * edit after, so each tab and each jump finds a hit on its words.
+   */
+  searchPlaces(list: readonly FoundHit[]): readonly SearchHitRange[] {
+    const held = this.#master.field(placedHitsField)
+    if (held?.list !== list || held.places.length !== list.length) {
+      this.#master = this.#master.update({ effects: placeSearchHits.of(list) }).state
+    }
+    return this.#master.field(placedHitsField)?.places ?? []
   }
 
   /** True when a tab of this document can be drawn rendered on request: Markdown opened as source. */
