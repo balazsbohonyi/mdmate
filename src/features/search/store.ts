@@ -1,4 +1,4 @@
-import { shallowRef } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { describe, followerOfTab, openInActivePane } from '@/documents/store'
 import { dirtyBuffers } from '@/features/links/rewrite'
 import { includeForFolder, scopeText } from './folderFilter'
@@ -12,7 +12,7 @@ import {
 } from '@/platform'
 import { focusActiveEditor, holdingEditorFocus } from '@/workbench/focus'
 import { seedQueryFromEditor } from '@/workbench/find'
-import { showSidebar } from '@/workbench/sidebar'
+import { showSidebar, sidebarPanel, sidebarVisible } from '@/workbench/sidebar'
 import { reportError } from '@/shell/toasts'
 
 /**
@@ -115,6 +115,22 @@ let currentFile: (SearchRow & { kind: 'file' }) | null = null
 /** The number of the selected hit, from 0, or -1. */
 export const selectedHit = shallowRef(-1)
 
+// ---- the marks in the editors ----
+
+/** Escape in an editor took the marks away; a new search or an opened result brings them back. */
+const dismissed = shallowRef(false)
+
+export const searchMarksDismissed = computed(() => dismissed.value)
+
+/** Whether editors show the search's marks: only beside its list, and until dismissed. */
+export const searchMarksShown = computed(
+  () => !dismissed.value && sidebarVisible.value && sidebarPanel.value === 'search',
+)
+
+export function dismissSearchMarks(): void {
+  dismissed.value = true
+}
+
 /** Numbers the searches, so a slow one that was replaced cannot overwrite the newer answer. */
 let latest = 0
 
@@ -146,12 +162,17 @@ function addHits(batch: SearchBatch): void {
   if (batch.hits.length > 0) rowsVersion.value += 1
 }
 
-/** Changes the query or an option. A change of option runs the search again when one was made. */
+/**
+ * Changes the query or an option. A change of option runs the search again when one was made, and
+ * so does an emptied query, which clears the list and its marks at once.
+ */
 export function setSearchOptions(patch: Partial<SearchOptions>): void {
   searchOptions.value = { ...searchOptions.value, ...patch }
   const optionChanged =
     patch.caseSensitive !== undefined || patch.wholeWord !== undefined || patch.regexp !== undefined
-  if (optionChanged && searchState.value.phase !== 'idle') void runSearch()
+  if ((optionChanged || patch.query === '') && searchState.value.phase !== 'idle') {
+    void runSearch()
+  }
 }
 
 /**
@@ -161,6 +182,7 @@ export function setSearchOptions(patch: Partial<SearchOptions>): void {
 export async function runSearch(): Promise<void> {
   const mine = ++latest
   const options = searchOptions.value
+  dismissed.value = false
   clearRows()
   if (options.query === '') {
     searchState.value = IDLE
@@ -285,6 +307,7 @@ let opening: Promise<void> = Promise.resolve()
  * `focusEditor` is for Enter and a double click, which mean "take me there".
  */
 export function openHit(hit: SearchHit, how: { focusEditor?: boolean } = {}): Promise<void> {
+  dismissed.value = false
   opening = opening.then(async () => {
     try {
       if (how.focusEditor === true) {
@@ -319,6 +342,7 @@ export function hitTotal(): number {
 export function resetSearch(): void {
   latest += 1
   clearRows()
+  dismissed.value = false
   searchState.value = IDLE
   searchOptions.value = NO_OPTIONS
   filtersOpen.value = false

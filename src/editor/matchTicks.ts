@@ -1,7 +1,9 @@
-import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
-import { Decoration, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { Prec, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
+import { Decoration, EditorView, keymap, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { lowerBound } from './findScan'
 import { MatchFollow } from './matchFollow'
+import { revealedRange, revealMarkEffect } from './revealMark'
+import { searchMarksField, searchMarksOf, searchMarksVisible } from './searchMarks'
 
 /**
  * Where the matches are, drawn along the scrollbar (P7-T6): a small tick for every place in the file
@@ -21,8 +23,10 @@ export interface SearchHitRange {
 /** The places the folder search found in this file; an empty list takes the marks away. */
 export const setSearchHits = StateEffect.define<readonly SearchHitRange[]>()
 
+const NONE: readonly SearchHitRange[] = []
+
 const hitsField = StateField.define<readonly SearchHitRange[]>({
-  create: () => [],
+  create: () => NONE,
   update(value, tr) {
     for (const effect of tr.effects) {
       if (effect.is(setSearchHits)) return effect.value
@@ -37,19 +41,47 @@ const hitsField = StateField.define<readonly SearchHitRange[]>({
   },
   // Every hit shows in the text in the muted Find color; the one a click opened is drawn over it.
   provide: (field) =>
-    EditorView.decorations.from(field, (hits) =>
+    EditorView.decorations.compute([field, searchMarksField], (state) =>
       Decoration.set(
-        hits.filter((hit) => hit.to > hit.from).map((hit) => hitMark.range(hit.from, hit.to)),
+        searchHitsOf(state)
+          .filter((hit) => hit.to > hit.from)
+          .map((hit) => hitMark.range(hit.from, hit.to)),
         true,
       ),
     ),
 })
 const hitMark = Decoration.mark({ class: 'cm-md-hit' })
 
-/** The places set by `setSearchHits`, mapped through every edit since. */
-export function searchHitsOf(state: EditorState): readonly SearchHitRange[] {
-  return state.field(hitsField, false) ?? []
+/** The places set by `setSearchHits`, mapped through every edit since, shown or not. */
+export function heldSearchHits(state: EditorState): readonly SearchHitRange[] {
+  return state.field(hitsField, false) ?? NONE
 }
+
+/** The places that show: all that are held, or none while the app hides the search's marks. */
+export function searchHitsOf(state: EditorState): readonly SearchHitRange[] {
+  return searchMarksVisible(state) ? heldSearchHits(state) : NONE
+}
+
+/**
+ * Escape dismisses the search's marks. It comes after every other use of the key in the editor, and
+ * takes the key only when there is a mark to remove.
+ */
+const dismissKey = Prec.low(
+  keymap.of([
+    {
+      key: 'Escape',
+      run: (view) => {
+        const marks = searchMarksOf(view.state)
+        const jumped = revealedRange(view.state)?.search === true
+        if (marks?.shown !== true) return false
+        if (!jumped && heldSearchHits(view.state).length === 0) return false
+        if (jumped) view.dispatch({ effects: revealMarkEffect.of(null) })
+        marks.dismiss()
+        return true
+      },
+    },
+  ]),
+)
 
 /** A tick is this many pixels tall, and ticks never sit closer than this. */
 export const TICK_STEP = 3
@@ -208,5 +240,5 @@ const ticks = ViewPlugin.fromClass(
 
 /** The ticks along the scrollbar for the find query's matches and for the folder search's hits. */
 export function matchTicks(): Extension {
-  return [hitsField, ticks, ticksTheme]
+  return [hitsField, searchMarksField, dismissKey, ticks, ticksTheme]
 }

@@ -1,5 +1,6 @@
 import { StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { Decoration, EditorView } from '@codemirror/view'
+import { searchMarksField, searchMarksVisible } from './searchMarks'
 
 /**
  * The match a jump landed on (a folder search result), drawn in the Find bar's "current match"
@@ -11,6 +12,8 @@ import { Decoration, EditorView } from '@codemirror/view'
 export interface RevealedRange {
   readonly from: number
   readonly to: number
+  /** A folder search's jump: its mark shows only while the search's marks do. */
+  readonly search?: true
 }
 
 /** Marks a range, or with null takes the mark away. */
@@ -41,9 +44,11 @@ export function revealedRange(state: EditorState): RevealedRange | null {
 export function revealMark(): Extension {
   return [
     field,
-    EditorView.decorations.compute([field], (state) => {
+    searchMarksField,
+    EditorView.decorations.compute([field, searchMarksField], (state) => {
       const range = state.field(field)
       if (range === null || range.from >= range.to) return Decoration.none
+      if (range.search === true && !searchMarksVisible(state)) return Decoration.none
       const length = state.doc.length
       const from = Math.min(range.from, length)
       const to = Math.min(range.to, length)

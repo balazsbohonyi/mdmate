@@ -996,6 +996,12 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 
 **Done when:** fail-first tests pass, the reruns hold, the owner accepts the minimap, checks green. Closes ISC-935 to ISC-937.
 
+## P9.1-T74: Folder search marks can be dismissed
+
+**How:** the editor’s hit field keeps its places, mapped through edits, and a flag says whether they show. The search store owns the flag: Search panel on screen and not dismissed. Escape is bound below the editor’s other Escape uses and reaches the store through a facet. A tab’s places are set again only when the search’s list for its file changed, so a return to a tab keeps the mapped ones. An emptied box runs the empty query, which clears and cancels.
+
+**Done when:** fail-first tests pass, real-app check, checks green. Closes ISC-306, ISC-309, ISC-942 to ISC-945.
+
 ## Follow-ups on done tasks (2026-11-29)
 
 Same rules as the tables below. From the owner’s review of the minimap.

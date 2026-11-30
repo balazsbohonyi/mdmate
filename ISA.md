@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 923/936
+progress: 927/940
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-29T23:45:57Z
+updated: 2026-11-30T09:31:14Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -1006,6 +1006,10 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-939 | screenshot | read the shade’s corners | 4 to 8 px | Real app run | derived: owner request |  |  |
 | ISC-940 | bash | open a short file, type past the pane, delete, resize, switch tabs | none, then one, then none | pnpm test:web tests/editor/minimapFit.test.ts; Real app run | derived: owner request |  |  |
 | ISC-941 | bash | a text that fits only beside the minimap: leave it, move the caret, type | one minimap, which stays | pnpm test:web tests/editor/minimapFit.test.ts; Real app run: ten keys | derived: owner request |  |  |
+| ISC-942 | bash | open a result, then show Folders, hide the sidebar, type above a hit while the marks are hidden, return | no mark while Search is off screen; the marks back on the same words | pnpm test:web tests/features/searchMarks.test.ts; Real app run | derived: owner request |  |  |
+| ISC-943 | bash | open a result, press Escape in the editor, show another file with hits, then open a result and, apart, search again | no mark in any editor and the list unchanged; marked again after each | pnpm test:web tests/features/searchMarks.test.ts; Real app run | derived: owner request |  |  |
+| ISC-944 | bash | Escape with a selection, then again; Escape with no mark; a Find query and a Go to line mark through both | the first Escape collapses only; an Escape with no mark is not taken; the other marks stay | pnpm test:web tests/features/searchMarks.test.ts; Real app run with a selected picture and a drag of text | derived: owner request |  |  |
+| ISC-945 | bash | empty the box after a search, and during one | no row, summary or mark; the running search cancelled and its late results dropped | pnpm test:web tests/features/searchMarks.test.ts; Real app run | derived: owner request |  |  |
 
 ## Features
 
@@ -1879,13 +1883,17 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-303: Anti: typing in "files to include" or "files to exclude" never starts a search; Enter or a toggle does.
 - [x] ISC-304: A pattern in "files to include" or "files to exclude" never limits a search unseen: while the two boxes are folded away, the `...` button carries a dot whenever either has text, and the dot goes when both are empty or the boxes are open.
 - [x] ISC-305: The result line names where the search looked (`in ./docs`, `excluding *.txt`, both joined by a comma) from what that search ran with, not from what is typed now; before a search it shows where the next one would look.
-- [x] ISC-306: A search result that opens a file marks the matched words in the editor in the Find bar's current-match color, whether focus stays in the list (click) or moves to the file (Enter, double click), in both themes; the mark goes away on the next edit or move of the caret and never outlives it.
+- [x] ISC-306: A search result that opens a file marks the matched words in the editor in the Find bar’s current-match color, whether focus stays in the list (click) or moves to the file (Enter, double click), in both themes; the mark goes away on the next edit or move of the caret and never outlives it, and is not shown while ISC-942 or ISC-943 hides the search’s marks.
 - [x] ISC-307: Close All, from a tab menu or the Close All command, closes the tabs of one pane only (the pane the menu was opened in, or the focused pane for the command), asking once for each dirty document; that pane goes away unless it is the last one; the other panes keep their tabs. A document still shown by a tab in another pane stays open and is not asked about. Pinned tabs of the pane stay open and the pane then stays too (refined 2026-11-20, see Decisions and ISC-570).
 - [x] ISC-570: Close Others, Close to the Right and Close All leave the pinned tabs of the pane open and ask about none of them; Close on a pinned tab, from the menu or Ctrl+W, closes it; the menu offers Pin Tab or Unpin Tab.
 - [x] ISC-573: Pinned tabs come back pinned, in order and in their panes, after a restart, and a layout with nothing pinned is written as before.
 - [x] ISC-308: Close to the Right, in the tab menu, closes every tab to the right of the one that was right-clicked, in that pane only, asking once for each dirty document; it is off on the last tab of a pane.
-- [x] ISC-309: Every hit the folder search found in a file is marked in the text of the editor showing the file, in the muted Find match color (the one a click opened stays in the stronger current-match color), and along its scrollbar as a small tick behind a semi-transparent thumb; the ticks move with the text when it is edited and are gone when the search is cleared, replaced or has no hit in that file.
+- [x] ISC-309: Every hit the folder search found in a file is marked in the text of the editor showing the file, in the muted Find match color (the one a click opened stays in the stronger current-match color), and along its scrollbar as a small tick behind a semi-transparent thumb; the marks and ticks move with the text when it is edited, through a change of tab too, and are gone when the search is cleared, replaced or has no hit in that file, and while ISC-942 or ISC-943 hides them.
 - [x] ISC-310: The Find bar's query marks every place it matches along the scrollbar the same way, whatever the size of the file and however many the matches, and the ticks go when the bar is closed or the query is empty.
+- [x] ISC-942: The folder search’s marks (every hit in the text, the clicked match, and their marks along the scrollbar and on the minimap) show only while the sidebar is on screen with the Search panel, and come back, on the same words, when it is again.
+- [x] ISC-943: Escape in an editor that shows those marks removes them from every editor and keeps the result list; opening a result or running a search brings them back.
+- [x] ISC-944: Anti: Escape that has something else to do in the editor (a selection, a selected picture, a drag of text) does that and leaves the marks; neither Escape nor leaving the Search panel takes a Find bar mark or the mark of another jump.
+- [x] ISC-945: Emptying the query box clears the result list, the summary and every mark of the search at once, and stops a running search.
 - [x] ISC-611: Closing the window (X button, Alt+F4, closing the last tab) in `pnpm tauri dev` and in the release exe prints no `Failed to unregister class Chrome_WidgetWin_0` line, and unsaved work is still saved on close.
 - [x] ISC-617: The window comes back at the size, position and maximised state it was closed with, and a session file without those values still loads.
 - [x] ISC-618: A saved geometry that lies on no monitor, or is larger than the monitor, is replaced by a window centred on a monitor at the saved size reduced to fit, and never below the minimum size.
@@ -2281,8 +2289,15 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-29: ISC-908 is reopened, wording unchanged. `typing-find-3mb` read over 16 ms with `minimap.ts` as committed (16.3) and with the follow-ups (16.9), back to back, both builds holding the new shade code; the T73 build had read 14.0 earlier that day. The owner decides what happens next (phase 9.1 `decisions.md`).
 - 2026-11-30: refined: ISC-938 (owner: "on the dark and monochrome themese needs to be made stronger by reducing their semi-transparency (i.e. needs to be even whiter than currently)"). The light themes are accepted as they are.
 - 2026-11-30: refined: ISC-908 (owner: "the numbers are not that bad, and it’s also fine ton consider those numbers without having the minimap toggled"). The limit is judged with the minimap off. With it on, the scenario is still run and its numbers recorded, with no limit of their own.
+- 2026-11-30: refined: ISC-306 and ISC-309 (P9.1-T74, owner: the marked match could not be unmarked; yes to hiding the search’s marks when the Search panel is left, to Escape in the editor, and to an emptied box clearing at once). Only a search jump’s mark counts as the clicked match: Go to line marks its line through the same extension and is left alone.
 
 ## Verification
+- ISC-306 (2026-11-30, P9.1-T74): `tests/features/search.test.ts`, `tests/features/searchMarks.test.ts`; real app, Windows 11 release build: the opened match marked, gone with the panel and back with it.
+- ISC-309 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first: after typing above a hit, a change of tab left the marks off their words); real app: on their words after typing and a change of tab.
+- ISC-942 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first); real app: no mark in text, scrollbar or minimap with Folders, Outline or no sidebar, all back with Search.
+- ISC-943 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first); real app: Escape cleared both panes with 12 rows kept; a result and a new search brought the marks back.
+- ISC-944 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts`; real app: Escape with a selection, a selected picture and during a text drag left the marks, and the Find tick stayed.
+- ISC-945 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first); real app: the emptied box left no row or mark and the idle line.
 - ISC-937 (2026-11-30): Owner review in the real window, in two rounds: the first asked for a clearer rounded shade, the wheel and no minimap on a file that fits; after those and a stronger dark shade, the owner wrote "ISC 937 signed off".
 - ISC-938 (2026-11-30, P9.1-T72 follow-up): `tests/styles/minimapShade.test.ts` (failed at 22% in dark and monochrome). Real app, Windows 11 release build: 36% white in dark and monochrome, 0.30 lighter by the tokens; screenshots with the text still seen beneath.
 - ISC-908 (2026-11-30): `pnpm perf typing-find-3mb --set minimap=0`, release build, Windows 11, five runs after a quiet CPU: 12.0 ms p95 per key against 16 (11.8 to 13.0).

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { followerOfTab } from '@/documents/store'
-import { rowsVersion } from '@/features/search/store'
+import { rowsVersion, searchMarksShown } from '@/features/search/store'
 import { syncSearchTicks } from '@/features/search/ticks'
 import { editorFocusRequest, isEditorFocusHeld } from './focus'
 import { PaneEditor } from './paneEditor'
@@ -45,8 +45,9 @@ watch(
     show(id)
   },
 )
-// The folder search's hits in the shown file are ticks along its scrollbar; they follow the list.
-watch(rowsVersion, () => {
+// The folder search's hits in the shown file are marked in it. They follow the list, and show only
+// while the Search panel does.
+watch([rowsVersion, searchMarksShown], () => {
   syncSearchTicks(tabId)
 })
 watch(

@@ -1041,3 +1041,10 @@ The owner asked for a rerun on a rested machine against a build without these ch
 
 - The owner signed off the minimap (ISC-937), with the follow-ups above in it. P9.1-T73 is ticked.
 - `typing-find-3mb` now types with the minimap off by default, so that a run of every scenario judges ISC-908 as the owner has it. `--set minimap=1` types with it on; the verdict that run prints against 16 ms does not apply to the claim.
+
+## P9.1-T74: Folder search marks can be dismissed (2026-11-30)
+
+- The editor keeps the hits’ places while they are hidden. Emptying them instead would have made them again from the search’s lines and columns on return, off their words after an edit.
+- That fault was already there across a change of tab, so the places are now made again only when the search’s list for the file changes.
+- Opening a result still goes to the line and column the search read, so after an edit above it the caret and the clicked mark can land off the match until the search is run again. Not changed here.
+- Documents take one caret, so ISC-944 names no case of several.
