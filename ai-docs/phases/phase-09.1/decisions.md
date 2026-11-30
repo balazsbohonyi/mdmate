@@ -1049,3 +1049,29 @@ The owner asked for a rerun on a rested machine against a build without these ch
 - A second look found two more of that fault: a result opened after an edit above it, and a second tab of an edited file, both used the line and column the search read. ISC-306 and ISC-309 were reopened. The document’s master state now holds the places, since it sees every edit from every tab; tabs copy them and a result opens on them.
 - A file closed and opened again after its search gets its places from the search’s lines and columns, as does one reloaded whole from disk.
 - Documents take one caret, so ISC-944 names no case of several.
+
+## P9.1-T75: throwaway preview minimap
+
+2026-11-30, Windows 11, release perf builds, minimap on, 5 runs each. A is `b207f70`; B adds the throwaway painter. Work per key, p95, median of the runs (lowest to highest), in ms.
+
+**On mains, A, B, A in one session (the numbers used):**
+
+| Scenario | A first | B | A again | B against the 10 A runs |
+|---|---|---|---|---|
+| typing-1mb-trusted | 12.8 (11.9 to 14.5) | 13.0 (11.2 to 14.0) | 11.9 (10.9 to 12.9) | +0.95 |
+| typing-find-3mb, minimap=1 | 16.3 (16.0 to 16.9) | 14.7 (14.4 to 16.2) | 16.6 (15.9 to 17.9) | -1.75 |
+
+- **No miss, inside the noise.** At 1 MiB the two A rounds differ by 0.9 ms, about the size of the 1 ms bar, and the first A and B rounds had runs further apart than the harness calls repeatable. B is 0.2 ms over the first A and 1.1 ms over the second. The work goes on to T76; ISC-956 stays open until the real build is measured.
+- **The throwaway is a floor.** It tints a whole block for a mark where the real one marks words, and its pointer does not follow the preview. At 3 MiB, with 277,342 matches, it has about 1.75 ms in hand; at 1 MiB almost none.
+- Every B run painted (343 paints at 1 MiB, 348 or 349 at 3 MiB); no A run did.
+- **For T76:** the pointer mapping is built when a pointer needs it, and a picture's bitmap is made away from the keystroke.
+- **Pictures.** In the app, on a 1200x600 and an 800x500 PNG the editor had already loaded: making the 112 px bitmap held the main thread 3.1 ms and 1.7 ms, once per picture; drawing it, under 0.01 ms. A picture drawn from the app's file protocol leaves the canvas closed to pixel reads, so checks of the real build go by screenshot.
+- **Against the night before.** A reads about 1 ms over the builds measured before T74 (10.6 to 10.9 at 1 MiB, 15.5 to 15.9 at 3 MiB with the minimap on). T74 is not ruled out and not shown; telling them apart needs `2be6f50` and `b207f70` run in one session. ISC-7 is within its 16 ms. A 3 MiB run with the minimap on is not how ISC-908 is judged.
+- **First attempt, on battery, not judged.** A 17.3 and 27.6, B 16.8 and 25.4. The Windows power log shows mains lost at 01:58 and back at 12:55; those runs began about 10:10.
+
+### How ISC-956 is judged (written before T76 is built)
+
+- One session on mains: A (`b207f70`), B (the T76 build), A again; `typing-1mb-trusted` and `typing-find-3mb --set minimap=1`; 5 runs each; each scenario starts once the CPU has averaged 95% idle for 30 s. No run is dropped.
+- Each scenario: the median of B's five p95 values less the median of the ten A values is at most 1.0 ms.
+- Every B run reports that the minimap it typed with was the preview one.
+- A scenario whose two A medians differ by more than 1.0 ms decides nothing; its numbers go to the owner.

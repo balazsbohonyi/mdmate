@@ -197,6 +197,8 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 - [x] P9.1-T72: Minimap shade, press, drag and wheel (after T71) — closes ISC-930 to ISC-934 (owner request)
 - [x] P9.1-T73: Minimap marks and speed gates (after T72) — closes ISC-935 to ISC-937 (owner request)
 - [x] P9.1-T74: Folder search marks can be dismissed — closes ISC-306, ISC-309, ISC-942 to ISC-945 (owner request)
+- [x] P9.1-T75: Measure a throwaway preview minimap against the 1 ms bar (after T74) — no claim closes
+- [ ] P9.1-T76: Preview minimap in live preview (after T75) — closes ISC-924 to ISC-926, ISC-929, ISC-946 to ISC-956 (owner request)
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

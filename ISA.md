@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 927/940
+progress: 923/951
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-30T09:31:14Z
+updated: 2026-11-30T09:48:35Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -993,7 +993,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-926 | bash | scroll a long file to places from start to end | the lines on screen are among its rows | pnpm test:web tests/editor/minimap.test.ts; Real app run | derived: owner request |  |  |
 | ISC-927 | bash | narrow and widen a pane | gone under 400 px, back above | pnpm test:web tests/editor/minimap.test.ts; Real app run | derived: owner request |  |  |
 | ISC-928 | screenshot | long lines, sticky headings, find bar and strip in view | no overlap but a line wider than the column | Real app run: rectangles and screenshots | derived: owner request |  |  |
-| ISC-929 | bash | draw for a 10 MiB file | lines read at most the rows | pnpm test:web tests/editor/minimap.test.ts | derived: owner request |  |  |
+| ISC-929 | bash | draw for a 10 MiB file, of the source and of the preview | lines read within the stretch shown | pnpm test:web tests/editor/minimap.test.ts tests/editor/minimapPreview.test.ts | derived: owner request |  |  |
 | ISC-930 | bash | move the pointer over, away and drag; turn the wheel over the text | shaded while over, dragging or wheeling, clear soon after | pnpm test:web tests/editor/minimapPointer.test.ts; Real app run | derived: owner request |  |  |
 | ISC-931 | bash | press far from the shade | the pressed line in the middle | pnpm test:web tests/editor/minimapPointer.test.ts; Real app run | derived: owner request |  |  |
 | ISC-932 | bash | drag the shade from top to bottom of a long file | text follows, shade under the pointer | Real app run on a release build: drag probe | derived: owner request |  |  |
@@ -1010,6 +1010,17 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-943 | bash | open a result, press Escape in the editor, show another file with hits, then open a result and, apart, search again | no mark in any editor and the list unchanged; marked again after each | pnpm test:web tests/features/searchMarks.test.ts; Real app run | derived: owner request |  |  |
 | ISC-944 | bash | Escape with a selection, then again; Escape with no mark; a Find query and a Go to line mark through both | the first Escape collapses only; an Escape with no mark is not taken; the other marks stay | pnpm test:web tests/features/searchMarks.test.ts; Real app run with a selected picture and a drag of text | derived: owner request |  |  |
 | ISC-945 | bash | empty the box after a search, and during one | no row, summary or mark; the running search cancelled and its late results dropped | pnpm test:web tests/features/searchMarks.test.ts; Real app run | derived: owner request |  |  |
+| ISC-946 | bash | a page with headings, a wrapped paragraph, a table and a picture | each at its place and share of height and width | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-947 | bash | emphasis, links, headings and fences, caret away | no block for a hidden mark | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-948 | bash | headings of three levels among paragraphs | blocks as tall as heavy body text, in the heading colour | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-949 | bash | a table narrower than the column and a wide one | rows, columns and cell text in place | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-950 | bash | a block picture, one with a set width, one inside text | each thumbnail in place, its pixels those of the file | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-951 | bash | a picture below the view, within the minimap | its thumbnail is painted | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-952 | bash | a web picture below the view, then scrolled to | no request and a box, then its thumbnail | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-953 | bash | a fenced block | the fill across its rows | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-954 | bash | a mark in a paragraph, a wrapped line and a table | each on its painted words or block | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-955 | bash | the pointer cases of ISC-930 to ISC-933 in a long preview | each as there | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-956 | bash | pnpm perf typing-1mb-trusted and typing-find-3mb with minimap=1, A, B, A in one session on mains, 5 runs each | B’s median p95 at most 1.0 ms over the median of the ten A runs; undecided if the A rounds differ by more | pnpm perf, release builds | derived: owner request |  |  |
 
 ## Features
 
@@ -2004,12 +2015,12 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 
 - [x] ISC-922: A setting `editor.minimap`, on by default, with a Settings row and a Toggle Minimap command shown On or Off in the command palette and the app menu, turns the minimap on and off in every open tab at once.
 - [x] ISC-923: Every tab with text (live preview, raw, plain source, large file) whose text does not fit its pane has the minimap at the right of the text, beside the scrollbar; an image tab and Settings have none.
-- [x] ISC-924: The minimap draws the file’s text as small blocks up to 120 columns, coloured by syntax where the file is parsed and in the text colour elsewhere, from theme tokens that change live.
-- [x] ISC-925: With word wrap on, a long line takes several minimap rows; with it off, one row, cut at the width.
-- [x] ISC-926: In a file too long for it the minimap scrolls with the text, so the part on screen is always on it.
+- [ ] ISC-924: In a tab that is not in live preview, and in any tab of a file above the size limit, the minimap draws the file’s text as small blocks up to 120 columns, coloured by syntax where the file is parsed and in the text colour elsewhere, from theme tokens that change live.
+- [ ] ISC-925: In a tab that is not in live preview, and in any tab of a file above the size limit, with word wrap on, a long line takes several minimap rows; with it off, one row, cut at the width.
+- [ ] ISC-926: In a file too long for it the minimap, of the source or of the preview, scrolls with the text, so the part on screen is always on it.
 - [x] ISC-927: A pane narrower than 400 px has no minimap.
 - [x] ISC-928: Anti: the minimap covers no sticky heading, find bar or large-file strip, and no text but the part of a line wider than the column, which passes beneath it until scrolled sideways.
-- [x] ISC-929: Anti: drawing the minimap reads no more lines of the file than it has rows, whatever the file’s size.
+- [ ] ISC-929: Anti: drawing the minimap reads no more of the file than the stretch it shows, whatever the file’s size.
 - [x] ISC-930: The part on screen is shaded on the minimap while the pointer is over the minimap or dragging on it, and while the wheel scrolls the text, going shortly after the wheel stops.
 - [x] ISC-931: A press on the minimap outside the shade scrolls so that the pressed line is in the middle of the view.
 - [x] ISC-932: Dragging the shade scrolls the text, and the shade stays under the pointer.
@@ -2022,6 +2033,17 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-939: The minimap’s shade has rounded corners of 4 to 8 px.
 - [x] ISC-940: A text that would fit its pane at the full width, without scrolling, has no minimap and has the minimap’s room; the minimap comes when the text would no longer fit so and goes when it would again.
 - [x] ISC-941: Anti: the minimap does not come and go on its own, nor with the keys typed in a text that stays on one side of that line.
+- [ ] ISC-946: In a live preview tab of a file within the size limit the minimap paints a preview of the page: the text column scaled to the minimap’s width, each part taking height in the same proportion as on the page.
+- [ ] ISC-947: Syntax that live preview hides is not painted in the preview minimap.
+- [ ] ISC-948: The preview minimap paints heading text at body size, set apart by the heading colour and a heavier stroke, with the height the heading takes on the page.
+- [ ] ISC-949: The preview minimap paints a table as a grid with the text of its cells as blocks, at the table’s share of the width.
+- [ ] ISC-950: The preview minimap paints a picture as a thumbnail where it is on the page, at its share of width and height.
+- [ ] ISC-951: The preview minimap loads a picture from disk for itself when the stretch it shows reaches it, and paints it though the editor has not.
+- [ ] ISC-952: Anti: the preview minimap asks the network for nothing the editor has not: a web picture is a box until the editor has loaded it.
+- [ ] ISC-953: The preview minimap paints a code block’s fill behind its text.
+- [ ] ISC-954: The preview minimap marks the selection, the Find matches and the folder search hits where their words are painted, and a mark inside a table or other block marks the block’s row.
+- [ ] ISC-955: In the preview minimap the shade covers what is on screen, and a press, a drag and the wheel take the text where they point.
+- [ ] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
 
 ## Decisions
 
@@ -2290,6 +2312,7 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-30: refined: ISC-938 (owner: "on the dark and monochrome themese needs to be made stronger by reducing their semi-transparency (i.e. needs to be even whiter than currently)"). The light themes are accepted as they are.
 - 2026-11-30: refined: ISC-908 (owner: "the numbers are not that bad, and it’s also fine ton consider those numbers without having the minimap toggled"). The limit is judged with the minimap off. With it on, the scenario is still run and its numbers recorded, with no limit of their own.
 - 2026-11-30: refined: ISC-306 and ISC-309 (P9.1-T74, owner: the marked match could not be unmarked; yes to hiding the search’s marks when the Search panel is left, to Escape in the editor, and to an emptied box clearing at once). Only a search jump’s mark counts as the clicked match: Go to line marks its line through the same extension and is left alone.
+- 2026-11-30: refined: ISC-924, ISC-925, ISC-926 and ISC-929 (owner: “The minimap shows the source version of the markdown documents, so there are no images displayed in the minimap at all”; asked to make it work like the one in his KnowledgeBase viewer if speed stays close, tables and headings included). A copy of the rendered page cannot be made, as lines off screen are not in the page, so the live preview minimap paints its own picture from the editor’s heights and the preview’s rules (ISC-946 to ISC-955). Owner’s calls: headings at body size; raw, plain source and large-file tabs keep the text minimap; no setting; the minimap loads local pictures itself and may shift as sizes arrive; “close” is at most 1 ms more per keystroke at p95 (ISC-956), and a miss stops the work for the owner.
 
 ## Verification
 - ISC-306 (2026-11-30, P9.1-T74): `tests/features/search.test.ts`, `tests/features/searchMarks.test.ts` (failed first: after typing above it, a result opened on other words); real app, Windows 11 release build: the opened match marked, after typing too, gone with the panel and back with it.

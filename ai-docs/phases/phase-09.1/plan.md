@@ -1002,6 +1002,16 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 
 **Done when:** fail-first tests pass, real-app check, checks green. Closes ISC-306, ISC-309, ISC-942 to ISC-945.
 
+## P9.1-T75 and T76: Preview minimap
+
+**How:** in a live preview tab of a file within the size limit, a second painter for the same canvas. Positions are in page pixels from the editor’s height map, scaled by the minimap’s width over the text column’s. What is hidden and how a line is styled come from the preview’s own scan; tables, pictures and frontmatter from the block field; pictures are drawn from a small bitmap kept per address.
+
+**T75:** a throwaway painter, measured against the current build in one session: `typing-1mb-trusted` and `typing-find-3mb --set minimap=1`, five runs each, and the cost of decoding a picture apart. Its code is not kept. A miss of ISC-956 stops here, with the numbers for the owner.
+
+**Out:** headings larger than body text, a setting, any change to raw, plain source and large-file tabs.
+
+**Done when:** fail-first tests pass, screenshots in every built-in theme, ISC-956 holds, checks green.
+
 ## Follow-ups on done tasks (2026-11-29)
 
 Same rules as the tables below. From the owner’s review of the minimap.
