@@ -16,6 +16,7 @@ import {
   type Lines,
   type MinimapView,
 } from '@/editor/minimapModel'
+import { previewEffect } from '@/editor/previewMode'
 import { refreshWordWrap } from '@/editor/wordWrap'
 import { resetSettings, settings } from '@/lib/settings'
 
@@ -246,6 +247,9 @@ describe('the minimap in the editor', () => {
     })
     const view = createView(parent, state)
     views.push(view)
+    // These claims are about the minimap of the text: live preview has its own (minimapPreview.test.ts).
+    const raw = previewEffect(view.state, false)
+    if (raw !== null) view.dispatch({ effects: raw })
     await wait()
     return view
   }

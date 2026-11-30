@@ -122,7 +122,9 @@ export async function typing(
   // The rows over the editor as the keys begin: 0 would mean the stack was not measured.
   const stickyRows = view.dom.querySelectorAll('.cm-md-sticky-row:not(.cm-md-sticky-probe)').length
   const minimaps = view.dom.querySelectorAll('[data-minimap]').length
-  const values = { caret, docBytes: text.length, warmupKeys, stickyRows, minimaps }
+  // How many of them paint the page of a live preview, and not the text.
+  const pageMinimaps = view.dom.querySelectorAll('[data-minimap-kind="page"]').length
+  const values = { caret, docBytes: text.length, warmupKeys, stickyRows, minimaps, pageMinimaps }
 
   if (mode === 'dispatch') {
     for (let i = 0; i < total; i++) {

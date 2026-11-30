@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 923/951
+progress: 939/954
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-30T09:48:35Z
+updated: 2026-11-30T21:16:34Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -143,7 +143,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-69 | bash | click checkbox, diff document | one byte | pnpm test:web tests/editor/checkbox.test.ts | derived: byte-exact | | |
 | ISC-70 | screenshot | code block fixture | token colors shown | Interceptor on pnpm dev | literal | | |
 | ISC-71 | bash | inspect build chunks | no parser in entry beyond the three Markdown imports | node scripts/check-arch.mjs languages-lazy | derived: fast | | |
-| ISC-72 | bash | scroll heavy fixture, track anchor line | drift under 2 px | pnpm perf scroll-stability | derived: fast | | deep |
+| ISC-72 | bash | scroll heavy fixture, track anchor line, without stops and stopping as picture sizes are handed over | drift under 2 px | pnpm perf scroll-stability | derived: fast | | deep |
 | ISC-180 | bash | resolve relative, absolute, UNC, file, http, data and escaping addresses | only relative and https resolve | pnpm test:web tests/editor/images.test.ts | derived: safe-with-untrusted-files | critical | |
 | ISC-181 | bash | the folder a document opens grants | its own folder, never a network path | pnpm test:rust asset_folder | derived: safe-with-untrusted-files | critical | |
 | ISC-182 | bash | render an image that never loads and one that fails | same fixed height before and after | pnpm test:web tests/editor/images.test.ts | derived: fast | | |
@@ -988,7 +988,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-921 | bash | file rows of several types | the tree’s icon on each | pnpm test:web tests/features/palette.test.ts | derived: owner request |  |  |
 | ISC-922 | bash | toggle from Settings, the palette, the menu and the file | every open tab follows | pnpm test:web tests/editor/minimap.test.ts tests/workbench/settingToggles.test.ts | derived: owner request |  |  |
 | ISC-923 | bash | open each kind of tab, long and short | a minimap on text tabs that scroll, and on no other | pnpm test:web tests/editor/minimap.test.ts tests/editor/minimapFit.test.ts; Real app run | derived: owner request |  |  |
-| ISC-924 | bash | draw a parsed and a half parsed file, then change theme | colours by syntax, then plain, from tokens | pnpm test:web tests/editor/minimap.test.ts; Real app run: screenshots | derived: owner request |  |  |
+| ISC-924 | bash | draw a parsed and a half parsed file, then change theme | colours by syntax, then plain, from tokens | pnpm test:web tests/editor/minimap.test.ts tests/documents/largeFile.test.ts; Real app run: screenshots | derived: owner request |  |  |
 | ISC-925 | bash | a 1000 character line with wrap on and off | several rows, then one | pnpm test:web tests/editor/minimap.test.ts | derived: owner request |  |  |
 | ISC-926 | bash | scroll a long file to places from start to end | the lines on screen are among its rows | pnpm test:web tests/editor/minimap.test.ts; Real app run | derived: owner request |  |  |
 | ISC-927 | bash | narrow and widen a pane | gone under 400 px, back above | pnpm test:web tests/editor/minimap.test.ts; Real app run | derived: owner request |  |  |
@@ -1021,6 +1021,9 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-954 | bash | a mark in a paragraph, a wrapped line and a table | each on its painted words or block | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
 | ISC-955 | bash | the pointer cases of ISC-930 to ISC-933 in a long preview | each as there | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
 | ISC-956 | bash | pnpm perf typing-1mb-trusted and typing-find-3mb with minimap=1, A, B, A in one session on mains, 5 runs each | B’s median p95 at most 1.0 ms over the median of the ten A runs; undecided if the A rounds differ by more | pnpm perf, release builds | derived: owner request |  |  |
+| ISC-957 | bash | a wide picture below the view | the editor’s heights are the drawn ones before they are drawn | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run: heights before and after | derived: owner request |  |  |
+| ISC-958 | bash | sizes arriving for pictures above the screen, and for a drawn one | the top line stays; the drawn picture keeps its element | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run: top line before and after | derived: owner request |  |  |
+| ISC-959 | bash | a picture inside a line below the view | the line’s height is the drawn one before it is drawn | pnpm test:web; Real app run: heights before and after | derived: owner request |  |  |
 
 ## Features
 
@@ -2015,12 +2018,12 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 
 - [x] ISC-922: A setting `editor.minimap`, on by default, with a Settings row and a Toggle Minimap command shown On or Off in the command palette and the app menu, turns the minimap on and off in every open tab at once.
 - [x] ISC-923: Every tab with text (live preview, raw, plain source, large file) whose text does not fit its pane has the minimap at the right of the text, beside the scrollbar; an image tab and Settings have none.
-- [ ] ISC-924: In a tab that is not in live preview, and in any tab of a file above the size limit, the minimap draws the file’s text as small blocks up to 120 columns, coloured by syntax where the file is parsed and in the text colour elsewhere, from theme tokens that change live.
-- [ ] ISC-925: In a tab that is not in live preview, and in any tab of a file above the size limit, with word wrap on, a long line takes several minimap rows; with it off, one row, cut at the width.
-- [ ] ISC-926: In a file too long for it the minimap, of the source or of the preview, scrolls with the text, so the part on screen is always on it.
+- [x] ISC-924: In a tab that is not in live preview, and in any tab of a file above the size limit, the minimap draws the file’s text as small blocks up to 120 columns, coloured by syntax where the file is parsed and in the text colour elsewhere, from theme tokens that change live.
+- [x] ISC-925: In a tab that is not in live preview, and in any tab of a file above the size limit, with word wrap on, a long line takes several minimap rows; with it off, one row, cut at the width.
+- [x] ISC-926: In a file too long for it the minimap, of the source or of the preview, scrolls with the text, so the part on screen is always on it.
 - [x] ISC-927: A pane narrower than 400 px has no minimap.
 - [x] ISC-928: Anti: the minimap covers no sticky heading, find bar or large-file strip, and no text but the part of a line wider than the column, which passes beneath it until scrolled sideways.
-- [ ] ISC-929: Anti: drawing the minimap reads no more of the file than the stretch it shows, whatever the file’s size.
+- [x] ISC-929: Anti: drawing the minimap reads no more of the file than the stretch it shows, whatever the file’s size.
 - [x] ISC-930: The part on screen is shaded on the minimap while the pointer is over the minimap or dragging on it, and while the wheel scrolls the text, going shortly after the wheel stops.
 - [x] ISC-931: A press on the minimap outside the shade scrolls so that the pressed line is in the middle of the view.
 - [x] ISC-932: Dragging the shade scrolls the text, and the shade stays under the pointer.
@@ -2033,17 +2036,20 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-939: The minimap’s shade has rounded corners of 4 to 8 px.
 - [x] ISC-940: A text that would fit its pane at the full width, without scrolling, has no minimap and has the minimap’s room; the minimap comes when the text would no longer fit so and goes when it would again.
 - [x] ISC-941: Anti: the minimap does not come and go on its own, nor with the keys typed in a text that stays on one side of that line.
-- [ ] ISC-946: In a live preview tab of a file within the size limit the minimap paints a preview of the page: the text column scaled to the minimap’s width, each part taking height in the same proportion as on the page.
-- [ ] ISC-947: Syntax that live preview hides is not painted in the preview minimap.
-- [ ] ISC-948: The preview minimap paints heading text at body size, set apart by the heading colour and a heavier stroke, with the height the heading takes on the page.
-- [ ] ISC-949: The preview minimap paints a table as a grid with the text of its cells as blocks, at the table’s share of the width.
+- [x] ISC-946: In a live preview tab of a file within the size limit the minimap paints a preview of the page: the text column scaled to the minimap’s width, each part taking height in the same proportion as on the page.
+- [x] ISC-947: Syntax that live preview hides is not painted in the preview minimap.
+- [x] ISC-948: The preview minimap paints heading text at body size, set apart by the heading colour and a heavier stroke, with the height the heading takes on the page.
+- [x] ISC-949: The preview minimap paints a table as a grid with the text of its cells as blocks, at the table’s share of the width.
 - [ ] ISC-950: The preview minimap paints a picture as a thumbnail where it is on the page, at its share of width and height.
-- [ ] ISC-951: The preview minimap loads a picture from disk for itself when the stretch it shows reaches it, and paints it though the editor has not.
-- [ ] ISC-952: Anti: the preview minimap asks the network for nothing the editor has not: a web picture is a box until the editor has loaded it.
-- [ ] ISC-953: The preview minimap paints a code block’s fill behind its text.
-- [ ] ISC-954: The preview minimap marks the selection, the Find matches and the folder search hits where their words are painted, and a mark inside a table or other block marks the block’s row.
-- [ ] ISC-955: In the preview minimap the shade covers what is on screen, and a press, a drag and the wheel take the text where they point.
-- [ ] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
+- [x] ISC-951: The preview minimap loads a picture from disk for itself when the stretch it shows reaches it, and paints it though the editor has not.
+- [x] ISC-952: Anti: the preview minimap asks the network for nothing the editor has not: a web picture is a box until the editor has loaded it.
+- [x] ISC-953: The preview minimap paints a code block’s fill behind its text.
+- [x] ISC-954: The preview minimap marks the selection, the Find matches and the folder search hits where their words are painted, and a mark inside a table or other block marks the block’s row.
+- [x] ISC-955: In the preview minimap the shade covers what is on screen, and a press, a drag and the wheel take the text where they point.
+- [x] ISC-957: In a live preview tab with the minimap, a picture from disk on a line of its own that the minimap has loaded takes on the page, before the editor draws it, the height it will be drawn at, one wider than the column included.
+- [x] ISC-958: Anti: a picture size handed to the editor moves no text on screen and draws no picture anew that the editor has on the page.
+- [ ] ISC-959: In a live preview tab with the minimap, a line holding a picture from disk that the minimap has loaded takes on the page, before the editor draws it, the height it will be drawn at.
+- [x] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
 
 ## Decisions
 
@@ -2313,8 +2319,34 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-30: refined: ISC-908 (owner: "the numbers are not that bad, and it’s also fine ton consider those numbers without having the minimap toggled"). The limit is judged with the minimap off. With it on, the scenario is still run and its numbers recorded, with no limit of their own.
 - 2026-11-30: refined: ISC-306 and ISC-309 (P9.1-T74, owner: the marked match could not be unmarked; yes to hiding the search’s marks when the Search panel is left, to Escape in the editor, and to an emptied box clearing at once). Only a search jump’s mark counts as the clicked match: Go to line marks its line through the same extension and is left alone.
 - 2026-11-30: refined: ISC-924, ISC-925, ISC-926 and ISC-929 (owner: “The minimap shows the source version of the markdown documents, so there are no images displayed in the minimap at all”; asked to make it work like the one in his KnowledgeBase viewer if speed stays close, tables and headings included). A copy of the rendered page cannot be made, as lines off screen are not in the page, so the live preview minimap paints its own picture from the editor’s heights and the preview’s rules (ISC-946 to ISC-955). Owner’s calls: headings at body size; raw, plain source and large-file tabs keep the text minimap; no setting; the minimap loads local pictures itself and may shift as sizes arrive; “close” is at most 1 ms more per keystroke at p95 (ISC-956), and a miss stops the work for the owner.
+- 2026-11-30: refined: ISC-950 (P9.1-T76, owner: “the minimap pass picture sizes to the editor”). The editor guessed the height of a picture it had not drawn (188 px for one that is 528 px; 24 px for a line holding one that is 548 px), and the preview minimap followed, so the picture was small, or a sliver inside a line, until scrolled to. Asked whether to accept that or to change how the page scrolls, the owner chose the sizes. ISC-957 and ISC-958 are added. Web pictures keep the guess until the editor loads them, since the minimap asks the network for nothing, and a size is learned when the minimap’s stretch reaches the picture.
+- 2026-11-30: P9.1-T76. A press on a preview holds the pressed line in the middle while heights are corrected (holding the screen’s top drifted up to 5 lines). With word wrap off the preview is scaled to the column in view, since the content is as wide as its longest line. A large file rendered on request keeps the minimap of the text, as ISC-924 words it.
+- 2026-11-30: refined: ISC-957 split before it closed (P9.1-T76). Its line-of-text case is ISC-959, open: when a widget inside a line changes, CodeMirror keeps the height it had for that line (measured: the widget says 446 px, the line stays at one text row), so a picture inside text stays small in the minimap until scrolled to. Getting round it needs more than handing over the size; the owner decides whether that is wanted.
+- 2026-11-30: ISC-72 and ISC-958 reopened (P9.1-T76, uncommitted). `pnpm perf scroll-stability --set minimap=1` on the build that hands picture sizes to the editor: going up, the top line moved 484.2 px (limit 2); down, 0.05 px. The three worst steps each saw the page grow by 445 to 525 px with the scroll position not following. The cause is not isolated; the size handover is the suspect. The five jumps that closed ISC-958 did not scroll through the page.
+- 2026-11-30: P9.1-T76, ISC-72. Cause isolated: with the size handover switched off the same check read 0.41 px up and 0.05 px down. A first fix, leaving the widgets of drawn pictures alone, still missed at 253.6 px up. ISC-72 and ISC-958 stay open; the owner chooses between another fix and dropping the handover.
+- 2026-11-30: refined: ISC-72’s probe gained a second walk (P9.1-T76, owner chose one more fix). Picture sizes now reach the editor only after the page has been still for 200 ms, all at one time, with a scroll snapshot, and never for a picture on the page. The walk without stops would then never see a handover, so the same walk runs again stopping every 8 steps for 150 to 326 ms, held to the same 2 px, and must see at least 5 handovers. The first walk is unchanged and still gated.
 
 ## Verification
+- ISC-956 (2026-11-30, P9.1-T76): one session on mains, Windows 11 release builds, A (`cb6e01a`), B, A, five runs each, minimap on, none dropped, every B run typing with the preview minimap. Work per key at p95: `typing-1mb-trusted` A medians 10.2 and 10.1 ms, B 10.7, 0.55 ms over the ten A runs; `typing-find-3mb` A 15.3 and 15.7, B 15.8, 0.50 ms over. Both within 1 ms.
+- ISC-72 (2026-11-30, P9.1-T76, B of the same session): `scroll-stability` read 0.41 px up and 0.05 px down in both walks, with sizes handed over 51 times (`scroll-stability-20261130-202530.json`).
+- ISC-72 (2026-11-30, P9.1-T76): `pnpm perf scroll-stability --set minimap=1`, Windows 11 release build: the walk without stops moved the top line at most 0.41 px up and 0.05 px down against 2, and the walk that stops every 8 steps the same, with picture sizes handed over 49 times; the injected 40 px jump was read back. A walk up with stops in the app read 0.4 px where the earlier build read 514. Run again with the probe as it ships (`scroll-stability-20261130-175553.json`): the same figures in both walks, 94 images in the gated walk, 162 reported for the naive one.
+- ISC-958 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (a drawn picture’s widget kept, and no handover while scrolling, each failed first); the `scroll-stability` run above; real app, Windows 11 release build, the same code: five jumps into a long page moved the top line at most 0.3 px while pictures above were resized, and every picture on screen kept its element.
+- ISC-957 (2026-11-30, P9.1-T76, sizes told in a still page): the same real-app runs repeated on this code: 473 and 528 px at opening where 188 had been, and 14 undrawn pictures with a learned size each at their drawn height within 1 px.
+- ISC-957 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed first, 188 px for 478); real app, Windows 11 release build: at opening, undrawn pictures near the top had 473 and 528 px where they had had 188; on a long page, 14 undrawn pictures with a learned size each had the height they were then drawn at, within 1 px.
+- ISC-958 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed with the element not kept); real app, Windows 11 release build: after five jumps into a long page, with one or two pictures above the screen resized after four of them, the top line moved at most 0.3 px, and every picture on screen kept its element.
+- ISC-924 (2026-11-30, P9.1-T76): `tests/editor/minimap.test.ts`, `tests/documents/largeFile.test.ts` (a rendered large file failed first); real app, Windows 11 release build: a raw tab drew syntax colors that changed with the tokens with no restart; a file over 10 MiB drew the text's minimap as source and rendered.
+- ISC-925 (2026-11-30, P9.1-T76): `tests/editor/minimap.test.ts`; real app, Windows 11 release build: a raw tab with a wrapped paragraph over several rows, and with word wrap off one row cut at the width.
+- ISC-926 (2026-11-30, P9.1-T76): `tests/editor/minimap.test.ts`, `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text); real app, Windows 11 release build: at six places in a 2,762 line file the shade was on the minimap, in preview and raw, and in preview the first and last whole text lines on screen were painted under it at five places.
+- ISC-929 (2026-11-30, P9.1-T76): `tests/editor/minimap.test.ts`; `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text): on 20,000 lines the editor was asked about under 400 of them, and of one line of two million letters under 100,000 were read.
+- ISC-946 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text), `tests/editor/minimapPage.test.ts`; real app, Windows 11 release build: screenshots of a mixed page in dark, light, sepia and monochrome; a picture in a line wrapped as on the page; with word wrap off the page stayed scaled to the column in view. A picture the editor has not measured takes the height the page guesses for it (ISC-950).
+- ISC-947 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text); real app, Windows 11 release build: no block for link addresses, emphasis or heading marks.
+- ISC-948 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text); real app, Windows 11 release build: headings body size and heavier, in the heading color as it was changed.
+- ISC-949 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text); real app, Windows 11 release build: a narrow and a wide table as grids with their cells' blocks.
+- ISC-951 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text); real app, Windows 11 release build: a picture file far below the view was loaded and painted at opening.
+- ISC-952 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text); real app, Windows 11 release build: no request for a web picture at opening, a box in its place; its thumbnail after the editor had loaded it.
+- ISC-953 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text); real app, Windows 11 release build: the fill across a code block's rows in the four themes.
+- ISC-954 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text); real app, Windows 11 release build: a selection and Find matches on their words, a match in a table banding its block, 150 folder search hits banded down the page.
+- ISC-955 (2026-11-30, P9.1-T76): `tests/editor/minimapPreview.test.ts` (failed on the minimap of the text); real app, Windows 11 release build, 2,762 lines: six presses put the pressed line in the middle exactly; a drag to the end and back kept the shade within 3.1 px of the pointer; wheel steps of 400 and -150 px over the minimap scrolled the text by as much; the shade was clear away from it and seen while pointing and while the wheel turned.
 - ISC-306 (2026-11-30, P9.1-T74): `tests/features/search.test.ts`, `tests/features/searchMarks.test.ts` (failed first: after typing above it, a result opened on other words); real app, Windows 11 release build: the opened match marked, after typing too, gone with the panel and back with it.
 - ISC-309 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first: after typing above a hit, a change of tab, and a second tab of the file, had the marks off their words); real app: on their words in both cases.
 - ISC-942 (2026-11-30, P9.1-T74): `tests/features/searchMarks.test.ts` (failed first); real app: no mark in text or scrollbar with Folders, Outline or no sidebar, all back with Search; the minimap’s marked pixels went from 1222 to 0 with Folders and back.

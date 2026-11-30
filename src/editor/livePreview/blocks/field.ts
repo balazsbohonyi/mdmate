@@ -50,6 +50,8 @@ interface BlockValue {
   readonly hidden: readonly Span[]
   /** The stretches the last transaction scanned. Kept so a test can see how little that was. */
   readonly scanned: readonly Span[]
+  /** The width of the text column that picture heights are guessed for, or 0 while untold. */
+  readonly column: number
 }
 
 /** A block as the page draws it, for the tests and the perf probes. */
@@ -64,6 +66,7 @@ export interface BlockInfo {
 function decorationFor(
   item: BlockItem,
   selected: SelectedImage | null,
+  column: number,
 ): ReturnType<Decoration['range']> {
   if (item.kind === 'frontmatter') {
     return Decoration.replace({
@@ -73,7 +76,7 @@ function decorationFor(
   }
   if (item.kind === 'image') {
     return Decoration.replace({
-      widget: new ImageWidget(item, isSelected(selected, item)),
+      widget: new ImageWidget(item, isSelected(selected, item), column),
       block: item.block,
     }).range(item.from, item.to)
   }
@@ -214,6 +217,7 @@ function rescan(
   spans: readonly Span[],
   limit: number,
   selected: SelectedImage | null,
+  column: number,
 ): { set: DecorationSet; hidden: Span[]; scanned: Span[] } {
   const scanned: Span[] = []
   let { set } = value
@@ -234,7 +238,7 @@ function rescan(
     const add: ReturnType<Decoration['range']>[] = []
     for (const item of items) {
       if (touchesRange(ranges, item.from, item.to)) hidden.push({ from: item.from, to: item.to })
-      else add.push(decorationFor(item, selected))
+      else add.push(decorationFor(item, selected, column))
     }
     if (add.length > 0) set = set.update({ add, sort: true })
   }
@@ -247,6 +251,59 @@ function rescan(
  * keeps the address it had, and loads from a folder that may be gone.
  */
 export const imagesMoved = StateEffect.define<null>()
+
+export interface PictureColumn {
+  /** The width of the text column. */
+  readonly column: number
+  /** What the editor has on the page, whose heights it measures for itself. */
+  readonly drawn: Span
+}
+
+/**
+ * Says how wide the text column is, once sizes of pictures not yet drawn are known or the width has
+ * changed (the preview minimap, which loads pictures the editor has not). A picture off the page
+ * whose height that changes gets a new widget, which has CodeMirror ask for its height again. One
+ * on the page is left alone: a height set for it there moved the text while scrolling (ISC-72).
+ */
+export const pictureColumn = StateEffect.define<PictureColumn>()
+
+/** The pictures on lines of their own outside `drawn`, with where they are. */
+function* unseen(
+  set: DecorationSet,
+  drawn: Span,
+): Generator<{ from: number; to: number; value: Decoration; widget: ImageWidget }> {
+  for (const at = set.iter(); at.value !== null; at.next()) {
+    const { from, to, value } = at
+    const widget = (value.spec as { widget: BlockWidget }).widget
+    if (!(widget instanceof ImageWidget) || !widget.block) continue
+    if (from <= drawn.to && to >= drawn.from) continue
+    yield { from, to, value, widget }
+  }
+}
+
+/** Whether telling `state` this would change a picture's guess, now or at a rescan. */
+export function picturesNeedColumn(state: EditorState, told: PictureColumn): boolean {
+  const value = state.field(blockField, false)
+  if (value === undefined) return false
+  for (const { widget } of unseen(value.set, told.drawn)) {
+    if (value.column !== told.column || !widget.inColumn(told.column).eq(widget)) return true
+  }
+  return false
+}
+
+/** `set` with new widgets for the pictures off the page whose height is not what was guessed. */
+function resized(set: DecorationSet, { column, drawn }: PictureColumn): DecorationSet {
+  const stale = new Set<Decoration>()
+  const add: ReturnType<Decoration['range']>[] = []
+  for (const { from, to, value, widget } of unseen(set, drawn)) {
+    const next = widget.inColumn(column)
+    if (next.eq(widget)) continue
+    stale.add(value)
+    add.push(Decoration.replace({ widget: next, block: true }).range(from, to))
+  }
+  if (add.length === 0) return set
+  return set.update({ filter: (_from, _to, value) => !stale.has(value), add, sort: true })
+}
 
 function update(value: BlockValue, tr: Transaction): BlockValue {
   const selectionMoved = tr.docChanged || !tr.startState.selection.eq(tr.newSelection)
@@ -287,10 +344,16 @@ function update(value: BlockValue, tr: Transaction): BlockValue {
   if (tr.effects.some((effect) => effect.is(imagesMoved))) dirty.push({ from: 0, to: treeTo })
   if (treeTo > parsedTo) dirty.push({ from: parsedTo, to: treeTo })
   parsedTo = Math.min(treeTo, tr.newDoc.length)
+  let { column } = value
+  for (const effect of tr.effects) {
+    if (!effect.is(pictureColumn)) continue
+    column = effect.value.column
+    set = resized(set, effect.value)
+  }
 
-  if (dirty.length === 0) return { set, parsedTo, hidden, scanned: [] }
-  const result = rescan(tr.state, { set, hidden }, merge(dirty), treeTo, selected)
-  return { set: result.set, parsedTo, hidden: result.hidden, scanned: result.scanned }
+  if (dirty.length === 0) return { set, parsedTo, hidden, column, scanned: [] }
+  const result = rescan(tr.state, { set, hidden }, merge(dirty), treeTo, selected, column)
+  return { set: result.set, parsedTo, hidden: result.hidden, column, scanned: result.scanned }
 }
 
 export const blockField = StateField.define<BlockValue>({
@@ -302,8 +365,10 @@ export const blockField = StateField.define<BlockValue>({
       [{ from: 0, to: treeTo }],
       treeTo,
       null,
+      0,
     )
-    return { set: result.set, parsedTo: treeTo, hidden: result.hidden, scanned: result.scanned }
+    const { hidden, scanned } = result
+    return { set: result.set, parsedTo: treeTo, hidden, column: 0, scanned }
   },
   update,
   provide: (field) => EditorView.decorations.from(field, (value) => value.set),

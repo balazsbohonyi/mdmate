@@ -1,5 +1,4 @@
 import { EditorView } from '@codemirror/view'
-import { positionForShade, type MinimapLayout, type MinimapView } from './minimapModel'
 
 /**
  * The pointer on the minimap, as in VS Code: a press outside the shade brings the pressed line to
@@ -14,12 +13,27 @@ const SETTLE_FRAMES = 4
 /** How long after the last turn of the wheel the shade stays, in ms. */
 const SCROLL_SHOWN_MS = 800
 
-/** What the last drawing showed. */
+/**
+ * What the last drawing showed, as the pointer asks about it. Heights are CSS pixels from the top
+ * of the minimap, and a place is a spot of the text in lines from 0.
+ */
 export interface Drawn {
-  readonly layout: MinimapLayout
-  readonly asked: MinimapView
-  /** The height of one row on the page, in CSS pixels. */
-  readonly rowHeight: number
+  /** Where the shade lies. */
+  readonly shade: { readonly top: number; readonly height: number }
+  /** What a press outside the shade brings to the middle: a position, or a place. */
+  press(at: number): { readonly show: number } | { readonly place: number } | null
+  /** The place of the screen's top for the shade's top dragged to `top`. */
+  drag(top: number): number | 'end'
+}
+
+/** The position in lines, from 0, at a height of the document. */
+export function linePosition(view: EditorView, height: number): number {
+  const block = view.lineBlockAtHeight(height)
+  const doc = view.state.doc
+  const first = doc.lineAt(block.from).number - 1
+  const past = doc.lineAt(block.to).number
+  const part = block.height > 0 ? Math.min(1, Math.max(0, (height - block.top) / block.height)) : 0
+  return first + part * (past - first)
 }
 
 /** The height in the document of a position counted in lines: `linePosition` the other way round. */
@@ -40,15 +54,16 @@ export function watchPointer(
   /** How far below the top of the shade it was taken, while it is dragged. */
   let grab: number | null = null
   const heightIn = (event: MouseEvent): number => event.clientY - box.getBoundingClientRect().top
-  /** Where the drag last put the top of the screen. */
+  /** The place last asked for, and how far below the top of the screen it belongs. */
   let wanted: number | 'end' = 0
+  let below = 0
   /** The frames still to set it again in. */
   let settling = 0
   const scrollToWanted = (): void => {
     view.scrollDOM.scrollTop =
       wanted === 'end'
         ? view.scrollDOM.scrollHeight
-        : heightAt(view, wanted) + view.documentPadding.top
+        : heightAt(view, wanted) + view.documentPadding.top - below
   }
   // Heights off screen are estimates. Coming to new lines corrects them, and with them the height
   // that stands for a line, so the same line is asked for again for a few frames.
@@ -63,6 +78,14 @@ export function watchPointer(
   const end = (): void => {
     grab = null
     box.removeAttribute('data-dragging')
+  }
+  const goTo = (place: number | 'end', down = 0): void => {
+    wanted = place
+    below = down
+    scrollToWanted()
+    const idle = settling === 0
+    settling = SETTLE_FRAMES
+    if (idle) settle()
   }
 
   box.addEventListener('pointerenter', () => {
@@ -79,21 +102,24 @@ export function watchPointer(
     const held = drawn()
     if (event.button !== 0 || held === null) return
     settling = 0
-    const { layout, rowHeight } = held
     const at = heightIn(event)
-    const top = layout.shownFrom * rowHeight
-    if (at >= top && at < top + layout.shownRows * rowHeight) {
+    const { top, height } = held.shade
+    if (at >= top && at < top + height) {
       grab = at - top
       box.setAttribute('data-dragging', '')
       // The drag goes on when the pointer leaves the minimap or the window.
       if ('setPointerCapture' in box) box.setPointerCapture(event.pointerId)
       return
     }
-    const row = layout.rows[Math.min(layout.rows.length - 1, Math.floor(at / rowHeight))]
-    if (row === undefined) return
+    const asked = held.press(at)
+    if (asked === null) return
+    if ('place' in asked) {
+      goTo(asked.place, view.scrollDOM.clientHeight / 2)
+      return
+    }
     const left = view.scrollDOM.scrollLeft
     view.dispatch({
-      effects: EditorView.scrollIntoView(Math.min(row.from, view.state.doc.length), {
+      effects: EditorView.scrollIntoView(Math.min(asked.show, view.state.doc.length), {
         y: 'center',
       }),
     })
@@ -111,12 +137,7 @@ export function watchPointer(
       end()
       return
     }
-    const row = (heightIn(event) - grab) / held.rowHeight
-    wanted = positionForShade(view.state.doc, held.asked, held.layout, row)
-    scrollToWanted()
-    const idle = settling === 0
-    settling = SETTLE_FRAMES
-    if (idle) settle()
+    goTo(held.drag(heightIn(event) - grab))
   })
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     box.addEventListener(type, end)

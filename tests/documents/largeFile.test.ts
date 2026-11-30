@@ -13,6 +13,7 @@ import {
   saveDocument,
 } from '@/documents/store'
 import { createView } from '@/editor/create'
+import { drawsPreview } from '@/editor/minimapPreview'
 import { setHost } from '@/platform'
 import { createMockHost, type MockHost } from '@/platform/mock'
 import { allTabs } from '@/workbench/splitTree'
@@ -88,6 +89,20 @@ describe('the size cutoff', () => {
     expect(hasParser(tab)).toBe(false)
     expect(docMeta(documentOfTab(tab)?.id ?? -1)?.plainSource).toBe(true)
     expect(largeFileNotice('Ctrl+E')).toContain('over 10 MB')
+  })
+
+  it('ISC-924: keeps the minimap of the text for a large file rendered on request', async () => {
+    useFiles({ '/f/one.md': markdownOfSize(MIB), '/f/over.md': markdownOfSize(10 * MIB + 1) })
+    const small = await openPath('/f/one.md')
+    const state = followerOfTab(small)?.state
+    expect(state !== undefined && drawsPreview(state)).toBe(true)
+    const large = await openPath('/f/over.md')
+    const doc = documentOfTab(large)
+    const source = followerOfTab(large)?.state
+    if (doc === undefined || doc === null || source === undefined) throw new Error('not open')
+    const rendered = source.update({ effects: doc.parsing(true) }).state
+    expect(rendered.facet(language)).not.toBeNull()
+    expect(drawsPreview(rendered)).toBe(false)
   })
 
   it('opens an 11 MB file as plain source with every character of it', async () => {

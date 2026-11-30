@@ -1010,6 +1010,8 @@ Twelve tasks from the owner's list, settled by grilling on 2026-11-27 (answers i
 
 **Out:** headings larger than body text, a setting, any change to raw, plain source and large-file tabs.
 
+**Added by the owner during T76:** the sizes the minimap learns from disk pictures go to the editor, so the page’s height for a picture is right before it is drawn (ISC-957, ISC-958). The text on screen must not move as they arrive.
+
 **Done when:** fail-first tests pass, screenshots in every built-in theme, ISC-956 holds, checks green.
 
 ## Follow-ups on done tasks (2026-11-29)

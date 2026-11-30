@@ -14,6 +14,7 @@ import {
   type Text,
 } from '@codemirror/state'
 import { createFollowerState, createMasterState, parsingEffect } from '@/editor/create'
+import { minimapOfText } from '@/editor/minimapPreview'
 import {
   placedHitsField,
   placeSearchHits,
@@ -271,6 +272,7 @@ export class Document implements FollowerHost {
             this.#linkSupport(tabId),
             this.#headingSupport(),
             minimap(),
+            minimapOfText.of(this.renderable),
             this.#options.extensions ?? [],
           ],
         }),

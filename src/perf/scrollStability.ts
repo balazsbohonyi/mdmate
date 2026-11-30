@@ -8,7 +8,8 @@ import {
   scanBlocks,
   type ImageItem,
 } from '@/editor/livePreview/blocks'
-import { minimap } from '@/editor/minimap'
+import { pictureColumn } from '@/editor/livePreview/blocks/field'
+import { minimap, SIZES_STILL_MS } from '@/editor/minimap'
 import type { ScenarioContext, ScenarioOutput } from './params'
 import { decodeUtf8, framePresented, mountEditorHost, sleep } from './support'
 
@@ -25,6 +26,15 @@ const CONTROL_MIN_PX = 10
 const INJECTED_PX = 40
 /** How many steps the control walk takes. */
 const CONTROL_STEPS = 20
+/** In the walk that stops, the steps between two stops. */
+const STEPS_BETWEEN_STOPS = 8
+/** The sizes of pictures must have been handed over at least this often in that walk. */
+const MIN_TOLD = 5
+/**
+ * How long a stop is: from a little under what the minimap waits for a still page to well over it,
+ * so that sizes are handed over just as the walk goes on.
+ */
+const stopMs = (stop: number): number => SIZES_STILL_MS - 50 + (stop % 9) * 22
 /** The walk must have asked for at least this many of the images, or the page never loaded them. */
 const MIN_IMAGES = 40
 
@@ -116,11 +126,33 @@ async function walk(
   view: EditorView,
   direction: 'up' | 'down',
   control: { jumpPx: number; steps: number } | null = null,
+  stops = false,
 ): Promise<Walk> {
   const scroller = view.scrollDOM
   const drifts: number[] = []
   const steps: Step[] = []
   for (let i = 0; i < (control?.steps ?? 2000); i++) {
+    if (stops && i % STEPS_BETWEEN_STOPS === STEPS_BETWEEN_STOPS - 1) {
+      // Across a stop nothing scrolls, so the top line must not move at all.
+      const held = topLine(view)
+      const top = scroller.scrollTop
+      const height = scroller.scrollHeight
+      await sleep(stopMs(Math.floor(i / STEPS_BETWEEN_STOPS)))
+      const now = held === undefined ? null : view.coordsAtPos(held.pos)
+      if (held !== undefined && now !== null) {
+        const drift = Math.abs(now.top - held.top)
+        drifts.push(drift)
+        steps.push({
+          step: i,
+          drift,
+          scrollTopBefore: top,
+          scrollTopAfter: scroller.scrollTop,
+          heightBefore: height,
+          heightAfter: scroller.scrollHeight,
+          midway: { scrollTop: scroller.scrollTop, height: scroller.scrollHeight, top: now.top },
+        })
+      }
+    }
     const before = scroller.scrollTop
     const room = scroller.scrollHeight - scroller.clientHeight
     if (direction === 'up' ? before < STEP : before + STEP > room) break
@@ -168,6 +200,8 @@ interface Variant {
   up: Walk
   down: Walk
   imagesRequested: number
+  /** How often picture sizes were handed to the editor. */
+  told: number
 }
 
 async function measure(
@@ -176,11 +210,13 @@ async function measure(
   folder: string,
   naive: boolean,
   control: { jumpPx: number; steps: number } | null = null,
+  stops = false,
 ): Promise<Variant> {
   const perf = ctx.host.perf
   if (!perf) throw new Error('this scenario needs the perf bridge')
   resetImageSizes()
-  const requestsBefore = performance.getEntriesByType('resource').length
+  // The browser keeps only so many entries, and several walks together ask for more.
+  performance.clearResourceTimings()
   // A new address each run, so the browser's cache cannot answer: every image loads for the first time.
   const run = `${String(Date.now())}${naive ? 'n' : 'r'}`
   const context = imageContext.of({
@@ -189,7 +225,13 @@ async function measure(
     url: (path) => `${perf.assetUrl(path)}?run=${run}`,
   })
   // With the minimap, as a tab of the app has it: it narrows the text and redraws on each scroll.
-  let state = createState(text, [context, minimap()], { parser: true, preview: !naive })
+  let told = 0
+  const count = EditorView.updateListener.of((update) => {
+    for (const tr of update.transactions) {
+      if (tr.effects.some((effect) => effect.is(pictureColumn))) told++
+    }
+  })
+  let state = createState(text, [context, minimap(), count], { parser: true, preview: !naive })
   if (naive) {
     // The control reads the tree when it is built, so the parse must be whole before that.
     ensureSyntaxTree(state, state.doc.length, 60_000)
@@ -205,21 +247,22 @@ async function measure(
   view.scrollDOM.scrollTop = view.scrollDOM.scrollHeight
   await framePresented()
   await sleep(300)
-  const up = await walk(view, 'up', control)
+  const up = await walk(view, 'up', control, stops)
   view.scrollDOM.scrollTop = 0
   await framePresented()
   await sleep(300)
   const down =
-    control === null ? await walk(view, 'down') : { worst: [], max: 0, p99: 0, frames: 0 }
+    control === null
+      ? await walk(view, 'down', null, stops)
+      : { worst: [], max: 0, p99: 0, frames: 0 }
 
   const imagesRequested = performance
     .getEntriesByType('resource')
-    .slice(requestsBefore)
     .filter((entry) => /img-\d+\.png/.test(entry.name)).length
   if (view.dom.querySelector('[data-minimap]') === null) throw new Error('there was no minimap')
   view.destroy()
   view.dom.parentElement?.remove()
-  return { up, down, imagesRequested }
+  return { up, down, imagesRequested, told }
 }
 
 /**
@@ -245,6 +288,9 @@ export async function scrollStability(ctx: ScenarioContext): Promise<ScenarioOut
   await perf.allowAssetDirectory(folder)
 
   const real = await measure(ctx, text, folder, false)
+  // The same walk, stopping every few steps: picture sizes are handed over in a still page, and
+  // the walk that never stops would not see it done.
+  const stopping = await measure(ctx, text, folder, false, null, true)
   // The control: the same walk over the real widget, with a jump added to each step that the
   // measurement is not told about. It must read that jump back, or a flat result proves nothing.
   const control = await measure(ctx, text, folder, false, {
@@ -261,6 +307,17 @@ export async function scrollStability(ctx: ScenarioContext): Promise<ScenarioOut
   if (!(worstReal < LIMIT_PX)) {
     problems.push(
       `the real widget moved the top line by ${worstReal.toFixed(1)} px (limit ${String(LIMIT_PX)})`,
+    )
+  }
+  const worstStopping = Math.max(stopping.up.max, stopping.down.max)
+  if (!(worstStopping < LIMIT_PX)) {
+    problems.push(
+      `the walk that stops moved the top line by ${worstStopping.toFixed(1)} px (limit ${String(LIMIT_PX)})`,
+    )
+  }
+  if (stopping.told < MIN_TOLD) {
+    problems.push(
+      `picture sizes were handed over ${String(stopping.told)} times (need ${String(MIN_TOLD)})`,
     )
   }
   if (!(worstControl >= CONTROL_MIN_PX)) {
@@ -288,6 +345,9 @@ export async function scrollStability(ctx: ScenarioContext): Promise<ScenarioOut
       realStepsUp: real.up.frames,
       realStepsDown: real.down.frames,
       realImagesRequested: real.imagesRequested,
+      stoppingMaxDriftUpPx: stopping.up.max,
+      stoppingMaxDriftDownPx: stopping.down.max,
+      stoppingSizesTold: stopping.told,
       controlInjectedPx: INJECTED_PX,
       controlMaxDriftUpPx: control.up.max,
       controlStepsUp: control.up.frames,
@@ -296,6 +356,12 @@ export async function scrollStability(ctx: ScenarioContext): Promise<ScenarioOut
       naiveImageStepsUp: naive.up.frames,
       naiveImagesRequested: naive.imagesRequested,
     },
-    notes: { problems, worstRealUp: real.up.worst, worstRealDown: real.down.worst },
+    notes: {
+      problems,
+      worstRealUp: real.up.worst,
+      worstRealDown: real.down.worst,
+      worstStoppingUp: stopping.up.worst,
+      worstStoppingDown: stopping.down.worst,
+    },
   }
 }

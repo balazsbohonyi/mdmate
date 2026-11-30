@@ -13,12 +13,17 @@ import {
   markRuns,
   MINIMAP_PAD,
   minimapSize,
+  positionForShade,
   rowRuns,
   type MinimapRow,
   type MinimapSize,
   type Span,
 } from './minimapModel'
-import { watchPointer, type Drawn } from './minimapPointer'
+import { pictureColumn, picturesNeedColumn } from './livePreview/blocks/field'
+import { draggedPlace, pressedPlace, shadeOf } from './minimapPage'
+import { handOverSizes, onThumbnail } from './minimapPictures'
+import { linePosition, watchPointer, type Drawn } from './minimapPointer'
+import { drawsPreview, paintPage, readPage, type PageRead } from './minimapPreview'
 
 /**
  * The minimap, as in VS Code (`editor.minimap`, on by default): the file's text as small blocks at
@@ -27,6 +32,9 @@ import { watchPointer, type Drawn } from './minimapPointer'
  *
  * It also marks the selection behind the text, and over it the Find bar's matches and the folder
  * search's hits; a row with a mark is tinted from side to side, so a short one is seen.
+ *
+ * In a live preview tab it is a picture of the page instead (`minimapPreview.ts`): the same marks,
+ * shade and pointer over what the page shows, tables and pictures included.
  *
  * It is a canvas painted from the document's text, since only the lines near the view are in the
  * page. It lies beside the scroller, over room the scroller keeps free at its end, so wrapped text
@@ -85,6 +93,8 @@ interface Measured {
   readonly ratio: number
   readonly top: number
   readonly end: number
+  /** What the canvas shows of a live preview page, or null where it draws the text. */
+  readonly page: PageRead | null
 }
 
 /**
@@ -116,17 +126,12 @@ function sizeIn(view: EditorView): MinimapSize | null {
   return minimapSize(view.dom.clientWidth, view.defaultCharacterWidth, pixelRatio())
 }
 
-const pixelRatio = (): number => window.devicePixelRatio || 1
+/** How long picture sizes are gathered before the editor is told of them, in ms. */
+const SIZES_MS = 50
+/** How long the page has to have been still before they are told, in ms (ISC-72). */
+export const SIZES_STILL_MS = 200
 
-/** The position in lines, from 0, at a height of the document. */
-function linePosition(view: EditorView, height: number): number {
-  const block = view.lineBlockAtHeight(height)
-  const doc = view.state.doc
-  const first = doc.lineAt(block.from).number - 1
-  const past = doc.lineAt(block.to).number
-  const part = block.height > 0 ? Math.min(1, Math.max(0, (height - block.top) / block.height)) : 0
-  return first + part * (past - first)
-}
+const pixelRatio = (): number => window.devicePixelRatio || 1
 
 /** Gives the room the minimap took back to the text. */
 function giveRoomBack(view: EditorView): void {
@@ -182,13 +187,22 @@ class Minimap {
   private gone = false
   /** Stops watching the editor for the shade. */
   private unwatch: (() => void) | null = null
-  /** The last rows drawn, for what points at the minimap. */
+  /** Stops waiting for thumbnails. */
+  private unhear: (() => void) | null = null
+  /** The wait before the editor is told of picture sizes, so that those arriving go together. */
+  private telling: number | undefined
+  /** When the page last scrolled, by `performance.now`. */
+  private scrolled = Number.NEGATIVE_INFINITY
+  /** The column of the page sizes were last told for from here, null before a page is drawn. */
+  private told: number | null = null
+  /** What the last drawing showed, for what points at the minimap. */
   drawn: Drawn | null = null
   /** The room the minimap takes at the right of the scroller, in CSS pixels; 0 for none. */
   width = 0
   /** True while there is none because the text fits its pane. */
   fitted = false
   private readonly onScroll = (): void => {
+    this.scrolled = performance.now()
     this.measure()
   }
 
@@ -212,10 +226,13 @@ class Minimap {
   update(update: ViewUpdate): void {
     const wrapped = settings.editor.wordWrap
     const queried = this.matches?.update(update) ?? false
+    const preview = drawsPreview(update.state)
     const changed =
       queried ||
-      // A caret that only moves leaves no mark, so only a selection asks for a drawing.
-      (update.selectionSet && (selects(update.state) || selects(update.startState))) ||
+      preview !== drawsPreview(update.startState) ||
+      // A caret that only moves leaves no mark, so only a selection asks for a drawing; but on a
+      // preview page it hides and shows syntax.
+      (update.selectionSet && (preview || selects(update.state) || selects(update.startState))) ||
       searchHitsOf(update.state) !== searchHitsOf(update.startState) ||
       update.docChanged ||
       update.geometryChanged ||
@@ -248,15 +265,24 @@ class Minimap {
       read: (view) => {
         const scroller = view.scrollDOM
         const above = scroller.scrollTop - view.documentPadding.top
+        const size = sizeIn(view)
+        const ratio = pixelRatio()
+        const height = scroller.clientHeight
+        const page =
+          size !== null && height > 0 && drawsPreview(view.state)
+            ? readPage(view, (size.columns * size.unit) / ratio, height)
+            : null
         return {
-          size: sizeIn(view),
+          size,
           right: scroller.offsetWidth - scroller.clientWidth,
-          bottom: scroller.offsetHeight - scroller.clientHeight,
-          height: scroller.clientHeight,
+          bottom: scroller.offsetHeight - height,
+          height,
           content: heightAtFullWidth(scroller),
-          ratio: pixelRatio(),
-          top: linePosition(view, above),
-          end: linePosition(view, above + scroller.clientHeight),
+          ratio,
+          // A page is placed by its heights; the text is placed by its lines.
+          top: page === null ? linePosition(view, above) : 0,
+          end: page === null ? linePosition(view, above + height) : 0,
+          page,
         }
       },
       write: (measured) => {
@@ -272,6 +298,10 @@ class Minimap {
     this.matches = null
     this.unwatch?.()
     this.unwatch = null
+    this.unhear?.()
+    this.unhear = null
+    window.clearTimeout(this.telling)
+    this.telling = undefined
     this.box?.remove()
     this.box = null
     this.canvas = null
@@ -303,6 +333,10 @@ class Minimap {
     this.matches = new MatchFollow(this.view, () => {
       this.measure()
     })
+    this.unhear = onThumbnail((learned) => {
+      this.measure()
+      if (learned) this.tellSizes()
+    })
     return { box, canvas }
   }
 
@@ -322,6 +356,7 @@ class Minimap {
       return
     }
     const { box, canvas } = this.add()
+    const roomMade = this.width !== size.width
     this.width = size.width
     box.style.width = `${String(size.width)}px`
     box.style.right = `${String(measured.right)}px`
@@ -331,6 +366,8 @@ class Minimap {
     // The scrollbar's room stays when a file is too short to scroll, so nothing shifts and the
     // marks along the scrollbar are not under the minimap.
     scroller.scrollbarGutter = 'stable'
+    // A page was read before the room was there, and with word wrap off its width hangs on it.
+    if (roomMade && measured.page !== null) this.measure()
 
     const across = size.columns * size.unit
     const down = Math.max(0, Math.round(measured.height * ratio))
@@ -341,8 +378,21 @@ class Minimap {
     canvas.style.height = `${String(down / ratio)}px`
     canvas.style.marginLeft = `${String(MINIMAP_PAD)}px`
 
-    const rowHeight = size.unit * 2
     const state = this.view.state
+    box.dataset.minimapKind = measured.page === null ? 'text' : 'page'
+    if (measured.page !== null) {
+      this.drawPage(measured.page, canvas, ratio)
+      // At the first drawing of a page, and when the column changes with word wrap on: with it
+      // off the column follows the longest line, which typing changes.
+      const { column } = measured.page
+      if (this.told === null || (this.view.lineWrapping && this.told !== column)) {
+        this.told = column
+        this.tellSizes()
+      }
+      return
+    }
+    this.told = null
+    const rowHeight = size.unit * 2
     const asked = {
       top: measured.top,
       bottom: measured.end,
@@ -351,11 +401,16 @@ class Minimap {
       capacity: Math.floor(down / rowHeight),
     }
     const layout = layoutMinimap(state.doc, asked)
-    this.drawn = { layout, asked, rowHeight: rowHeight / ratio }
-    if (this.shade !== null) {
-      this.shade.style.top = `${String((layout.shownFrom * rowHeight) / ratio)}px`
-      this.shade.style.height = `${String((layout.shownRows * rowHeight) / ratio)}px`
-    }
+    const row = rowHeight / ratio
+    const shade = { top: layout.shownFrom * row, height: layout.shownRows * row }
+    this.show({
+      shade,
+      press: (at) => {
+        const under = layout.rows[Math.min(layout.rows.length - 1, Math.floor(at / row))]
+        return under === undefined ? null : { show: under.from }
+      },
+      drag: (top) => positionForShade(this.view.state.doc, asked, layout, top / row),
+    })
     const context = canvas.getContext('2d')
     if (context === null) return
     context.clearRect(0, 0, across, down)
@@ -416,6 +471,94 @@ class Minimap {
       }
     })
     for (const mark of found) paint(FOUND, mark.x, mark.y, mark.width, rowHeight)
+  }
+
+  /**
+   * Has the editor guess the heights of the pictures it has not drawn from the sizes known now
+   * and the column as it is. In a task of its own, as a drawing may not change the state, and only
+   * once the page is still: heights changed in the middle of a scroll moved the text. The scroll
+   * position is held through the change.
+   */
+  private tellSizes(wait: number = SIZES_MS): void {
+    if (this.telling !== undefined) return
+    this.telling = window.setTimeout(() => {
+      this.telling = undefined
+      if (this.gone || !drawsPreview(this.view.state)) return
+      const still = performance.now() - this.scrolled
+      if (still < SIZES_STILL_MS) {
+        this.tellSizes(SIZES_STILL_MS - still)
+        return
+      }
+      handOverSizes()
+      const { contentDOM, viewport } = this.view
+      const told = { column: contentDOM.clientWidth, drawn: viewport }
+      if (!picturesNeedColumn(this.view.state, told)) return
+      this.view.dispatch({ effects: [pictureColumn.of(told), this.view.scrollSnapshot()] })
+    }, wait)
+  }
+
+  /** Puts the shade where the drawing has the screen, and keeps the drawing for the pointer. */
+  private show(drawn: Drawn): void {
+    this.drawn = drawn
+    if (this.shade === null) return
+    this.shade.style.top = `${String(drawn.shade.top)}px`
+    this.shade.style.height = `${String(drawn.shade.height)}px`
+  }
+
+  private drawPage(page: PageRead, canvas: HTMLCanvasElement, ratio: number): void {
+    const { screen, scale, top } = page
+    const down = canvas.height / ratio
+    const place = (height: number): number => linePosition(this.view, height)
+    this.show({
+      shade: shadeOf(screen, scale, top),
+      press: (at) => ({ place: place(pressedPlace(screen, scale, top, at)) }),
+      drag: (to) => {
+        const above = draggedPlace(screen, scale, down, to)
+        return above === 'end' ? 'end' : place(above)
+      },
+    })
+    const context = canvas.getContext('2d')
+    if (context === null) return
+    context.clearRect(0, 0, canvas.width, canvas.height)
+    const state = this.view.state
+    let color = ''
+    const fill = (token: string, x: number, y: number, width: number, height: number): void => {
+      const wanted = this.inkOf(token)
+      if (wanted !== color) {
+        context.fillStyle = wanted
+        color = wanted
+      }
+      context.fillRect(x, y, width, height)
+    }
+    const selected = finder(state.selection.ranges.filter((range) => !range.empty))
+    const hits = finder(searchHitsOf(state))
+    paintPage(
+      state,
+      page,
+      {
+        across: canvas.width,
+        down: canvas.height,
+        ratio,
+        wrap: this.view.lineWrapping,
+        highlighter,
+        under: { token: SELECTION, within: selected },
+        over: {
+          token: FOUND,
+          within: (from, to) => [...(this.matches?.within(from, to) ?? []), ...hits(from, to)],
+        },
+      },
+      {
+        fill,
+        tint: (token, y, width, height) => {
+          context.globalAlpha = BAND
+          fill(token, 0, y, width, height)
+          context.globalAlpha = 1
+        },
+        picture: (image, x, y, width, height) => {
+          context.drawImage(image, x, y, width, height)
+        },
+      },
+    )
   }
 
   private inkOf(token: string): string {

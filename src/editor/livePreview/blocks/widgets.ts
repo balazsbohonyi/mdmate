@@ -1,5 +1,11 @@
 import { WidgetType, type EditorView } from '@codemirror/view'
-import { freshImageSrc, imageSizeOf, rememberImageSize, type ImageSize } from './image'
+import {
+  freshImageSrc,
+  imageSizeOf,
+  rememberImageSize,
+  rememberLoadedPicture,
+  type ImageSize,
+} from './image'
 import { cancelDrag, createHandle } from './imageHandle'
 import { selectImage } from './imageSelect'
 import { createSwatch, hexColor } from '../swatch'
@@ -347,6 +353,9 @@ function keepLine(view: EditorView, line: HTMLElement, change: () => void): void
   if (Math.abs(moved) >= 0.5) view.scrollDOM.scrollTop += moved
 }
 
+/** What each picture's element was drawn from, so a widget that differs only in height keeps it. */
+const drawnFrom = new WeakMap<HTMLElement, string>()
+
 /**
  * An image drawn in place of its Markdown, alone on its line (a block) or inside the text. It
  * holds a fixed-size box from the first draw: the remembered size of the image when it has loaded
@@ -363,12 +372,19 @@ export class ImageWidget extends BlockWidget {
   readonly height: number | null
   readonly html: boolean
   readonly address: string
+  /** True for a file on disk, false for a web picture or a refused address. */
+  readonly local: boolean
   /** The image's own text, which a resize is written against. */
   readonly source: string
   /** True while this is the selected image: outlined, with a resize handle once it has loaded. */
   readonly selected: boolean
+  readonly #item: ImageItem
+  /** The width of the text column the height is guessed for, or 0 for one not told. */
+  readonly #column: number
+  /** The height guessed when the widget was made. A new guess makes a new widget. */
+  readonly #guess: number
 
-  constructor(item: ImageItem, selected = false) {
+  constructor(item: ImageItem, selected = false, column = 0) {
     super()
     this.src = item.src
     this.alt = item.alt
@@ -378,29 +394,50 @@ export class ImageWidget extends BlockWidget {
     this.height = item.height
     this.html = item.html
     this.address = item.address
+    this.local = item.image.kind === 'local'
     this.source = item.source
     this.selected = selected
+    this.#item = item
+    this.#column = column
+    this.#guess = this.estimatedHeight
+  }
+
+  /** This picture with its height guessed anew, for a text column `column` pixels wide. */
+  inColumn(column: number): ImageWidget {
+    return new ImageWidget(this.#item, this.selected, column)
+  }
+
+  /** All that its element is drawn from. */
+  #drawing(): string {
+    const { src, alt, title, block, width, height, source, selected } = this
+    return JSON.stringify([src, alt, title, block, width, height, source, selected])
   }
 
   override eq(other: WidgetType): boolean {
     return (
       other instanceof ImageWidget &&
-      other.src === this.src &&
-      other.alt === this.alt &&
-      other.title === this.title &&
-      other.block === this.block &&
-      other.width === this.width &&
-      other.height === this.height &&
-      other.source === this.source &&
-      other.selected === this.selected
+      other.#guess === this.#guess &&
+      other.#drawing() === this.#drawing()
     )
   }
 
+  override updateDOM(dom: HTMLElement): boolean {
+    return drawnFrom.get(dom) === this.#drawing()
+  }
+
+  /**
+   * The height of a picture on a line of its own as the page will draw it, no wider than the
+   * column, or the placeholder's while its size is not known. A picture inside a line says
+   * nothing: CodeMirror keeps a line's old height when a widget in it changes.
+   */
   override get estimatedHeight(): number {
     if (!this.block) return -1
     const known = this.src === null ? undefined : imageSizeOf(this.src)
-    const shown = known === undefined ? undefined : shownSize(known, this.width, this.height)
-    return (shown?.height ?? BLOCK_PLACEHOLDER) + IMAGE_PADDING * 2
+    if (known === undefined) return BLOCK_PLACEHOLDER + IMAGE_PADDING * 2
+    const { width, height } = shownSize(known, this.width, this.height)
+    const room = this.#column
+    const tall = room > 0 && width > room ? (height * room) / width : height
+    return tall + IMAGE_PADDING * 2
   }
 
   override toDOM(view: EditorView): HTMLElement {
@@ -456,6 +493,7 @@ export class ImageWidget extends BlockWidget {
         }
         const size = { width: img.naturalWidth, height: img.naturalHeight }
         rememberImageSize(src, size.width, size.height)
+        rememberLoadedPicture(img.getAttribute('src') ?? src, img)
         // The size goes in during the view's own measure cycle, where it is known what the
         // scroll position is and where the first line is. Applied here it could land after a
         // scroll that moved the image into the one place nothing makes up for.
@@ -494,6 +532,7 @@ export class ImageWidget extends BlockWidget {
       view.dispatch({ effects: selectImage.of({ from: start, to: start + this.source.length }) })
       view.focus()
     })
+    drawnFrom.set(wrap, this.#drawing())
     return wrap
   }
 
