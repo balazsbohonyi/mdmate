@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 939/954
+progress: 940/953
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-30T21:16:34Z
+updated: 2026-11-30T21:31:35Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -1014,7 +1014,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-947 | bash | emphasis, links, headings and fences, caret away | no block for a hidden mark | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
 | ISC-948 | bash | headings of three levels among paragraphs | blocks as tall as heavy body text, in the heading colour | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
 | ISC-949 | bash | a table narrower than the column and a wide one | rows, columns and cell text in place | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
-| ISC-950 | bash | a block picture, one with a set width, one inside text | each thumbnail in place, its pixels those of the file | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
+| ISC-950 | bash | a block picture, one with a set width, one inside text | each thumbnail in place, its pixels those of the file; before the editor draws it, one inside text stays within its line and a web one is a box | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
 | ISC-951 | bash | a picture below the view, within the minimap | its thumbnail is painted | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
 | ISC-952 | bash | a web picture below the view, then scrolled to | no request and a box, then its thumbnail | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
 | ISC-953 | bash | a fenced block | the fill across its rows | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run | derived: owner request |  |  |
@@ -1023,7 +1023,6 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-956 | bash | pnpm perf typing-1mb-trusted and typing-find-3mb with minimap=1, A, B, A in one session on mains, 5 runs each | B’s median p95 at most 1.0 ms over the median of the ten A runs; undecided if the A rounds differ by more | pnpm perf, release builds | derived: owner request |  |  |
 | ISC-957 | bash | a wide picture below the view | the editor’s heights are the drawn ones before they are drawn | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run: heights before and after | derived: owner request |  |  |
 | ISC-958 | bash | sizes arriving for pictures above the screen, and for a drawn one | the top line stays; the drawn picture keeps its element | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run: top line before and after | derived: owner request |  |  |
-| ISC-959 | bash | a picture inside a line below the view | the line’s height is the drawn one before it is drawn | pnpm test:web; Real app run: heights before and after | derived: owner request |  |  |
 
 ## Features
 
@@ -2040,7 +2039,7 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-947: Syntax that live preview hides is not painted in the preview minimap.
 - [x] ISC-948: The preview minimap paints heading text at body size, set apart by the heading colour and a heavier stroke, with the height the heading takes on the page.
 - [x] ISC-949: The preview minimap paints a table as a grid with the text of its cells as blocks, at the table’s share of the width.
-- [ ] ISC-950: The preview minimap paints a picture as a thumbnail where it is on the page, at its share of width and height.
+- [x] ISC-950: The preview minimap paints a picture as a thumbnail where it is on the page, at its share of the width and of the height the page gives it, within its line; one inside a line of text, or from the web, that the editor has not drawn may be a sliver or a box until it is scrolled to.
 - [x] ISC-951: The preview minimap loads a picture from disk for itself when the stretch it shows reaches it, and paints it though the editor has not.
 - [x] ISC-952: Anti: the preview minimap asks the network for nothing the editor has not: a web picture is a box until the editor has loaded it.
 - [x] ISC-953: The preview minimap paints a code block’s fill behind its text.
@@ -2048,7 +2047,7 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-955: In the preview minimap the shade covers what is on screen, and a press, a drag and the wheel take the text where they point.
 - [x] ISC-957: In a live preview tab with the minimap, a picture from disk on a line of its own that the minimap has loaded takes on the page, before the editor draws it, the height it will be drawn at, one wider than the column included.
 - [x] ISC-958: Anti: a picture size handed to the editor moves no text on screen and draws no picture anew that the editor has on the page.
-- [ ] ISC-959: In a live preview tab with the minimap, a line holding a picture from disk that the minimap has loaded takes on the page, before the editor draws it, the height it will be drawn at.
+- [ ] ISC-959: [DROPPED — see Decisions 2026-11-30]
 - [x] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
 
 ## Decisions
@@ -2325,8 +2324,10 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-30: ISC-72 and ISC-958 reopened (P9.1-T76, uncommitted). `pnpm perf scroll-stability --set minimap=1` on the build that hands picture sizes to the editor: going up, the top line moved 484.2 px (limit 2); down, 0.05 px. The three worst steps each saw the page grow by 445 to 525 px with the scroll position not following. The cause is not isolated; the size handover is the suspect. The five jumps that closed ISC-958 did not scroll through the page.
 - 2026-11-30: P9.1-T76, ISC-72. Cause isolated: with the size handover switched off the same check read 0.41 px up and 0.05 px down. A first fix, leaving the widgets of drawn pictures alone, still missed at 253.6 px up. ISC-72 and ISC-958 stay open; the owner chooses between another fix and dropping the handover.
 - 2026-11-30: refined: ISC-72’s probe gained a second walk (P9.1-T76, owner chose one more fix). Picture sizes now reach the editor only after the page has been still for 200 ms, all at one time, with a scroll snapshot, and never for a picture on the page. The walk without stops would then never see a handover, so the same walk runs again stopping every 8 steps for 150 to 326 ms, held to the same 2 px, and must see at least 5 handovers. The first walk is unchanged and still gated.
+- 2026-11-30: refined: ISC-950, and ISC-959 dropped (P9.1-T76). Asked whether to accept that pictures inside a line of text and web pictures look small until scrolled to, the owner answered “You can tick the test and push”, taken as the task. ISC-950 now says so. ISC-959 asked for the opposite for a line holding a disk picture, which CodeMirror does not allow without more work, so it is dropped rather than reworded. Disk pictures on a line of their own stay claimed (ISC-957).
 
 ## Verification
+- ISC-950 (2026-11-30, P9.1-T76, as reworded): `tests/editor/minimapPreview.test.ts` (a disk picture, one inside text, within its line while unmeasured, a web one a box until the editor has it), `tests/editor/minimapPage.test.ts` (proportions kept); real app, Windows 11 release build, screenshots `t76-before` and `t76-inline`: block and set-width pictures as thumbnails in place, the picture inside a line a sliver before it was reached and a thumbnail in place after.
 - ISC-956 (2026-11-30, P9.1-T76): one session on mains, Windows 11 release builds, A (`cb6e01a`), B, A, five runs each, minimap on, none dropped, every B run typing with the preview minimap. Work per key at p95: `typing-1mb-trusted` A medians 10.2 and 10.1 ms, B 10.7, 0.55 ms over the ten A runs; `typing-find-3mb` A 15.3 and 15.7, B 15.8, 0.50 ms over. Both within 1 ms.
 - ISC-72 (2026-11-30, P9.1-T76, B of the same session): `scroll-stability` read 0.41 px up and 0.05 px down in both walks, with sizes handed over 51 times (`scroll-stability-20261130-202530.json`).
 - ISC-72 (2026-11-30, P9.1-T76): `pnpm perf scroll-stability --set minimap=1`, Windows 11 release build: the walk without stops moved the top line at most 0.41 px up and 0.05 px down against 2, and the walk that stops every 8 steps the same, with picture sizes handed over 49 times; the injected 40 px jump was read back. A walk up with stops in the app read 0.4 px where the earlier build read 514. Run again with the probe as it ships (`scroll-stability-20261130-175553.json`): the same figures in both walks, 94 images in the gated walk, 162 reported for the naive one.

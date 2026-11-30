@@ -1107,3 +1107,4 @@ The owner asked for a rerun on a rested machine against a build without these ch
 - Every start waited for 95% idle over 30 s; one B block waited a second reading (91.0, then 96.9%). All files came back byte for byte.
 - The 3 MiB find with the minimap on sits near 16 ms in A and B alike: B’s median is 15.8, with two runs above 16.
 - **T76 stays open with ISC-950 and ISC-959** (a picture inside a line of text), for the owner, as T71 did with ISC-928.
+- **Accepted by the owner (2026-11-30).** Pictures inside a line and web pictures may look small until scrolled to. ISC-950 is reworded to that and closed, ISC-959 dropped, and T76 ticked.
