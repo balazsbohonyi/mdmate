@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 941/1006
+progress: 948/1006
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -2105,13 +2105,13 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 ### F16 · Math
 Why: formulas in notes and papers read as formulas, while the TeX stays the text on disk.
 
-- [ ] ISC-960: `$…$` within a line of text is parsed as an inline math node, its two dollars as marks.
-- [ ] ISC-961: A line holding only `$$…$$` is parsed as a display math block.
-- [ ] ISC-962: The lines from a line that is only `$$` to the next such line are parsed as one display math block; with no closing line they are not math.
-- [ ] ISC-963: A fenced block whose language word is `math` is display math.
-- [ ] ISC-964: Anti: an escaped `\$`, a `$` followed by a space or a digit, and dollars inside inline code or fenced code start no math.
-- [ ] ISC-965: Anti: no inline syntax is parsed inside math: `$a_b_c$` and `$x*y*z$` hold no emphasis node.
-- [ ] ISC-966: Math is parsed inside table cells, list items and blockquotes.
+- [x] ISC-960: `$…$` within a line of text is parsed as an inline math node, its two dollars as marks.
+- [x] ISC-961: A line holding only `$$…$$` is parsed as a display math block.
+- [x] ISC-962: The lines from a line that is only `$$` to the next such line are parsed as one display math block; with no closing line they are not math.
+- [x] ISC-963: A fenced block whose language word is `math` is display math.
+- [x] ISC-964: Anti: an escaped `\$`, a `$` followed by a space or a digit, and dollars inside inline code or fenced code start no math.
+- [x] ISC-965: Anti: no inline syntax is parsed inside math: `$a_b_c$` and `$x*y*z$` hold no emphasis node.
+- [x] ISC-966: Math is parsed inside table cells, list items and blockquotes.
 - [ ] ISC-967: With no selection touching it, inline math is drawn by KaTeX in place of its source; a caret on it, edges included, shows the source.
 - [ ] ISC-968: With no selection touching it, display math of each form is drawn by KaTeX as a centred block; a selection touching it shows the source.
 - [ ] ISC-969: Display math is drawn inside list items and blockquotes as at the top level.
@@ -2453,6 +2453,7 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - 2026-12-02 (P9.2-T2): **Conjectured:** the build half of `languages-lazy` (ISC-71) inspected the chunks the page loads first. **Refuted by:** running `node scripts/check-arch.mjs languages-lazy --dist <a real --sourcemap build>` failed on the bundler's runtime stub (`rolldown-runtime-*.js`: 158 bytes, no map, no `sourceMappingURL` line), and the plain run only printed "build not inspected", so no real build had ever been scanned. **Learned:** a rule that passes with a note when its input is missing proves nothing until it has been run on a real input. **Criterion now:** the scan skips a chunk with no map and no `sourceMappingURL` line, fails one that names a map it lacks, and fails a build in which no chunk has a map; `math-mermaid-lazy` (ISC-1007) shares the scan, and both pass on a real build (tests/scripts/checkArch.test.ts).
 
 ## Verification
+- ISC-960 to ISC-966 (2026-12-02, P9.2-T3): `tests/editor/mathParse.test.ts` (52 tests; `src/editor/mathParser.ts`, registered in `markdownSupport.ts`). Failed first: 28 of the 52 failed with no extension (every positive case; the 24 anti cases pass on the old code by nature). ISC-960: an inline node with two marks, several to a line, `$` inside, one line only, `$$` in a line is text. ISC-961: `$$…$$` alone on a line, with marks; not when text shares the line; not when empty. ISC-962: `$$` line to the next `$$` line; list-like and heading-like lines stay inside; blank lines inside; an unclosed `$$` is no math and the lines after it parse as before; pairs. ISC-963: `math` fences, `~~~`, longer closer, trailing words; `mathematica` and `maths` are not; an unclosed fence runs to the end. ISC-964: escaped, `$5`, `$ 3`, lone and trailing dollars, inline code, fenced code, indented code. ISC-965: `$a_b_c$`, `$x*y*z$`, `**`, `~~`, backticks and a link hold no inline node; neither does the display block. ISC-966: table cell, list item, ordered item, blockquote, and blocks over lines in a list item and in a blockquote. Property runs (seeded, 300 documents each): text without a dollar parses exactly as before; no inline math starts at an escaped dollar; every block has a mark at its edge. Incremental reparse after four edits equals a fresh parse. Real app (`pnpm dev`, mock host, Chrome): `$x*y*z$` and `$a_b_c$` show their source with no italic and `*real italic*` beside them still renders italic (computed `font-style` read from the DOM). No screenshot: the test window was minimized and the DOM-render capture refuses.
 - ISC-71 (2026-12-02, P9.2-T2): `node scripts/check-arch.mjs languages-lazy --dist <dir>` passes on a real `pnpm exec vite build --sourcemap` build for the first time (see Learning); it fails on a build made without source maps, and the default run on one prints "build not inspected".
 - ISC-1007 (2026-12-02, P9.2-T2): `node scripts/check-arch.mjs math-mermaid-lazy` passes on the repo and on a real `vite build --sourcemap` (`--dist`), and fails on every planted case in `tests/scripts/checkArch.test.ts` (a static import of `katex`, its stylesheet, `pele`, `pele/lazy`, `dompurify` and `./mermaidLanguage`, and each of those in the entry chunk, a preloaded chunk, a statically imported chunk, a pnpm store path and a Windows path). Failed first: the old script answers `unknown rule "math-mermaid-lazy"`, exit 2. The packages are not dependencies yet, so the rule has nothing to catch in this build; it is proven on the planted ones.
 - ISC-804 (2026-12-02, P9.1-T37 amended): `tests/editor/tableStyle.test.ts` "the height estimate against the rows drawn" (failed on `ROW_HEIGHT` 33 and `HEADER_EXTRA` 5: the estimate was 6px short of a body row). `ROW_HEIGHT` is now 39 and `HEADER_EXTRA` 2.5. Measured in Chrome under `pnpm dev` at the default fonts (16px text, line height 1.5, Windows 11): header row 41.52px, body rows 38.98px, a header and four body rows 197.45px against 197.5px estimated. The test works the same heights out from the injected theme rules and the default font variables, since jsdom lays nothing out, and holds them to those two measured numbers.

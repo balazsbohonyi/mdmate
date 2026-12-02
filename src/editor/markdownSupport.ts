@@ -1,6 +1,7 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import type { Extension } from '@codemirror/state'
 import { codeLanguage } from './codeLanguages'
+import { mathMarkdown } from './mathParser'
 import { noteParsed } from './parsed'
 
 /**
@@ -18,7 +19,7 @@ export function markdownSupport(): Extension {
     base: markdownLanguage,
     codeLanguages: codeLanguage,
     pasteURLAsLink: false,
-    extensions: [reportProgress],
+    extensions: [reportProgress, mathMarkdown],
   })
 }
 
