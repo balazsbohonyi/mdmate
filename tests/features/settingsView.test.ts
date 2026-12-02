@@ -1287,6 +1287,7 @@ describe('ISC-357: the search box filters the rows of every group', () => {
       'editor.minimap',
       'editor.stickyHeadings',
       'editor.stripedTables',
+      'editor.math',
       'editor.limitContentWidth',
       'editor.contentMaxWidth',
       'editor.highlightExtensions',

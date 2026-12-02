@@ -39,6 +39,7 @@ export interface SettingValueMap {
   'editor.wordWrap': boolean
   'editor.lineNumbers': boolean
   'editor.stripedTables': boolean
+  'editor.math': boolean
   'editor.stickyHeadings': boolean
   'editor.minimap': boolean
   'editor.limitContentWidth': boolean
@@ -430,6 +431,13 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     key: 'editor.stripedTables',
     path: ['editor', 'stripedTables'],
     default: DEFAULT_SETTINGS.editor.stripedTables,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.math': {
+    key: 'editor.math',
+    path: ['editor', 'math'],
+    default: DEFAULT_SETTINGS.editor.math,
     check: isBoolean,
     equals: same,
   },

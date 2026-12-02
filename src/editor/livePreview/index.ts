@@ -16,12 +16,14 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view'
+import { mathSetting, mathChanged } from '../math'
 import { blockLayer } from './blocks'
 import { boxTheme } from './box'
 import { BulletWidget } from './bullet'
 import { CheckboxWidget } from './checkbox'
 import { CopyWidget } from './codeCopy'
 import { IndentWidget } from './indent'
+import { MathWidget } from './mathWidget'
 import { listSpace } from './listSpace'
 import { SwatchWidget } from './swatch'
 import { textSample } from './textSample'
@@ -62,6 +64,10 @@ export function decorationsFor(items: readonly PreviewItem[]): DecorationSet {
       // A point widget before the span (side -1), so it sits outside the code and not on the caret.
       ranges.push(
         Decoration.widget({ widget: new SwatchWidget(item.color), side: -1 }).range(item.at),
+      )
+    } else if (item.type === 'math') {
+      ranges.push(
+        Decoration.replace({ widget: new MathWidget(item.tex) }).range(item.from, item.to),
       )
     } else if (item.type === 'indent') {
       // After the caret at its position (side 1), so the start of the line stays at the margin.
@@ -140,6 +146,7 @@ class PreviewPlugin {
       update.docChanged ||
       update.viewportChanged ||
       update.selectionSet ||
+      update.transactions.some((tr) => tr.effects.some((effect) => effect.is(mathChanged))) ||
       syntaxTree(update.startState) !== syntaxTree(update.state)
     ) {
       this.build(update.view)
@@ -163,7 +170,7 @@ const atomic = EditorView.atomicRanges.of((view) => view.plugin(plugin)?.hidden 
  * CodeMirror alone, which the walk test uses to show that atomic ranges change nothing today.
  */
 export function livePreview(options: { atomic?: boolean } = {}): Extension {
-  const base = [previewTheme, boxTheme, plugin, outer, listSpace, textSample]
+  const base = [previewTheme, boxTheme, mathSetting, plugin, outer, listSpace, textSample]
   const inline = options.atomic === false ? base : [...base, atomic]
   return [inline, blockLayer()]
 }

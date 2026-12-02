@@ -6,8 +6,17 @@
  */
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Text } from '@codemirror/state'
+import { mathEnabled } from '../../math'
 import { frontmatterEnd } from '../frontmatter'
-import { gapLine, inListsOnly, itemOf, itemShift, LIST_NODES, outermostList } from '../listLayout'
+import {
+  gapLine,
+  inListsOnly,
+  itemOf,
+  itemShift,
+  LIST_NODES,
+  outermostList,
+  quotePrefix,
+} from '../listLayout'
 import { imageContext, resolveImageAddress, type ImageAddress } from './image'
 import { parseImgTag } from './imageTag'
 
@@ -20,6 +29,8 @@ export type Align = 'left' | 'center' | 'right' | null
 export type Inline =
   | { readonly type: 'text'; readonly text: string }
   | { readonly type: 'code'; readonly text: string }
+  /** `$…$` in a cell: the formula without its dollars. */
+  | { readonly type: 'math'; readonly tex: string }
   | {
       readonly type: 'strong' | 'em' | 'del' | 'link'
       readonly children: readonly Inline[]
@@ -97,7 +108,32 @@ export interface FrontmatterItem {
   readonly source: string
 }
 
-export type BlockItem = TableItem | ImageItem | FrontmatterItem
+/**
+ * Display math (`$$…$$` over one or more lines, or a `math` fence) drawn as a formula. `from` and
+ * `to` are the start and end of its lines, so a block in a quote or a list item takes its prefix
+ * with it, and the widget draws the quote bar or keeps the item's indent itself.
+ */
+export interface MathBlockItem {
+  readonly kind: 'math'
+  readonly from: number
+  readonly to: number
+  /** The formula, without the delimiters and without the quote marks of its lines. */
+  readonly tex: string
+  /** The block's own text, which is what makes two widgets for it the same widget. */
+  readonly source: string
+  /** How far into the block a press puts the caret: the first character after the opening line. */
+  readonly inside: number
+  /** The whitespace before the opening delimiter, for a block in a list item (as for a table). */
+  readonly indent: string
+  /** The second copy of its list item's own indentation, drawn before `indent`. */
+  readonly shift: string
+  /** How many block quotes it is in. A block in a list item is in none. */
+  readonly quotes: number
+  /** True when a list ends with this block and other content follows directly. */
+  readonly listEnd: boolean
+}
+
+export type BlockItem = TableItem | ImageItem | FrontmatterItem | MathBlockItem
 
 /** True when any selection range touches `[from, to]`, edges included. */
 export function touchesRange(
@@ -125,7 +161,13 @@ function unescapePipes(text: string): string {
 }
 
 /** The pieces of `[from, to)` inside `parent`, with the inline nodes it holds turned into runs. */
-function inlineRuns(doc: Text, parent: SyntaxNode, from: number, to: number): Inline[] {
+function inlineRuns(
+  doc: Text,
+  parent: SyntaxNode,
+  from: number,
+  to: number,
+  math: boolean,
+): Inline[] {
   const runs: Inline[] = []
   let at = from
   const text = (a: number, b: number): void => {
@@ -138,25 +180,34 @@ function inlineRuns(doc: Text, parent: SyntaxNode, from: number, to: number): In
     const inner = innerRange(child)
     switch (child.name) {
       case 'StrongEmphasis':
-        runs.push({ type: 'strong', children: inlineRuns(doc, child, inner.from, inner.to) })
+        runs.push({ type: 'strong', children: inlineRuns(doc, child, inner.from, inner.to, math) })
         break
       case 'Emphasis':
-        runs.push({ type: 'em', children: inlineRuns(doc, child, inner.from, inner.to) })
+        runs.push({ type: 'em', children: inlineRuns(doc, child, inner.from, inner.to, math) })
         break
       case 'Strikethrough':
-        runs.push({ type: 'del', children: inlineRuns(doc, child, inner.from, inner.to) })
+        runs.push({ type: 'del', children: inlineRuns(doc, child, inner.from, inner.to, math) })
         break
       case 'InlineCode':
         runs.push({ type: 'code', text: unescapePipes(doc.sliceString(inner.from, inner.to)) })
         break
       case 'Link':
-        runs.push({ type: 'link', children: inlineRuns(doc, child, inner.from, inner.to) })
+        runs.push({ type: 'link', children: inlineRuns(doc, child, inner.from, inner.to, math) })
         break
       case 'Image': {
         // An image in a cell is its alt text; the cell is not the place to load a picture.
         pushText(runs, unescapePipes(doc.sliceString(inner.from, inner.to)))
         break
       }
+      case 'InlineMath':
+        // Drawn as a formula when math is on, else its text as typed, dollars and all.
+        if (math)
+          runs.push({
+            type: 'math',
+            tex: unescapePipes(doc.sliceString(child.from + 1, child.to - 1)),
+          })
+        else text(child.from, child.to)
+        break
       case 'Autolink':
       case 'URL':
         runs.push({
@@ -220,13 +271,16 @@ function alignments(row: string): Align[] {
  * The cells of a header or body row, in order. The parser emits no `TableCell` for an empty cell,
  * only the pipes around it, so a pipe that closes a slot nothing filled stands for an empty cell.
  */
-function cellsOf(doc: Text, row: SyntaxNode, base: number): Cell[] {
+function cellsOf(doc: Text, row: SyntaxNode, base: number, math: boolean): Cell[] {
   const cells: Cell[] = []
   let filled = false
   let slotStart = row.from
   for (let child = row.firstChild; child; child = child.nextSibling) {
     if (child.name === 'TableCell') {
-      cells.push({ runs: inlineRuns(doc, child, child.from, child.to), offset: child.from - base })
+      cells.push({
+        runs: inlineRuns(doc, child, child.from, child.to, math),
+        offset: child.from - base,
+      })
       filled = true
     } else if (child.name === 'TableDelimiter') {
       // A pipe before any cell is the leading pipe, not the end of an empty cell.
@@ -259,14 +313,15 @@ function tableItem(state: EditorState, node: SyntaxNode, nested = false): TableI
   const to = doc.lineAt(node.to).to
   const indent = nested ? doc.sliceString(from, node.from) : ''
   if (indent.trim() !== '') return null
+  const math = mathEnabled(state)
   let head: Cell[] = []
   let align: Align[] = []
   const body: Cell[][] = []
   for (let child = node.firstChild; child; child = child.nextSibling) {
-    if (child.name === 'TableHeader') head = cellsOf(doc, child, from)
+    if (child.name === 'TableHeader') head = cellsOf(doc, child, from, math)
     else if (child.name === 'TableDelimiter')
       align = alignments(doc.sliceString(child.from, child.to))
-    else if (child.name === 'TableRow') body.push(cellsOf(doc, child, from))
+    else if (child.name === 'TableRow') body.push(cellsOf(doc, child, from, math))
   }
   if (head.length === 0) return null
   const width = head.length
@@ -284,6 +339,66 @@ function tableItem(state: EditorState, node: SyntaxNode, nested = false): TableI
     source: doc.sliceString(from, to),
     indent,
     shift: item === null ? '' : itemShift(doc, item).text,
+    listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
+  }
+}
+
+/** How many block quotes are around `node`, or -1 when something other than a quote is. */
+function quotesOnly(node: SyntaxNode): number {
+  let depth = 0
+  for (let up = node.parent; up !== null && up.name !== 'Document'; up = up.parent) {
+    if (up.name !== 'Blockquote') return -1
+    depth++
+  }
+  return depth
+}
+
+/**
+ * A display math block as a widget, or null when it stays source: math is off, the block has no
+ * closing line, it is empty, or it sits where the widget could not keep what is around it (in a
+ * list item inside a quote, say, or after a list marker on its line).
+ */
+function mathBlockItem(state: EditorState, node: SyntaxNode): MathBlockItem | null {
+  if (!mathEnabled(state)) return null
+  const doc = state.doc
+  const marks = node.getChildren('MathMark')
+  const open = marks[0]
+  const close = marks[marks.length - 1]
+  if (open === undefined || close === undefined || marks.length < 2) return null
+  const quotes = quotesOnly(node)
+  const atTop = node.parent?.name === 'Document'
+  const inList = quotes === -1 && inListsOnly(node)
+  if (quotes === -1 && !inList) return null
+  const from = doc.lineAt(node.from).from
+  const to = doc.lineAt(node.to).to
+  const indent = inList ? doc.sliceString(from, node.from) : ''
+  if (indent.trim() !== '') return null
+  const openLine = doc.lineAt(open.to)
+  const closeLine = doc.lineAt(close.from)
+  const sameLine = openLine.number === closeLine.number
+  const body = sameLine
+    ? doc.sliceString(open.to, close.from)
+    : closeLine.from - 1 > openLine.to
+      ? doc.sliceString(openLine.to + 1, closeLine.from - 1)
+      : ''
+  // The marks of the quotes are on every line after the first of the block, and are not TeX.
+  const lines = body.split('\n')
+  const tex = (
+    quotes > 0 && !sameLine ? lines.map((line) => line.slice(quotePrefix(line, quotes))) : lines
+  ).join('\n')
+  if (tex.trim() === '') return null
+  const item = inList ? itemOf(node.parent) : null
+  const list = inList ? outermostList(node) : null
+  return {
+    kind: 'math',
+    from,
+    to,
+    tex,
+    source: doc.sliceString(from, to),
+    inside: (sameLine ? open.to : Math.min(openLine.to + 1, to)) - from,
+    indent,
+    shift: item === null ? '' : itemShift(doc, item).text,
+    quotes: atTop ? 0 : Math.max(quotes, 0),
     listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
   }
 }
@@ -452,6 +567,16 @@ export function scanBlocks(
         }
         // Blocks are top-level, except a table in a list item, whose only line prefix is the indent
         // that the widget keeps. Inside a quote the `>` would be lost, so nothing there is drawn.
+        if (node.name === 'MathBlock') {
+          if (!seen.has(node.from)) {
+            seen.add(node.from)
+            const item = mathBlockItem(state, node.node)
+            if (item !== null) items.push(item)
+          }
+          return false
+        }
+        // A quote is entered for the math inside it, and for nothing else.
+        if (node.name === 'Blockquote') return quotesOnly(node.node) >= 0 ? undefined : false
         if (node.node.parent?.name !== 'Document') {
           if (!inListsOnly(node.node)) return false
           if (LIST_NODES.has(node.name)) return

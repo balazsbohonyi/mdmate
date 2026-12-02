@@ -8,8 +8,9 @@ import {
 } from './image'
 import { cancelDrag, createHandle } from './imageHandle'
 import { selectImage } from './imageSelect'
+import { createMath } from '../mathWidget'
 import { createSwatch, hexColor } from '../swatch'
-import type { BlockItem, ImageItem, Inline, TableItem, TableModel } from './scan'
+import type { BlockItem, ImageItem, Inline, MathBlockItem, TableItem, TableModel } from './scan'
 
 /** Common ground of the block widgets: what kind of block this is, for the field and the tests. */
 export abstract class BlockWidget extends WidgetType {
@@ -49,10 +50,19 @@ export const HEADER_EXTRA = 2.5
 export const LIST_GAP_EXTRA = 17
 
 /** Builds `runs` into `parent` as DOM nodes: text nodes and elements only, never markup strings. */
-function appendRuns(parent: HTMLElement, runs: readonly Inline[]): void {
+function appendRuns(parent: HTMLElement, runs: readonly Inline[], view: EditorView): void {
   for (const run of runs) {
     if (run.type === 'text') {
       parent.append(document.createTextNode(run.text))
+    } else if (run.type === 'math') {
+      // The table takes the press: a cell is one place to put the caret.
+      parent.append(
+        createMath(
+          view,
+          { tex: run.tex, display: false, source: '$' + run.tex + '$', inside: null },
+          () => parent,
+        ),
+      )
     } else if (run.type === 'code') {
       // A hex colour gets the same square as in body text, before the code (swatch.ts).
       const color = hexColor(run.text)
@@ -71,7 +81,7 @@ function appendRuns(parent: HTMLElement, runs: readonly Inline[]): void {
               : 'span',
       )
       if (run.type === 'link') element.className = 'cm-md-link'
-      appendRuns(element, run.children)
+      appendRuns(element, run.children, view)
       parent.append(element)
     }
   }
@@ -130,7 +140,7 @@ export class TableWidget extends BlockWidget {
         const align = this.model.align[column]
         if (align) element.style.textAlign = align
         element.dataset.offset = String(cell.offset)
-        appendRuns(element, cell.runs)
+        appendRuns(element, cell.runs, view)
         tr.append(element)
       })
       return tr
@@ -229,6 +239,70 @@ export class TableWidget extends BlockWidget {
     wrapOf.delete(dom)
     filling.get(wrap)?.()
     filling.delete(wrap)
+  }
+}
+
+/** The height of a display formula with the room around it, in px, before it is drawn. */
+const MATH_HEIGHT = 56
+/** The height a further line of TeX adds to that guess, in px. */
+const MATH_LINE = 28
+
+/**
+ * A display formula: a centred block that gives way to its source when a selection touches it. In
+ * a list item it is drawn after the item's own indentation, as a table is, and in a block quote
+ * with the quote's bar and colour, since the lines that held them are replaced.
+ */
+export class MathBlockWidget extends BlockWidget {
+  readonly kind = 'math'
+  readonly item: MathBlockItem
+
+  constructor(item: MathBlockItem) {
+    super()
+    this.item = item
+  }
+
+  override eq(other: WidgetType): boolean {
+    return (
+      other instanceof MathBlockWidget &&
+      other.item.source === this.item.source &&
+      other.item.indent === this.item.indent &&
+      other.item.shift === this.item.shift &&
+      other.item.quotes === this.item.quotes &&
+      other.item.listEnd === this.item.listEnd
+    )
+  }
+
+  override get estimatedHeight(): number {
+    const lines = this.item.tex.split('\n').length
+    return MATH_HEIGHT + (lines - 1) * MATH_LINE + (this.item.listEnd ? LIST_GAP_EXTRA : 0)
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const shell = document.createElement('div')
+    shell.className = 'cm-md-math-block'
+    if (this.item.quotes > 0) shell.classList.add('cm-md-math-quoted')
+    if (this.item.listEnd) shell.classList.add('cm-md-list-end')
+    const indent = this.item.shift + this.item.indent
+    if (indent !== '') {
+      // The invisible stand-in for the typed whitespace, so the formula lines up under the item's text.
+      const gap = document.createElement('span')
+      gap.className = 'cm-md-table-indent'
+      gap.textContent = indent
+      shell.append(gap)
+    }
+    shell.append(
+      createMath(
+        view,
+        {
+          tex: this.item.tex,
+          display: true,
+          source: this.item.source,
+          inside: this.item.inside,
+        },
+        () => shell,
+      ),
+    )
+    return shell
   }
 }
 

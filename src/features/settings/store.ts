@@ -10,6 +10,7 @@ import {
 import { updateContentWidth } from '@/editor/documentWidth'
 import { refreshSourceLanguages } from '@/editor/sourceLanguage'
 import { refreshLineNumbers } from '@/editor/lineNumbers'
+import { refreshMath } from '@/editor/math'
 import { refreshMinimap } from '@/editor/minimap'
 import { refreshStickyHeadings } from '@/editor/stickyHeadings'
 import { refreshWordWrap } from '@/editor/wordWrap'
@@ -166,7 +167,9 @@ export function applySettingsText(text: string | null): void {
   const numbered = settings.editor.lineNumbers
   const sticky = settings.editor.stickyHeadings
   const mapped = settings.editor.minimap
+  const drawn = settings.editor.math
   assignSettings(settingsAfter(settings, parsed))
+  if (settings.editor.math !== drawn) refreshMath()
   if (settings.editor.minimap !== mapped) refreshMinimap()
   // The sticky headings end where the minimap begins, so they are asked again with it.
   if (settings.editor.stickyHeadings !== sticky || settings.editor.minimap !== mapped) {

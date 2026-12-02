@@ -28,11 +28,18 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
+import { mathChanged, mathSetting } from '../../math'
 import { imageRefresh } from './imageRefresh'
 import { imageSelection, isSelected, selectedImageOf, type SelectedImage } from './imageSelect'
 import { scanBlocks, touchesRange, type BlockItem } from './scan'
 import { blockTheme } from './theme'
-import { FrontmatterWidget, ImageWidget, TableWidget, type BlockWidget } from './widgets'
+import {
+  FrontmatterWidget,
+  ImageWidget,
+  MathBlockWidget,
+  TableWidget,
+  type BlockWidget,
+} from './widgets'
 
 interface Span {
   from: number
@@ -78,6 +85,12 @@ function decorationFor(
     return Decoration.replace({
       widget: new ImageWidget(item, isSelected(selected, item), column),
       block: item.block,
+    }).range(item.from, item.to)
+  }
+  if (item.kind === 'math') {
+    return Decoration.replace({
+      widget: new MathBlockWidget(item),
+      block: true,
     }).range(item.from, item.to)
   }
   return Decoration.replace({
@@ -341,7 +354,8 @@ function update(value: BlockValue, tr: Transaction): BlockValue {
       dirty.push(widen(tr.state, from, to, 0))
     }
   }
-  if (tr.effects.some((effect) => effect.is(imagesMoved))) dirty.push({ from: 0, to: treeTo })
+  if (tr.effects.some((effect) => effect.is(imagesMoved) || effect.is(mathChanged)))
+    dirty.push({ from: 0, to: treeTo })
   if (treeTo > parsedTo) dirty.push({ from: parsedTo, to: treeTo })
   parsedTo = Math.min(treeTo, tr.newDoc.length)
   let { column } = value
@@ -422,7 +436,7 @@ const stepIntoBlock = EditorState.transactionFilter.of(
 
 /** The block layer and its theme. */
 export function blockLayer(): Extension {
-  return [blockTheme, imageSelection(), imageRefresh(), blockField, stepIntoBlock]
+  return [blockTheme, mathSetting, imageSelection(), imageRefresh(), blockField, stepIntoBlock]
 }
 
 /** The blocks drawn now, in document order. Empty for a state without the layer. */

@@ -62,6 +62,31 @@ export const blockTheme = EditorView.baseTheme({
   '.cm-md-table thead tr:first-child th:last-child': { borderTopRightRadius: 'var(--radius)' },
   '.cm-md-table tbody tr:last-child td:first-child': { borderBottomLeftRadius: 'var(--radius)' },
   '.cm-md-table tbody tr:last-child td:last-child': { borderBottomRightRadius: 'var(--radius)' },
+  // Display math: the formula in the middle, the room around it padding (no margin, see above), and
+  // KaTeX's own margin on a display formula taken off for the same reason.
+  '.cm-md-math-block': { display: 'flex', alignItems: 'flex-start', padding: '0.5em 0' },
+  '.cm-md-math-block > .cm-md-math-display': {
+    display: 'block',
+    flex: '1 1 auto',
+    minWidth: '0',
+    overflowX: 'auto',
+    overflowY: 'hidden',
+    textAlign: 'center',
+    overscrollBehaviorX: 'contain',
+  },
+  '.cm-md-math-display .katex-display': { margin: '0' },
+  // A formula that cannot be drawn, or has not been yet, is its source: left, lines kept.
+  '.cm-md-math-display.cm-md-math-error, .cm-md-math-display.cm-md-math-pending': {
+    textAlign: 'left',
+    whiteSpace: 'pre-wrap',
+  },
+  '.cm-md-math-block.cm-md-list-end': { paddingBottom: LIST_GAP },
+  // A block quote's bar and colour, which the lines this block replaces carried (theme.ts).
+  '.cm-md-math-quoted': {
+    color: 'var(--syntax-quote)',
+    borderLeft: '3px solid var(--syntax-quote)',
+    paddingLeft: '0.75em',
+  },
   '.cm-md-frontmatter': { padding: '0.4em 0 0.4em 6px' },
   '.cm-md-frontmatter-pill': {
     display: 'inline-flex',

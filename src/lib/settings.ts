@@ -143,6 +143,8 @@ export interface Settings {
     lineNumbers: boolean
     /** Whether every second body row of a table is drawn in the stripe colour. */
     stripedTables: boolean
+    /** Whether `$…$` and `$$…$$` are drawn as formulas while no selection touches them. */
+    math: boolean
     /** Whether the headings over the top visible line stay stacked at the top of an editor. */
     stickyHeadings: boolean
     /** Whether each editor shows the file in small beside the text. */
@@ -209,6 +211,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     wordWrap: true,
     lineNumbers: false,
     stripedTables: true,
+    math: true,
     stickyHeadings: true,
     minimap: true,
     // 1024 px of text is about 114 to 124 characters of the built-in monospace body font at the

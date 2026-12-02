@@ -26,6 +26,7 @@ export type ToggleKey =
   | 'editor.lineNumbers'
   | 'editor.stickyHeadings'
   | 'editor.minimap'
+  | 'editor.math'
   | 'editor.limitContentWidth'
 
 /** Whether a toggle is on now. Reads the live settings, so a computed or a command state follows it. */
@@ -39,6 +40,8 @@ export function isToggleOn(key: ToggleKey): boolean {
       return settings.editor.stickyHeadings
     case 'editor.minimap':
       return settings.editor.minimap
+    case 'editor.math':
+      return settings.editor.math
     case 'editor.limitContentWidth':
       return settings.editor.limitContentWidth
   }

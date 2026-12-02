@@ -98,6 +98,19 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
     expect(menuState(COMMAND_IDS.toggleWordWrap)).toBe(true)
   })
 
+  it('toggles math from the palette, On by default, with no shortcut (ISC-975)', async () => {
+    await start()
+    expect(paletteState(COMMAND_IDS.toggleMath)).toBe(true)
+    expect(getCommand(COMMAND_IDS.toggleMath)?.keybinding).toBeUndefined()
+    expect(await runCommand(COMMAND_IDS.toggleMath)).toBe(true)
+    expect(settings.editor.math).toBe(false)
+    expect(fileObject()).toEqual({ editor: { math: false } })
+    expect(paletteState(COMMAND_IDS.toggleMath)).toBe(false)
+    await runCommand(COMMAND_IDS.toggleMath)
+    expect(settings.editor.math).toBe(true)
+    expect(fileObject()).toEqual({})
+  })
+
   it('toggles line numbers from the palette, Off by default, with no shortcut (ISC-612)', async () => {
     await start()
     expect(paletteState(COMMAND_IDS.toggleLineNumbers)).toBe(false)

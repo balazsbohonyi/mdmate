@@ -88,6 +88,7 @@ export const COMMAND_IDS = {
   toggleLineNumbers: 'view.toggleLineNumbers',
   toggleStickyHeadings: 'view.toggleStickyHeadings',
   toggleMinimap: 'view.toggleMinimap',
+  toggleMath: 'view.toggleMath',
   toggleContentWidth: 'view.toggleContentWidth',
   switchTheme: 'view.switchTheme',
   zoomIn: 'view.zoomIn',
@@ -347,6 +348,15 @@ export function registerDefaultCommands(): () => void {
       state: () => isToggleOn('editor.minimap'),
       run: async () => {
         await flipSetting('editor.minimap')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleMath,
+      group: 'View',
+      title: 'Toggle Math',
+      state: () => isToggleOn('editor.math'),
+      run: async () => {
+        await flipSetting('editor.math')
       },
     }),
     registerCommand({

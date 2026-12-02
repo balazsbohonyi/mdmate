@@ -20,6 +20,7 @@ export {
   type BlockItem,
   type Cell,
   type Inline,
+  type MathBlockItem,
   type TableItem,
   type TableModel,
 } from './scan'

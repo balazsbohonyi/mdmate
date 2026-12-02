@@ -33,7 +33,7 @@ function flat(runs: readonly Inline[]): string {
     .map((run) =>
       run.type === 'text'
         ? run.text
-        : `${run.type}(${run.type === 'code' ? run.text : flat(run.children)})`,
+        : `${run.type}(${run.type === 'code' ? run.text : run.type === 'math' ? run.tex : flat(run.children)})`,
     )
     .join('')
 }

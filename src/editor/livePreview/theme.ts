@@ -162,6 +162,11 @@ export const previewTheme = EditorView.baseTheme({
     borderLeft: '3px solid var(--syntax-quote)',
     paddingLeft: '0.75em',
   },
+  // A formula (mathWidget.ts). KaTeX's own stylesheet loads with the first one; its colour is the
+  // text's own (currentColor), so it follows the theme and a block quote.
+  '.cm-md-math': { cursor: 'text' },
+  '.cm-md-math-pending': { color: 'var(--syntax-marker)' },
+  '.cm-md-math-error': { color: 'var(--destructive)' },
   // A rule is an empty line with a bottom border; its `---` shows over it only on the caret line.
   '.cm-md-hr': { borderBottom: '1px solid var(--border)' },
 })

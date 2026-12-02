@@ -298,7 +298,9 @@ function partsOf(
 
 /** The letters of a table cell, for the length of its blocks. */
 const plain = (runs: readonly Inline[]): string =>
-  runs.map((run) => ('text' in run ? run.text : plain(run.children))).join('')
+  runs
+    .map((run) => ('text' in run ? run.text : run.type === 'math' ? run.tex : plain(run.children)))
+    .join('')
 
 interface Cells {
   /** The text of each cell, row by row, the head first. */

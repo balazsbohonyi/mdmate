@@ -11,6 +11,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState, SelectionRange } from '@codemirror/state'
 import { languageName } from '../codeLanguages'
 import { boxLines } from './box'
+import { mathEnabled } from '../math'
 import { frontmatterEnd } from './frontmatter'
 import {
   columnsOf,
@@ -90,8 +91,25 @@ export interface IndentItem {
   readonly text: string
 }
 
+/** `$…$` drawn as a formula. Shown only while no selection touches it. */
+export interface MathItem {
+  readonly type: 'math'
+  readonly from: number
+  readonly to: number
+  /** The formula, without its two dollars. */
+  readonly tex: string
+}
+
 export type PreviewItem =
-  HideItem | MarkItem | LineItem | CheckboxItem | BulletItem | SwatchItem | CopyItem | IndentItem
+  | HideItem
+  | MarkItem
+  | LineItem
+  | CheckboxItem
+  | BulletItem
+  | SwatchItem
+  | CopyItem
+  | IndentItem
+  | MathItem
 
 /** The class names the layer puts on the page. The theme and the tests both read them from here. */
 export const classes = {
@@ -504,6 +522,18 @@ export function scanPreview(
             return false
           }
           fencedCode(state, items, node.node, { from, to })
+          return false
+        }
+
+        if (name === 'InlineMath') {
+          // The two dollars and the formula stay in the text; a selection that touches them shows it.
+          if (mathEnabled(state) && !touched(selection, node.from, node.to))
+            items.push({
+              type: 'math',
+              from: node.from,
+              to: node.to,
+              tex: doc.sliceString(node.from + 1, node.to - 1),
+            })
           return false
         }
 
