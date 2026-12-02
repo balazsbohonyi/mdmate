@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { EditorView } from '@codemirror/view'
-import { FONT_VARIABLES, resetDocumentFonts } from '@/editor/documentFonts'
+import { documentFontVariables, FONT_VARIABLES, resetDocumentFonts } from '@/editor/documentFonts'
 import { blocksOf } from '@/editor/livePreview/blocks'
 import { HEADER_EXTRA, ROW_HEIGHT } from '@/editor/livePreview/blocks/widgets'
 import { applySettingsText, resetSettingsState } from '@/features/settings/store'
@@ -112,6 +112,51 @@ describe('the header cell (ISC-674)', () => {
     expect(HEADER_EXTRA).toBeGreaterThan(0)
     // The header and three body rows, the taller header, and the padding round the table.
     expect(estimate).toBe(4 * ROW_HEIGHT + HEADER_EXTRA + 16)
+  })
+})
+
+describe('the height estimate against the rows drawn (ISC-804)', () => {
+  /** The leading number of a declaration such as `1px solid var(--border)`. */
+  const pixels = (value: string | undefined): number => Number.parseFloat(value ?? 'NaN')
+
+  /**
+   * jsdom lays nothing out, so the heights the theme draws are worked out from the same rules and
+   * the default font variables the page gets. Measured in Chrome under pnpm dev at the defaults
+   * (16 px text, line height 1.5, 2026-12-02): a body row 38.98 px, the header row 41.52 px, and
+   * a table of a header and four body rows 197.45 px. This derivation gives the same numbers, so it holds the estimate
+   * to the drawn rows.
+   */
+  function drawnHeights(): { body: number; header: number } {
+    mount(TABLE)
+    const variables = documentFontVariables()
+    const size = pixels(variables[FONT_VARIABLES.size])
+    const lineHeight = Number.parseFloat(variables[FONT_VARIABLES.lineHeight] ?? 'NaN')
+    // The table's own text is a fraction of the document's: `0.95em`.
+    const text = size * Number.parseFloat(valuesOf('.cm-md-table', 'font-size').at(-1) ?? 'NaN')
+    const body = pixels(valuesOf('.cm-md-table td', 'border-bottom').at(-1))
+    const top = pixels(valuesOf('.cm-md-table thead th', 'border-top').at(-1))
+    const line = lineHeight * text
+    const bodyPad = verticalEm(valuesOf('.cm-md-table td', 'padding').at(-1)) * text
+    const headPad = verticalEm(valuesOf('.cm-md-table th', 'padding').at(-1)) * text
+    return { body: line + 2 * bodyPad + body, header: line + 2 * headPad + body + top }
+  }
+
+  it('reads the defaults the real window had: 16 px text and a line height of 1.5', () => {
+    const variables = documentFontVariables()
+    expect(variables[FONT_VARIABLES.size]).toBe('16px')
+    expect(variables[FONT_VARIABLES.lineHeight]).toBe('1.5')
+  })
+
+  it('draws a body row and a header row the size they were measured in Chrome', () => {
+    const { body, header } = drawnHeights()
+    expect(body).toBeCloseTo(38.98, 1)
+    expect(header).toBeCloseTo(41.52, 1)
+  })
+
+  it('has ROW_HEIGHT within 1 px of a body row and the header within 1 px of ROW_HEIGHT + HEADER_EXTRA', () => {
+    const { body, header } = drawnHeights()
+    expect(Math.abs(ROW_HEIGHT - body)).toBeLessThanOrEqual(1)
+    expect(Math.abs(ROW_HEIGHT + HEADER_EXTRA - header)).toBeLessThanOrEqual(1)
   })
 })
 

@@ -16,8 +16,13 @@ export abstract class BlockWidget extends WidgetType {
   abstract readonly kind: BlockItem['kind']
 }
 
-/** Rough height of one table row in px. CodeMirror measures the real height after the first draw. */
-export const ROW_HEIGHT = 33
+/**
+ * Height of one body row of a table in px, at the default fonts (16 px text, line height 1.5): the
+ * table's text is 0.95em, a body cell has 0.5em of padding above and below, and its bottom border
+ * is 1px. Measured 38.98 px in Chrome. It does not follow the font settings; CodeMirror measures
+ * the real height after the first draw (ISC-804, tests/editor/tableStyle.test.ts).
+ */
+export const ROW_HEIGHT = 39
 /**
  * A table with more body rows than this is drawn in two steps: these rows at once, so the first
  * screen is cheap, and the rest after the frame. Laying out a table of 2,900 cells took about 35 ms
@@ -31,10 +36,12 @@ const wrapOf = new WeakMap<HTMLElement, HTMLElement>()
 /** The padding above and below a table, in px. */
 const TABLE_PADDING = 16
 /**
- * What the header row is taller than a body row, in px: its cells have 0.55em of padding above and
- * below where a body cell has 0.4em, at 0.95 of a 15 px text (the theme in `theme.ts`).
+ * What the header row is taller than a body row, in px, at the default fonts: its cells have 0.55em
+ * of padding above and below where a body cell has 0.5em, which is 0.1em of the table's 15.2 px
+ * text, and it has a top border of 1px that a body row lacks (the theme in `theme.ts`). The header
+ * is 41.52 px against 38.98 px, measured in Chrome.
  */
-export const HEADER_EXTRA = 5
+export const HEADER_EXTRA = 2.5
 /**
  * What the gap below a list adds to a table that ends one, in px: a body line (24 px at the default
  * text) in place of the 0.45em the table has below it.

@@ -130,7 +130,7 @@ Done as planned. A held Space acts once, like Enter and like the tree. Space wit
 - **Field width.** `grid-cols-[repeat(2,minmax(4.5rem,1fr))]` with `gap-2`: each field is about half of the 16rem column, and 4.5rem holds two digits with the padding.
 - **Step check.** Steps are counted from 1 with a 1e-9 slack, since 1.45 is not exact in binary. All refusals use one sentence: "Use a number from 1 to 3 in steps of 0.05."
 - **Rust.** No change: it holds no `fonts` keys.
-- **Widget height estimates stay fixed.** `ROW_HEIGHT` (33), `TABLE_PADDING`, `PILL_HEIGHT` and the image estimates in `blocks/widgets.ts` do not read the font size, the font or now the line height; they are the rough first guess the code already calls one, and CodeMirror measures the real height after the first draw. `refreshDocumentFonts` makes every view measure again on a change, so a live line-height change is corrected there. Scaling only the line-height part would make the estimate follow one input of three. The scroll jump on a long file after a live change was not checked.
+- **Widget height estimates stay fixed.** `ROW_HEIGHT` (39 since ISC-804), `TABLE_PADDING`, `PILL_HEIGHT` and the image estimates in `blocks/widgets.ts` do not read the font size, the font or now the line height; they are the rough first guess the code already calls one, and CodeMirror measures the real height after the first draw. `refreshDocumentFonts` makes every view measure again on a change, so a live line-height change is corrected there. Scaling only the line-height part would make the estimate follow one input of three. The scroll jump on a long file after a live change was not checked.
 - **Probe first.** None of the planned probe files held a line-height test before this task, so the tests were written first: 29 fail on the old sources (12 in `lineHeight.test.ts`, 4 in `settingsFile.test.ts`, 13 in `settingsView.test.ts`). Five more guard what must not change and pass on both (lists, quotes and tables carry no line height of their own; the code box does not read the body property; inline code has no line height; the label stays at 1.4; the heading sizes row is as it was).
 - **Open (ISC-629).** The owner looks at the line heights in the real window in the three themes.
 
@@ -422,7 +422,7 @@ The owner's list of 2026-11-26, settled by grilling. No code yet. The owner keep
 
 - **Delete.** The owner reported the real-window checks on scratch files as all ok: ISC-784, 785, 791, 792 and 797. T50 and T51 are ticked.
 - **ISC-784** is reworded to what the size check covers.
-- **ISC-714.** The owner accepts the table padding as it is, 0.5em. The claim and test follow. The height estimates do not match the drawn rows (ISC-804, open); they were left as fixed first guesses when the line height became a setting.
+- **ISC-714.** The owner accepts the table padding as it is, 0.5em. The claim and test follow. The height estimates did not match the drawn rows (ISC-804); they were left as fixed first guesses when the line height became a setting. ISC-804 closed on 2026-12-02: `ROW_HEIGHT` is 39 and `HEADER_EXTRA` 2.5, measured in Chrome at the default fonts and held by `tests/editor/tableStyle.test.ts`.
 - **Spike.** The owner cleared its leftovers.
 - **ISC-795** is closed: the owner made real file symlinks as Administrator, and a permanent delete in the app left every target intact. T52 is ticked.
 
