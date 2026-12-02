@@ -1,0 +1,157 @@
+# Phase 9.2: Mermaid and math
+
+**Goal:** formulas and Mermaid diagrams written in a note are drawn where they are written, in every theme, and a diagram can be read at any size: zoomed and panned in place, or watched in a floating panel while its source is edited.
+
+**Why now:** the owner decided on 2026-12-02 to add both before the release work in Phase 10, which reverses the scope line of 2026-11-07 ("Math and Mermaid. Later, as separately loaded chunks."). The design was settled in one interview the same day; `decisions.md` keeps every answer and its reason, and the ISA's Decisions section has the same choices.
+
+## How the phase runs
+
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T10`, with the subject `[P9.2-Tn] Short imperative description`.
+- **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
+- **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
+- **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
+- **Lazy by rule.** KaTeX, Pele, DOMPurify and the Mermaid tokenizer load only when a document needs them. The startup and typing gates (ISC-4 to ISC-7) must hold.
+- **Branch:** `feat/phase-09.2-mermaid-and-katex`.
+
+## P9.2-T1: Spike: Pele against mermaid.js
+
+**The question:** does Pele (`pele` on npm, Obsidian's Mermaid renderer, MIT) draw our diagrams well enough to replace mermaid.js inside mdmate?
+
+**How:** a throwaway page under `pnpm dev`, never committed, draws the fixture diagrams (flowchart, sequence, class, state, ER, gantt, pie, mindmap) with Pele and with mermaid.js 12, in all four themes. Record:
+
+- gzip size of what each loads for the fixture, and Pele's per-type chunks through `pele/lazy`;
+- render time per diagram;
+- whether each runs under our CSP: no `eval`, no `blob:` workers, fonts and styles from our own files;
+- whether Pele can build DOM (`mount()`) or only return an SVG string, which decides how much of the D20 insertion path T5 needs;
+- the list of `--pele-*` variables, for the theme mapping in T5;
+- Pele's zoom options. Its built-in zoom uses Ctrl+wheel, which zooms the app here (P9.1-T3), and double-click, which shows the source here. T1 decides between setting Pele's zoom to Alt with double-click off, and turning it off and building T8 on `zoomAbout` from `src/workbench/imageView.ts`;
+- how author `classDef` and `style` colours come out.
+
+**Decisions:** go or no-go, with the numbers, in `decisions.md`. Pin Pele's exact version on go; it moves fast.
+
+**Done when:** the owner has read the spike notes and screenshots and chosen. No claim closes.
+
+## P9.2-T2: Lazy-bundle guard
+
+**The change:** the `no-math-mermaid` rule in `scripts/check-arch.mjs` (ISC-73, dropped) becomes `math-mermaid-lazy`: KaTeX, Pele, DOMPurify and the Mermaid tokenizer may be dependencies, but nothing in the entry bundle may import them statically. Model it on `languages-lazy`. README line 47 stops saying mdmate has no math or diagrams.
+
+**Tests:** `tests/scripts/checkArch.test.ts`. The rule fails on a planted static import of each package and passes on a dynamic `import()`.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green. Closes ISC-1007.
+
+## P9.2-T3: Math parser
+
+**The change:** a small `@lezer/markdown` extension, registered in `src/editor/markdownSupport.ts`, makes math a real node. Inline: `$…$`. Block: a line that is only `$$…$$`, and the lines from a `$$` line to the next `$$` line. A fence whose language word is `math` counts as display math. `\(…\)` and `\[…\]` are not math.
+
+**Why a parser and not a scan:** with a scan, `$a_b_c$` would still be emphasis to the parser, and the live-preview layer would hide and style marks inside the formula. As a node, every other layer skips it.
+
+**Rules:** `\$` is not a delimiter. A `$` followed by a space or a digit opens nothing (`$5`, `costs $ 3`). Dollars in inline code and fenced code are not math. An unclosed `$$` block is not math.
+
+**Tests:** `tests/editor/mathParse.test.ts`. Every form, every rule above, and math inside table cells, list items and blockquotes.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green. Closes ISC-960 to ISC-966.
+
+## P9.2-T4: Math rendering
+
+**The change:** KaTeX 0.19.1, loaded lazily on the first math node, with HTML output. Its fonts ship as files: the CSP has `font-src 'self'` and `vite.config.ts` inlines nothing.
+
+- Inline math is a replace widget in the inline layer. Display math is a block kind `math` in `blocks/scan.ts` and `blocks/widgets.ts`, centred, with `eq()` and `estimatedHeight`.
+- A selection touching math shows its source, edges included, as everywhere else. A click on drawn math puts the caret in its source. There is no select state and no resize.
+- Invalid TeX: the source in the error colour, and KaTeX's message in a `data-hint` (`src/editor/hoverHints.ts`). No native `title`.
+- Setting `editor.math`, on by default: `src/lib/settings.ts`, `settingsFile.ts`, a Settings row, a palette toggle in `quick.ts`, and a live refresh in `features/settings/store.ts`.
+- Colours come from the theme's text tokens.
+
+**Decisions:** no copy-tex. A copy in the editor takes the document's text (`src/editor/sourceCopy.ts`), so the TeX is copied already; copy-tex only fixes copies of rendered HTML. No mhchem (in `ideas.md`).
+
+**Risk:** D3 promises display math in list items and blockquotes, but the block layer draws only top-level blocks and tables in lists. T4 either extends the block scan to these two cases or draws them with a replace decoration outside the block field, and records which in `decisions.md`.
+
+**Tests:** `tests/editor/math.test.ts` (drawn and shown states, click, errors, tables, lists, quotes, the setting), `tests/lib/settingsFile.test.ts`. Real window in all four themes, with the network log open for ISC-973.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green, the screenshots in all four themes are taken, and the owner has reviewed them. Closes ISC-967 to ISC-977.
+
+## P9.2-T5: Mermaid widget
+
+**The change:** a fence whose language word is `mermaid`, at the top level or in a list item, with no selection touching it, is a block widget drawn by Pele inside the shared container (`cm-md-box cm-md-box-whole` from `src/editor/livePreview/box.ts`). The phase-04 note that this class was never drawn (`untested.md` row 40) is closed. In a blockquote it stays code.
+
+- **Look:** the `--pele-*` variables are set from theme tokens, plus new `--diagram-*` tokens where no token fits, in all four theme files, `tokens.css`, `src/lib/themeTokens.ts` and `src/lib/themeTokenUsage.ts`. No `!important`. Author `classDef` and `style` colours are kept. Text uses the document's body font.
+- **Size:** natural size, never scaled up; wider than the column, it shrinks to fit.
+- **Theme change:** re-skin through the variables, with the MutationObserver pattern of `src/editor/minimap.ts`.
+- **States:** an invalid diagram shows the error over its source in the error colour. A type Pele cannot draw shows its source with a "not supported" note.
+- **Safe insertion:** use Pele's DOM output if T1 found one. Otherwise one module parses the SVG string with `DOMParser` (`image/svg+xml`), cleans it with DOMPurify and imports the nodes. `no-unsafe-html` keeps no exception.
+- **Setting:** `editor.mermaid`, on by default, the same way as `editor.math`.
+- **Widget kind:** the other code that knows widget kinds learns the new one: `minimapPreview.ts`, `lineNumbers.ts`, `textDrag.ts` and `perf/scrollStability.ts`.
+
+**Tests:** `tests/editor/mermaid.test.ts`. A planted `<script>` and `onload` in a label are absent from the page.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green, and the fixture diagrams are screenshotted in all four themes. Closes ISC-978 to ISC-987.
+
+## P9.2-T6: Diagram selection and resize
+
+**The change:** diagrams use the image selection model (`blocks/imageSelect.ts`).
+
+- A click selects: the diagram stays drawn, with the selected frame and the resize handle, and the caret is hidden.
+- Double-click, Enter, or an arrow key stepping in shows the source.
+- Escape deselects. Delete and Backspace remove the whole fence as one undo step. Copy and cut take the source.
+- The handle (`blocks/imageHandle.ts`) changes the width live and, on release, writes `width=N` after the language word as one undo step (` ```mermaid width=480 `). A fence with `width=N` opens at that width. GitHub and Obsidian read only the first word of the info string.
+
+**Tests:** `tests/editor/mermaidSelect.test.ts`.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green, and the owner has tried it in the real window. Closes ISC-988 to ISC-992.
+
+## P9.2-T7: Mermaid source highlighting
+
+**The change:** our own `StreamLanguage` tokenizer for Mermaid, resolved lazily for the word `mermaid` in `src/editor/codeLanguages.ts`. `@codemirror/language-data` has no Mermaid, and `codemirror-lang-mermaid` was last published in 2023. It colours the diagram keyword on the first line, `%%` comments and `%%{…}%%` directives, arrows and links, bracketed labels and strings, and common keywords (`subgraph`, `end`, `participant`, `class`, `state`, `section` and the like), with the existing `--syntax-*` tokens.
+
+**Tests:** `tests/editor/mermaidLanguage.test.ts`.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green, and a screenshot of a source in all four themes is taken. Closes ISC-993.
+
+## P9.2-T8: Pan and zoom in place
+
+**The change:** what T1 chose, either Pele's zoom set up as below or our own transform built on `zoomAbout`.
+
+- Controls appear at the top right on hover: zoom out, zoom in, reset, expand. Icons are Lucide shapes built with `createElementNS`, as in `livePreview/codeCopy.ts`, with `data-hint`s.
+- Alt+wheel zooms about the pointer. The plain wheel scrolls the editor, and Ctrl+wheel zooms the app as before (`src/workbench/zoomWheel.ts`).
+- Dragging a zoomed-in diagram pans it. A press that moves less than 3 px is a click, so it still selects.
+- Double-click stays "show source" (T6).
+- Zoom and pan are kept per diagram while the app runs and never written to the file.
+
+**Tests:** `tests/editor/diagramZoom.test.ts`.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green, and the owner has tried it in the real window. Closes ISC-994 to ISC-997.
+
+## P9.2-T9: Floating preview panel
+
+**The change:** a floating panel inside the main window, with rounded corners, that shows one diagram.
+
+- **Live preview:** with `editor.mermaidLivePreview` on (the default), the caret entering a Mermaid source opens the panel on that diagram, and the caret leaving it hides the panel. It follows the block the caret is in. It redraws within 300 ms of the last keystroke. While the source is invalid it keeps the last good drawing and shows the error in a strip.
+- **Expand:** the expand control (T8) opens the same panel on its diagram, whatever the setting.
+- **Inside the panel:** the plain wheel zooms about the pointer, and dragging pans.
+- **Window:** it moves by its header, resizes from its edges and corner, and stays inside the window. It opens again where it was left, at the size it had. Its first place is the bottom right of the editor pane.
+- **Close and reopen:** closing a panel that live preview opened writes `editor.mermaidLivePreview: false`. A preview button in the raw Mermaid block, before the copy button and with a `data-hint`, writes `true` and opens the panel. Closing a panel the expand control opened leaves the setting alone. The setting also has a Settings row and a palette toggle.
+- **Focus:** the panel takes no focus when it opens or redraws, so typing stays in the editor.
+
+**How:** the panel is a Vue component outside `src/editor/` (`no-vue-in-editor`). The editor tells it which diagram to show through a facet, as `codeCopy` hands the app its clipboard.
+
+**Out:** a separate OS window for the panel (in `ideas.md`).
+
+**Tests:** `tests/editor/diagramPanel.test.ts` for the editor side, and a jsdom test for the component.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green, and the owner has used it in the real window. Closes ISC-998 to ISC-1006.
+
+## P9.2-T10: Speed, other surfaces and docs
+
+**The change:**
+
+- **Perf:** a fixture note `tests/fixtures/math-mermaid.md` with every math form and diagram type. A perf note built from it with 300 inline formulas, 40 display blocks and 25 diagrams gets a typing scenario and a scroll-stability run. The first-diagram time is measured too.
+- **Preview minimap:** paints math and diagrams as boxes at the height they take on the page.
+- **Theme preview:** the note (`src/features/themes/preview/previewNote.ts`) gets a formula and a small diagram.
+- **Docs:** `ai-docs/architecture/architecture.md` (live preview table, the Security section on rendered SVG, the Settings section), the `AGENTS.md` status, and the README feature list.
+
+**Done when:** the release perf numbers are in Verification, `pnpm check` and `pnpm test:web` are green, and the owner's review in all four themes is done. Closes ISC-1008 to ISC-1013.
+
+## Checks for the phase
+
+- **Page tests:** the parser, math and diagram widgets, selection and resize, highlighting, zoom, the panel, and the three settings.
+- **Real debug window:** the fixture note in all four themes, with the network log open (no request), Ctrl+wheel still zooming the app, and typing while the panel redraws.
+- **Release perf run:** the new typing and scroll scenarios, the first-diagram time, and the existing startup and typing gates (ISC-4 to ISC-7).

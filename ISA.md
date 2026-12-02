@@ -3,9 +3,9 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 941/953
+progress: 940/1006
 started: 2026-11-07T00:30:52Z
-updated: 2026-11-30T21:31:35Z
+updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
 principal_stated_goal_source: prompt
 principal_stated_goal_signal: 2
@@ -26,7 +26,6 @@ You double-click a README and it is on screen before you have finished looking a
 
 ## Out of Scope
 
-- **Math and Mermaid.** Later, as separately loaded chunks.
 - **Wiki links.** Standard Markdown links only.
 - **Multi-cursor.** Ctrl+click is reserved for links.
 - **A reading mode.** Live preview and raw source cover it.
@@ -154,7 +153,6 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-187 | bash | caret anywhere in the block, edges included | fences shown, no label | pnpm test:web tests/editor/codeBlock.test.ts | derived: live preview | | |
 | ISC-188 | bash | line heights of the block with the caret in and out | identical | real window, line block heights of every line | derived: no layout jump | | |
 | ISC-189 | bash | box lines for a kind that is not code | same container classes, label on the first line, cost follows the view | pnpm test:web tests/editor/codeBlock.test.ts | derived: reuse | | |
-| ISC-73 | bash | scan package.json | absent | node scripts/check-arch.mjs no-math-mermaid | derived: fast | | |
 | ISC-554 | bash | read the model of tables with an empty cell first, in the middle, last and as two pipes in a row, in a header row, in body rows, and in rows with no outer pipes | every row has one cell per column, the empty cell holds no text, and the other cells keep their text and their column | pnpm test:web tests/editor/table.test.ts | derived: reported-by-owner | | |
 | ISC-74 | bash | link action test | new tab | pnpm test:web tests/links/navigate.test.ts | derived: link-navigation | | |
 | ISC-75 | bash | link action test | caret at heading | pnpm test:web tests/links/navigate.test.ts | derived: link-navigation | | |
@@ -1023,6 +1021,60 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-956 | bash | pnpm perf typing-1mb-trusted and typing-find-3mb with minimap=1, A, B, A in one session on mains, 5 runs each | B’s median p95 at most 1.0 ms over the median of the ten A runs; undecided if the A rounds differ by more | pnpm perf, release builds | derived: owner request |  |  |
 | ISC-957 | bash | a wide picture below the view | the editor’s heights are the drawn ones before they are drawn | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run: heights before and after | derived: owner request |  |  |
 | ISC-958 | bash | sizes arriving for pictures above the screen, and for a drawn one | the top line stays; the drawn picture keeps its element | pnpm test:web tests/editor/minimapPreview.test.ts; Real app run: top line before and after | derived: owner request |  |  |
+| ISC-960 | bash | parse `$…$` in a paragraph | an inline math node with two marks | pnpm test:web tests/editor/mathParse.test.ts | derived: owner request | | |
+| ISC-961 | bash | parse a line that is only `$$…$$` | one display math block | pnpm test:web tests/editor/mathParse.test.ts | derived: owner request | | |
+| ISC-962 | bash | parse `$$` lines closed and unclosed | one block when closed; no math when not | pnpm test:web tests/editor/mathParse.test.ts | derived: owner request | | |
+| ISC-963 | bash | parse a `math` fence | display math | pnpm test:web tests/editor/mathParse.test.ts | derived: owner request | | |
+| ISC-964 | bash | parse `\$`, `$5`, `$ 3`, dollars in inline code and in a fence | no math node | pnpm test:web tests/editor/mathParse.test.ts | derived: owner request | | |
+| ISC-965 | bash | parse `$a_b_c$` and `$x*y*z$` | no emphasis node inside | pnpm test:web tests/editor/mathParse.test.ts | derived: live preview | | |
+| ISC-966 | bash | parse math in a table cell, a list item and a blockquote | a math node in each | pnpm test:web tests/editor/mathParse.test.ts | derived: owner request | | |
+| ISC-967 | bash | inline math with the caret away, then at each edge and inside | drawn; then source | pnpm test:web tests/editor/math.test.ts | derived: live preview | | |
+| ISC-968 | bash | each display form with the selection away, then touching | a drawn centred block; then source | pnpm test:web tests/editor/math.test.ts | derived: live preview | | |
+| ISC-969 | bash | display math in a list item and a blockquote | drawn as at the top level | pnpm test:web tests/editor/math.test.ts | derived: owner request | | |
+| ISC-970 | bash | inline math in a table cell | drawn | pnpm test:web tests/editor/math.test.ts | derived: owner request | | |
+| ISC-971 | bash | click drawn inline and display math | caret in the source | pnpm test:web tests/editor/math.test.ts | derived: owner request | | |
+| ISC-972 | bash | invalid TeX | source in the error colour, message in `data-hint`, no `title` | pnpm test:web tests/editor/math.test.ts | derived: owner request | | |
+| ISC-973 | manual | the fixture note in the real window with the network log | no request; KaTeX fonts from app files | pnpm tauri dev, network log | derived: offline | | |
+| ISC-974 | bash | copy a selection across inline and display math | the source bytes, delimiters included | pnpm test:web tests/editor/math.test.ts | derived: byte-exact | | |
+| ISC-975 | bash | flip `editor.math` with two tabs open | both drawn, then both source; row and command show the state | pnpm test:web tests/editor/math.test.ts; pnpm test:web tests/lib/settingsFile.test.ts | derived: owner request | | |
+| ISC-976 | screenshot | the fixture note in each theme, then a theme change | text colour of the theme, changed live | real window, four themes | derived: owner request | | |
+| ISC-977 | manual | the fixture note in the real window | owner verdict | owner review, four themes | literal | | |
+| ISC-978 | bash | Mermaid fences at the top level, in a list item and in a blockquote | drawn in `cm-md-box-whole` twice; code in the quote | pnpm test:web tests/editor/mermaid.test.ts | derived: owner request | | |
+| ISC-979 | screenshot | every diagram type of the fixture note, plus one Pele lacks | each drawn; the last with its source and the note | pnpm test:web tests/editor/mermaid.test.ts; real window | derived: owner request | | |
+| ISC-980 | bash | an invalid diagram | error message above its source, error colour | pnpm test:web tests/editor/mermaid.test.ts | derived: owner request | | |
+| ISC-981 | screenshot | the fixture diagrams in each theme, then a theme change | theme colours, changed live with no redraw | real window, four themes | derived: owner request | | |
+| ISC-982 | bash | scan the diagram styles | no `!important` | pnpm test:web tests/editor/mermaid.test.ts | derived: owner request | | |
+| ISC-983 | bash | a flowchart with `classDef` and `style` lines | their fills and strokes in the drawing | pnpm test:web tests/editor/mermaid.test.ts | derived: owner request | | |
+| ISC-984 | bash | diagram text with a changed body font | the body font | pnpm test:web tests/editor/mermaid.test.ts | derived: owner request | | |
+| ISC-985 | bash | a small and a wide diagram | natural size; shrunk to the column | pnpm test:web tests/editor/mermaid.test.ts | derived: owner request | | |
+| ISC-986 | bash | no-unsafe-html, and a diagram with a planted script and `onload` | rule passes; neither in the page | node scripts/check-arch.mjs no-unsafe-html; pnpm test:web tests/editor/mermaid.test.ts | derived: untrusted input | critical | |
+| ISC-987 | bash | flip `editor.mermaid` with two tabs open | both drawn, then both code; row and command show the state | pnpm test:web tests/editor/mermaid.test.ts; pnpm test:web tests/lib/settingsFile.test.ts | derived: owner request | | |
+| ISC-988 | bash | click a diagram | selected frame and handle, still drawn, caret hidden | pnpm test:web tests/editor/mermaidSelect.test.ts | derived: owner request | | |
+| ISC-989 | bash | double-click, Enter when selected, arrow from the line above and below | source shown each time | pnpm test:web tests/editor/mermaidSelect.test.ts | derived: owner request | | |
+| ISC-990 | bash | Escape, Delete, Backspace, copy and cut on a selected diagram | deselected; fence gone in one undo step; source copied | pnpm test:web tests/editor/mermaidSelect.test.ts | derived: owner request | | |
+| ISC-991 | bash | drag the handle, release, undo; open a fence with `width=480` | live width, `width=N` written in one step; 480 px | pnpm test:web tests/editor/mermaidSelect.test.ts | derived: owner request | | |
+| ISC-992 | bash | resize a fence with other info-string words | still Mermaid; only the width word changes | pnpm test:web tests/editor/mermaidSelect.test.ts | derived: byte-exact | | |
+| ISC-993 | bash | tokenize sources of each diagram type | the listed tokens get syntax tags | pnpm test:web tests/editor/mermaidLanguage.test.ts; real window, four themes | derived: owner request | | |
+| ISC-994 | bash | hover a diagram | four controls top right, each with `data-hint`, no `title` | pnpm test:web tests/editor/diagramZoom.test.ts | derived: owner request | | |
+| ISC-995 | bash | Alt+wheel, plain wheel and Ctrl+wheel over a diagram | zoom about the pointer; editor scroll; app zoom | pnpm test:web tests/editor/diagramZoom.test.ts | derived: owner request | | |
+| ISC-996 | bash | drag a zoomed diagram; press and move 2 px | panned; selected | pnpm test:web tests/editor/diagramZoom.test.ts | derived: owner request | | |
+| ISC-997 | bash | zoom, scroll away and back, reset; then save | view kept, then fitted; file unchanged | pnpm test:web tests/editor/diagramZoom.test.ts | derived: byte-exact | | |
+| ISC-998 | bash | caret into and out of a Mermaid source with the setting on | panel shows that diagram; then hidden | pnpm test:web tests/editor/diagramPanel.test.ts | derived: owner request | | |
+| ISC-999 | bash | type in the source, then break it | redrawn within 300 ms; last good drawing and an error strip | pnpm test:web tests/editor/diagramPanel.test.ts | derived: owner request | | |
+| ISC-1000 | screenshot | move, resize, push past the window edge, restart | rounded, moved, resized, inside the window, same place and size | real window | derived: owner request | | |
+| ISC-1001 | bash | wheel and drag inside the panel | zoom about the pointer; pan | pnpm test:web tests/editor/diagramPanel.test.ts | derived: owner request | | |
+| ISC-1002 | bash | close a live panel; press the preview button | setting false; then true and panel open; button before copy | pnpm test:web tests/editor/diagramPanel.test.ts | derived: owner request | | |
+| ISC-1003 | bash | close a panel opened by expand | setting unchanged | pnpm test:web tests/editor/diagramPanel.test.ts | derived: owner request | | |
+| ISC-1004 | bash | expand with the setting off | panel open on that diagram | pnpm test:web tests/editor/diagramPanel.test.ts | derived: owner request | | |
+| ISC-1005 | bash | the settings file, row and command | default on; row and command show the state | pnpm test:web tests/lib/settingsFile.test.ts | derived: owner request | | |
+| ISC-1006 | bash | open the panel and redraw it while typing | focus stays in the editor | pnpm test:web tests/editor/diagramPanel.test.ts | derived: owner request | | |
+| ISC-1007 | bash | entry bundle scan, and planted static imports | rule passes; fails on each planted import | node scripts/check-arch.mjs math-mermaid-lazy; pnpm test:web tests/scripts/checkArch.test.ts | derived: fast | critical | |
+| ISC-1008 | bash | typing on the math and diagram note, release build | p95 at most 16 ms | pnpm perf typing-math-mermaid | derived: fast | | |
+| ISC-1009 | bash | scroll stability on the math and diagram note | within ISC-72’s limit up and down | pnpm perf scroll-stability, math and diagram note | derived: no layout jump | | |
+| ISC-1010 | bash | first diagram after its chunk loads, release build | at most 150 ms | pnpm perf first-diagram | derived: fast | | |
+| ISC-1011 | bash | a note with math and diagrams in the preview minimap | boxes at the page heights | pnpm test:web tests/editor/minimapPreview.test.ts | derived: owner request | | |
+| ISC-1012 | screenshot | the Theme preview in each theme | a formula and a diagram drawn | real window, four themes | derived: owner request | | |
+| ISC-1013 | manual | the fixture note, controls and panel in the real window | owner verdict | owner review, four themes | literal | | |
 
 ## Features
 
@@ -1240,7 +1292,7 @@ Why: documents mix prose with tables, images and code, and a page full of raw sy
 - [x] ISC-187: With the caret inside a fenced code block, edges included, its fences show and the label is gone.
 - [x] ISC-188: Anti: a fenced code block never changes height when the caret enters or leaves it.
 - [x] ISC-189: The container is one module that a block of another kind (Mermaid, later) can use.
-- [x] ISC-73: Anti: `katex` and `mermaid` are absent from v1 dependencies.
+- [ ] ISC-73: [DROPPED — see Decisions 2026-12-02]
 - [x] ISC-554: A table cell with no text keeps its column, so no cell after it shifts left.
 - [x] ISC-585: A table in a list item, in a bullet or a numbered list and at any depth, is drawn as a table, starting at the item's text: its indent is kept as an invisible gap as wide as the whitespace it replaces.
 - [x] ISC-586: A table in a list item behaves like any table: a press on a cell puts the caret in that cell's source, a caret or a selection on its lines shows them as source, and an edit in the list draws it again or removes it, the same as a scan from scratch would.
@@ -2050,6 +2102,68 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [ ] ISC-959: [DROPPED — see Decisions 2026-11-30]
 - [x] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
 
+### F16 · Math
+Why: formulas in notes and papers read as formulas, while the TeX stays the text on disk.
+
+- [ ] ISC-960: `$…$` within a line of text is parsed as an inline math node, its two dollars as marks.
+- [ ] ISC-961: A line holding only `$$…$$` is parsed as a display math block.
+- [ ] ISC-962: The lines from a line that is only `$$` to the next such line are parsed as one display math block; with no closing line they are not math.
+- [ ] ISC-963: A fenced block whose language word is `math` is display math.
+- [ ] ISC-964: Anti: an escaped `\$`, a `$` followed by a space or a digit, and dollars inside inline code or fenced code start no math.
+- [ ] ISC-965: Anti: no inline syntax is parsed inside math: `$a_b_c$` and `$x*y*z$` hold no emphasis node.
+- [ ] ISC-966: Math is parsed inside table cells, list items and blockquotes.
+- [ ] ISC-967: With no selection touching it, inline math is drawn by KaTeX in place of its source; a caret on it, edges included, shows the source.
+- [ ] ISC-968: With no selection touching it, display math of each form is drawn by KaTeX as a centred block; a selection touching it shows the source.
+- [ ] ISC-969: Display math is drawn inside list items and blockquotes as at the top level.
+- [ ] ISC-970: Inline math is drawn inside a table cell.
+- [ ] ISC-971: A click on drawn math puts the caret in its source.
+- [ ] ISC-972: Invalid TeX is drawn as its source in the error colour, with KaTeX’s message in the editor’s hover hint.
+- [ ] ISC-973: Anti: drawing math asks the network for nothing; KaTeX’s fonts load from the app’s own files.
+- [ ] ISC-974: Copying a selection across math puts its TeX source, delimiters included, on the clipboard byte-exact.
+- [ ] ISC-975: A setting `editor.math`, on by default, with a Settings row and a Toggle Math command shown On or Off in the command palette, turns drawn math on and off in every open tab at once; off, math is plain source.
+- [ ] ISC-976: Drawn math takes the theme’s text colour in all four themes and follows a theme change live.
+- [ ] ISC-977: The owner finds math right in the real window in all four themes.
+
+### F17 · Mermaid diagrams
+Why: a diagram written as text is seen as a diagram where it is written, and can be read at any size, even while its source is being edited.
+
+- [ ] ISC-978: A Mermaid fence at the top level or in a list item, with no selection touching it, is drawn as a diagram by Pele inside the shared container (`cm-md-box cm-md-box-whole`); in a blockquote it stays code.
+- [ ] ISC-979: Every diagram type of the fixture note that Pele supports is drawn; a type it cannot draw shows its source with a note that the type is not supported.
+- [ ] ISC-980: An invalid diagram shows the error message above its source, in the error colour.
+- [ ] ISC-981: Diagram colours come from theme tokens in all four themes and follow a theme change live.
+- [ ] ISC-982: Anti: no diagram style rule uses `!important`.
+- [ ] ISC-983: Colours an author sets with `classDef` or `style` are kept in the drawing.
+- [ ] ISC-984: Diagram text uses the document’s body font.
+- [ ] ISC-985: A diagram narrower than the column is drawn at its natural size, never scaled up; a wider one shrinks to fit the column.
+- [ ] ISC-986: Anti: no diagram markup reaches the page through `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `v-html`, and a script or event attribute planted in a diagram is not in the page.
+- [ ] ISC-987: A setting `editor.mermaid`, on by default, with a Settings row and a Toggle Mermaid command shown On or Off in the command palette, turns diagrams on and off in every open tab at once; off, a Mermaid fence is a code block.
+- [ ] ISC-988: A click on a diagram selects it: it stays drawn with the selected frame and the resize handle, and the caret is hidden.
+- [ ] ISC-989: A double-click on a diagram, Enter on a selected one, or an arrow key stepping into it shows its source.
+- [ ] ISC-990: Escape deselects a diagram; Delete or Backspace removes its whole fence as one undo step; copy and cut take the fence’s source.
+- [ ] ISC-991: Dragging the resize handle changes the diagram’s width live and, on release, writes `width=N` after the language word as one undo step; a fence with `width=N` opens at that width.
+- [ ] ISC-992: Anti: a `width=` word leaves the block a Mermaid block, and resizing changes no other byte of the fence.
+- [ ] ISC-993: Mermaid source has token colours for the diagram keyword, `%%` comments and directives, arrows, labels and strings, and keywords, in all four themes.
+- [ ] ISC-994: Hovering a drawn diagram shows controls at its top right: zoom out, zoom in, reset and expand, each with a hover hint.
+- [ ] ISC-995: Alt+wheel over a diagram zooms it about the pointer; the plain wheel scrolls the editor, and Ctrl+wheel zooms the app as before.
+- [ ] ISC-996: Dragging a zoomed-in diagram pans it; a press that moves less than 3 px is a click.
+- [ ] ISC-997: Reset returns a diagram to its fitted view; each diagram’s zoom and pan last while the app runs and are never written to the file.
+- [ ] ISC-998: With `editor.mermaidLivePreview` on, the caret entering a Mermaid source opens the floating preview panel on that diagram, and the caret leaving it hides the panel.
+- [ ] ISC-999: The panel redraws within 300 ms of the last keystroke; while the source is invalid it keeps the last good drawing and shows the error in a strip.
+- [ ] ISC-1000: The panel has rounded corners, moves by its header, resizes from its edges and corner, stays inside the window, and opens again where it was left at the size it had.
+- [ ] ISC-1001: In the panel the plain wheel zooms about the pointer and dragging pans.
+- [ ] ISC-1002: Closing a panel that live preview opened sets `editor.mermaidLivePreview` to false; the preview button of a Mermaid source, before its copy button, sets it to true and opens the panel.
+- [ ] ISC-1003: Anti: closing a panel that the expand control opened leaves `editor.mermaidLivePreview` as it was.
+- [ ] ISC-1004: The expand control opens the panel on its diagram whatever `editor.mermaidLivePreview` is.
+- [ ] ISC-1005: `editor.mermaidLivePreview`, on by default, has a Settings row and a Toggle Mermaid Live Preview command shown On or Off in the command palette.
+- [ ] ISC-1006: Anti: the panel takes no focus when it opens or redraws, so typing stays in the editor.
+- [ ] ISC-1007: Anti: the entry bundle holds no KaTeX, Pele, DOMPurify or Mermaid tokenizer code.
+- [ ] ISC-1008: A keystroke costs at most 16 ms at p95 on the math and diagram typing scenario (300 inline formulas, 40 display blocks, 25 diagrams), release build.
+- [ ] ISC-1009: Scrolling the math and diagram note up and down keeps the top line within ISC-72’s limit.
+- [ ] ISC-1010: The first diagram on the page is drawn within 150 ms of its chunk loading, release build.
+- [ ] ISC-1011: The preview minimap paints math and diagrams as boxes at the height they take on the page.
+- [ ] ISC-1012: The Theme preview note shows a formula and a diagram, drawn in each theme.
+- [ ] ISC-1013: The owner finds diagrams, their controls and the preview panel right in the real window in all four themes, compared with MarkdownWeave’s.
+
 ## Decisions
 
 - 2026-11-07: Chose CodeMirror 6 over ProseMirror-family editors, Lexical and Monaco. Text stays the document, which gives byte-exact saves by construction, and Obsidian's editor runs on it. No head-to-head benchmark exists, so P0 measures it.
@@ -2326,6 +2440,13 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - 2026-11-30: refined: ISC-72’s probe gained a second walk (P9.1-T76, owner chose one more fix). Picture sizes now reach the editor only after the page has been still for 200 ms, all at one time, with a scroll snapshot, and never for a picture on the page. The walk without stops would then never see a handover, so the same walk runs again stopping every 8 steps for 150 to 326 ms, held to the same 2 px, and must see at least 5 handovers. The first walk is unchanged and still gated.
 - 2026-11-30: refined: ISC-950, and ISC-959 dropped (P9.1-T76). Asked whether to accept that pictures inside a line of text and web pictures look small until scrolled to, the owner answered “You can tick the test and push”, taken as the task. ISC-950 now says so. ISC-959 asked for the opposite for a line holding a disk picture, which CodeMirror does not allow without more work, so it is dropped rather than reworded. Disk pictures on a line of their own stay claimed (ISC-957).
 - 2026-12-02: ISC-804 closed, as a follow-up to P9.1-T37, committed under its tag. `ROW_HEIGHT` 33 to 39 and `HEADER_EXTRA` 5 to 2.5, measured in Chrome at the default fonts and held by a test that derives the drawn rows from the theme rules. The estimates stay fixed numbers that do not follow the font settings (phase 9.1 decisions, the line height setting); only the defaults were wrong. `TABLE_PADDING` was left alone: the table wrapper measured 211.8px against 213.5px estimated, which the claim does not cover.
+- 2026-12-02: Math and Mermaid taken up from Out of Scope (owner, planning interview for Phase 9.2), before the release in Phase 10, and built as separately loaded chunks as the old scope line said. F16 and F17 hold the claims (ISC-960 to ISC-1013). ISC-73 dropped: its `no-math-mermaid` rule becomes `math-mermaid-lazy` (ISC-1007), which allows the packages and forbids them in the entry bundle. Every answer and its reason: `ai-docs/phases/phase-09.2/decisions.md`.
+- 2026-12-02: Chose Pele (Obsidian's Mermaid renderer, MIT) over mermaid.js 12 and beautiful-mermaid. It draws every diagram type built into Mermaid 12.1, synchronously, takes colours from CSS variables, and is about a sixth of mermaid.js's size. It is weeks old, so its version is pinned and P9.2-T1 is a go/no-go spike; mermaid.js 12 is plan B only, never a second renderer. beautiful-mermaid draws six types and has not released since February 2026.
+- 2026-12-02: Chose KaTeX 0.19.1 with HTML output over MathML-only output (MarkdownWeave's, thinner and subject to Chromium's MathML faults), MathJax 4 (heavier, asynchronous) and Temml (MathML only). No copy-tex: a copy takes the document's text already (`sourceCopy`).
+- 2026-12-02: Math is parsed by a Lezer extension, not scanned, so no inline syntax is read inside a formula (ISC-965).
+- 2026-12-02: A resized diagram's width is stored as `width=N` after the language word of its fence, the way pictures keep theirs in the file; renderers that read only the first word ignore it.
+- 2026-12-02: Diagram zoom in place is on Alt+wheel, since Ctrl+wheel zooms the app (P9.1-T3) and the plain wheel scrolls.
+- 2026-12-02: The live diagram preview is a floating panel inside the main window, not a second OS window, which would need a second web view and IPC and would fight the editor for focus. Multi-window stays out of scope.
 
 ## Verification
 - ISC-804 (2026-12-02, P9.1-T37 amended): `tests/editor/tableStyle.test.ts` "the height estimate against the rows drawn" (failed on `ROW_HEIGHT` 33 and `HEADER_EXTRA` 5: the estimate was 6px short of a body row). `ROW_HEIGHT` is now 39 and `HEADER_EXTRA` 2.5. Measured in Chrome under `pnpm dev` at the default fonts (16px text, line height 1.5, Windows 11): header row 41.52px, body rows 38.98px, a header and four body rows 197.45px against 197.5px estimated. The test works the same heights out from the injected theme rules and the default font variables, since jsdom lays nothing out, and holds them to those two measured numbers.

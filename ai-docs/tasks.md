@@ -200,6 +200,21 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 - [x] P9.1-T75: Measure a throwaway preview minimap against the 1 ms bar (after T74) — no claim closes
 - [x] P9.1-T76: Preview minimap in live preview (after T75) — closes ISC-924 to ISC-926, ISC-929, ISC-946 to ISC-959 (owner request)
 
+## Phase 9.2: Mermaid and math ([plan](phases/phase-09.2/plan.md))
+
+Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with zoom in place and a floating preview panel, before the release work (owner's decision, 2026-12-02, which takes both out of Out of Scope). T1 is a go/no-go spike for Pele. The answers behind the plan are in [decisions](phases/phase-09.2/decisions.md).
+
+- [ ] P9.2-T1: Spike: Pele against mermaid.js — no claim closes
+- [ ] P9.2-T2: Lazy-bundle guard (after T1) — closes ISC-1007
+- [ ] P9.2-T3: Math parser (after T2) — closes ISC-960 to ISC-966
+- [ ] P9.2-T4: Math rendering (after T3) — closes ISC-967 to ISC-977
+- [ ] P9.2-T5: Mermaid widget (after T4) — closes ISC-978 to ISC-987
+- [ ] P9.2-T6: Diagram selection and resize (after T5) — closes ISC-988 to ISC-992
+- [ ] P9.2-T7: Mermaid source highlighting (after T6) — closes ISC-993
+- [ ] P9.2-T8: Pan and zoom in place (after T7) — closes ISC-994 to ISC-997
+- [ ] P9.2-T9: Floating preview panel (after T8) — closes ISC-998 to ISC-1006
+- [ ] P9.2-T10: Speed, other surfaces and docs (after T9) — closes ISC-1008 to ISC-1013
+
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 
 - [ ] P10-T1: Single instance and launch arguments — closes ISC-161, ISC-162, ISC-163

@@ -250,3 +250,11 @@ Filtered through an advisor review and checked against the code and against comp
 | E | **Quick Open ranks by link proximity**, so files the current doc links to or from come first. | Cheap with the scanner. I did not search for competitors. |
 | F | **Orphan report:** files nobody links to. | One line on top of the scanner. I did not search for competitors. |
 
+## Part 4: Left out of Phase 9.2 (Mermaid and math)
+
+Ideas raised while planning Phase 9.2 on 2026-12-02 and kept out of it (see `ai-docs/phases/phase-09.2/decisions.md`).
+
+- **The diagram preview in its own OS window.** The panel could then sit on a second monitor. It needs a second web view, a capability file, IPC for the source and the theme, and care that it never takes focus from the editor; Out of Scope in `ISA.md` also keeps one window.
+- **Math inside diagram labels.** Pele accepts a math resolver for labels. KaTeX gives HTML or MathML, not SVG, and MathML would need DOMPurify's MathML profile (unverified).
+- **Chemistry with mhchem (`\ce{…}`).** A KaTeX extension, loaded only when a formula uses it.
+
