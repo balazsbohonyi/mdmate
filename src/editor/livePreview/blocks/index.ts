@@ -21,6 +21,7 @@ export {
   type Cell,
   type Inline,
   type MathBlockItem,
+  type MermaidItem,
   type TableItem,
   type TableModel,
 } from './scan'

@@ -89,6 +89,7 @@ export const COMMAND_IDS = {
   toggleStickyHeadings: 'view.toggleStickyHeadings',
   toggleMinimap: 'view.toggleMinimap',
   toggleMath: 'view.toggleMath',
+  toggleMermaid: 'view.toggleMermaid',
   toggleContentWidth: 'view.toggleContentWidth',
   switchTheme: 'view.switchTheme',
   zoomIn: 'view.zoomIn',
@@ -357,6 +358,15 @@ export function registerDefaultCommands(): () => void {
       state: () => isToggleOn('editor.math'),
       run: async () => {
         await flipSetting('editor.math')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleMermaid,
+      group: 'View',
+      title: 'Toggle Mermaid',
+      state: () => isToggleOn('editor.mermaid'),
+      run: async () => {
+        await flipSetting('editor.mermaid')
       },
     }),
     registerCommand({

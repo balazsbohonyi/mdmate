@@ -250,6 +250,14 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     control: { kind: 'switch' },
   },
   {
+    key: 'editor.mermaid',
+    category: 'editor',
+    label: 'Mermaid diagrams',
+    description:
+      'Draw a ```mermaid code block as a diagram while the caret is elsewhere. The source comes back when the caret touches it.',
+    control: { kind: 'switch' },
+  },
+  {
     key: 'editor.limitContentWidth',
     category: 'editor',
     label: 'Limit content width',

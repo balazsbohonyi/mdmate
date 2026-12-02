@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view'
-import { BUILT_IN_CODE_FAMILY } from '../../documentFonts'
+import { BUILT_IN_BODY_FAMILY, BUILT_IN_CODE_FAMILY } from '../../documentFonts'
 import { LIST_GAP } from '../listLayout'
 
 /**
@@ -86,6 +86,50 @@ export const blockTheme = EditorView.baseTheme({
     color: 'var(--syntax-quote)',
     borderLeft: '3px solid var(--syntax-quote)',
     paddingLeft: '0.75em',
+  },
+  // A Mermaid diagram: the shared container, in a row with the item's invisible indent, the room
+  // around it padding (no margin). Pele colours itself from the --pele-* variables, which come from
+  // the theme's tokens, so a theme change re-skins a drawn diagram with no redraw.
+  '.cm-md-mermaid-block': { display: 'flex', alignItems: 'flex-start', padding: '0.55em 0' },
+  '.cm-md-mermaid-block.cm-md-list-end': { paddingBottom: LIST_GAP },
+  '.cm-md-mermaid-block > .cm-md-box-mermaid': {
+    flex: '1 1 auto',
+    minWidth: '0',
+    '--pele-bg': 'var(--box-background)',
+    '--pele-fg': 'var(--foreground)',
+    '--pele-muted': 'var(--muted-foreground)',
+    '--pele-line': 'var(--muted-foreground)',
+    '--pele-surface': 'var(--card)',
+    '--pele-surface-alt': 'var(--muted)',
+    '--pele-border': 'var(--border)',
+    '--pele-accent': 'var(--primary)',
+    '--pele-error': 'var(--destructive)',
+    '--pele-critical': 'var(--destructive)',
+    '--pele-radius': 'var(--radius)',
+    '--pele-font': `var(--doc-font-body, ${BUILT_IN_BODY_FAMILY})`,
+    '--pele-font-mono': `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
+    color: 'var(--foreground)',
+    fontFamily: 'var(--pele-font)',
+    cursor: 'default',
+  },
+  // A diagram is never drawn larger than it is; one wider than the column shrinks to fit it.
+  '.cm-md-diagram': { display: 'flex', justifyContent: 'center', overflow: 'hidden' },
+  '.cm-md-diagram > svg': { display: 'block', maxWidth: '100%', height: 'auto' },
+  '.cm-md-diagram-message': {
+    whiteSpace: 'pre-wrap',
+    fontFamily: `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
+    fontSize: '0.85em',
+    color: 'var(--destructive)',
+    paddingBottom: '0.5em',
+  },
+  '.cm-md-diagram-note': { color: 'var(--muted-foreground)' },
+  // The reason over the source, left-aligned, not centred like a drawing.
+  '.cm-md-diagram-failed > .cm-md-diagram': { display: 'block' },
+  '.cm-md-diagram-source': {
+    margin: '0',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+    color: 'var(--syntax-code)',
   },
   '.cm-md-frontmatter': { padding: '0.4em 0 0.4em 6px' },
   '.cm-md-frontmatter-pill': {

@@ -29,6 +29,8 @@ import {
 } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
 import { mathChanged, mathSetting } from '../../math'
+import { mermaidChanged, mermaidSetting } from '../../mermaid'
+import { MermaidWidget } from './diagramWidget'
 import { imageRefresh } from './imageRefresh'
 import { imageSelection, isSelected, selectedImageOf, type SelectedImage } from './imageSelect'
 import { scanBlocks, touchesRange, type BlockItem } from './scan'
@@ -90,6 +92,12 @@ function decorationFor(
   if (item.kind === 'math') {
     return Decoration.replace({
       widget: new MathBlockWidget(item),
+      block: true,
+    }).range(item.from, item.to)
+  }
+  if (item.kind === 'mermaid') {
+    return Decoration.replace({
+      widget: new MermaidWidget(item),
       block: true,
     }).range(item.from, item.to)
   }
@@ -354,7 +362,11 @@ function update(value: BlockValue, tr: Transaction): BlockValue {
       dirty.push(widen(tr.state, from, to, 0))
     }
   }
-  if (tr.effects.some((effect) => effect.is(imagesMoved) || effect.is(mathChanged)))
+  if (
+    tr.effects.some(
+      (effect) => effect.is(imagesMoved) || effect.is(mathChanged) || effect.is(mermaidChanged),
+    )
+  )
     dirty.push({ from: 0, to: treeTo })
   if (treeTo > parsedTo) dirty.push({ from: parsedTo, to: treeTo })
   parsedTo = Math.min(treeTo, tr.newDoc.length)
@@ -436,7 +448,15 @@ const stepIntoBlock = EditorState.transactionFilter.of(
 
 /** The block layer and its theme. */
 export function blockLayer(): Extension {
-  return [blockTheme, mathSetting, imageSelection(), imageRefresh(), blockField, stepIntoBlock]
+  return [
+    blockTheme,
+    mathSetting,
+    mermaidSetting,
+    imageSelection(),
+    imageRefresh(),
+    blockField,
+    stepIntoBlock,
+  ]
 }
 
 /** The blocks drawn now, in document order. Empty for a state without the layer. */

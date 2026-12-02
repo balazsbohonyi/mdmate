@@ -142,10 +142,10 @@ describe('the default commands', () => {
   it('can be registered a second time before the first is removed, as hot reload does', () => {
     const removeOld = removeCommands
     removeCommands = registerDefaultCommands()
-    expect(listCommands()).toHaveLength(54)
+    expect(listCommands()).toHaveLength(55)
     // The old shell unmounts after the new one has mounted, and removes what it registered.
     removeOld()
-    expect(listCommands()).toHaveLength(54)
+    expect(listCommands()).toHaveLength(55)
     expect(shortcutLabel(COMMAND_IDS.toggleSidebar, 'other')).toBe('Ctrl+Shift+B')
   })
 
@@ -153,7 +153,7 @@ describe('the default commands', () => {
     removeCommands()
     expect(listCommands()).toEqual([])
     removeCommands = registerDefaultCommands()
-    expect(listCommands()).toHaveLength(54)
+    expect(listCommands()).toHaveLength(55)
   })
 })
 
@@ -377,6 +377,7 @@ describe('ISC-412: every command is in one of the six groups', () => {
         'toggleStickyHeadings',
         'toggleMinimap',
         'toggleMath',
+        'toggleMermaid',
         'toggleContentWidth',
         'switchTheme',
         'commandPalette',
@@ -407,9 +408,9 @@ describe('ISC-412: every command is in one of the six groups', () => {
       ),
     })
     expect(Object.values(byGroup).map((list) => list.length)).toEqual(
-      expect.arrayContaining([10, 5, 7, 15, 11, 6]),
+      expect.arrayContaining([10, 5, 7, 16, 11, 6]),
     )
-    expect(listCommands()).toHaveLength(54)
+    expect(listCommands()).toHaveLength(55)
   })
 
   it('has a group for every id the table names, so none is left out of the page', () => {

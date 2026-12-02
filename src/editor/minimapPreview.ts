@@ -17,6 +17,7 @@ import type { Stretch } from './findScan'
 import { blockField } from './livePreview/blocks/field'
 import { imageSizeOf } from './livePreview/blocks/image'
 import type { Inline, TableModel } from './livePreview/blocks/scan'
+import { MermaidWidget } from './livePreview/blocks/diagramWidget'
 import {
   FrontmatterWidget,
   ImageWidget,
@@ -438,6 +439,17 @@ export function paintPage(
       else if (whole instanceof ImageWidget) {
         const padding = Math.min(PICTURE_PADDING, block.height / 4)
         picture(whole, 0, block.top + padding, read.textWidth, block.height - 2 * padding)
+      } else if (whole instanceof MermaidWidget) {
+        // A diagram is a box: its drawing is too fine for the picture, and its text is not on the page.
+        const padding = Math.min(PICTURE_PADDING, block.height / 4)
+        const left = x(whole.item.indent.length)
+        brush.fill(
+          'muted',
+          left,
+          y(block.top + padding),
+          Math.max(1, across - left),
+          Math.max(1, Math.round((block.height - 2 * padding) * scale)),
+        )
       } else if (whole instanceof FrontmatterWidget) {
         const height = Math.max(1, Math.round(read.lineHeight * scale))
         brush.fill('muted', 0, y(block.top + block.height / 4), x(14), height)

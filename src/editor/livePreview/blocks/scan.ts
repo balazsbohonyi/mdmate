@@ -7,6 +7,7 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Text } from '@codemirror/state'
 import { mathEnabled } from '../../math'
+import { mermaidEnabled } from '../../mermaid'
 import { frontmatterEnd } from '../frontmatter'
 import {
   gapLine,
@@ -133,7 +134,30 @@ export interface MathBlockItem {
   readonly listEnd: boolean
 }
 
-export type BlockItem = TableItem | ImageItem | FrontmatterItem | MathBlockItem
+/**
+ * A `mermaid` fence drawn as a diagram. `from` and `to` are the start and end of its lines. A fence in
+ * a list item keeps the item's indent like a table does; in a quote it stays code, and so does one
+ * with no closing fence or no text.
+ */
+export interface MermaidItem {
+  readonly kind: 'mermaid'
+  readonly from: number
+  readonly to: number
+  /** The diagram text between the fences, without the indentation the fence is typed with. */
+  readonly code: string
+  /** The block's own text, which is what makes two widgets for it the same widget. */
+  readonly source: string
+  /** How far into the block a press puts the caret: the start of the first line of the diagram. */
+  readonly inside: number
+  /** The whitespace before the opening fence, for a fence in a list item (as for a table). */
+  readonly indent: string
+  /** The second copy of its list item's own indentation, drawn before `indent`. */
+  readonly shift: string
+  /** True when a list ends with this block and other content follows directly. */
+  readonly listEnd: boolean
+}
+
+export type BlockItem = TableItem | ImageItem | FrontmatterItem | MathBlockItem | MermaidItem
 
 /** True when any selection range touches `[from, to]`, edges included. */
 export function touchesRange(
@@ -403,6 +427,61 @@ function mathBlockItem(state: EditorState, node: SyntaxNode): MathBlockItem | nu
   }
 }
 
+/** The language word of a fence: the first word of its info string, in lower case, or ''. */
+function fenceLanguage(doc: Text, node: SyntaxNode): string {
+  const info = node.getChild('CodeInfo')
+  if (info === null) return ''
+  return doc.sliceString(info.from, info.to).trim().split(/\s+/, 1)[0]?.toLowerCase() ?? ''
+}
+
+/**
+ * A `mermaid` fence as a widget, or null when it stays code: diagrams are off, it is not closed,
+ * it holds no text, or it starts after a list marker on its line (the marker would be lost with the
+ * line).
+ */
+function mermaidItem(state: EditorState, node: SyntaxNode, nested: boolean): MermaidItem | null {
+  if (!mermaidEnabled(state)) return null
+  const doc = state.doc
+  if (fenceLanguage(doc, node) !== 'mermaid') return null
+  const marks = node.getChildren('CodeMark')
+  const open = marks[0]
+  const close = marks[marks.length - 1]
+  // A fence with no closing line runs to the end of the document and is still being typed.
+  if (open === undefined || close === undefined || marks.length < 2) return null
+  const from = doc.lineAt(node.from).from
+  const to = doc.lineAt(node.to).to
+  const typed = doc.sliceString(from, node.from)
+  if (typed.trim() !== '') return null
+  const indent = nested ? typed : ''
+  const openLine = doc.lineAt(open.from)
+  const closeLine = doc.lineAt(close.from)
+  if (closeLine.number <= openLine.number) return null
+  // CommonMark takes the fence's own indentation off every line inside it.
+  const strip = typed.length
+  const lines: string[] = []
+  for (let n = openLine.number + 1; n < closeLine.number; n++) {
+    const text = doc.line(n).text
+    let cut = 0
+    while (cut < strip && cut < text.length && (text[cut] === ' ' || text[cut] === '\t')) cut++
+    lines.push(text.slice(cut))
+  }
+  const code = lines.join('\n')
+  if (code.trim() === '') return null
+  const item = nested ? itemOf(node.parent) : null
+  const list = nested ? outermostList(node) : null
+  return {
+    kind: 'mermaid',
+    from,
+    to,
+    code,
+    source: doc.sliceString(from, to),
+    inside: Math.min(openLine.to + 1, to) - from,
+    indent,
+    shift: item === null ? '' : itemShift(doc, item).text,
+    listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
+  }
+}
+
 /** The text inside the quotes or parentheses of a link title. */
 function titleText(raw: string): string {
   return raw.length >= 2 ? raw.slice(1, -1) : raw
@@ -585,6 +664,11 @@ export function scanBlocks(
             const item = tableItem(state, node.node, true)
             if (item !== null) items.push(item)
           }
+          if (node.name === 'FencedCode' && !seen.has(node.from)) {
+            seen.add(node.from)
+            const item = mermaidItem(state, node.node, true)
+            if (item !== null) items.push(item)
+          }
           return false
         }
         if (node.name === 'BulletList' || node.name === 'OrderedList') return
@@ -592,6 +676,14 @@ export function scanBlocks(
           if (!seen.has(node.from)) {
             seen.add(node.from)
             const item = tableItem(state, node.node)
+            if (item !== null) items.push(item)
+          }
+          return false
+        }
+        if (node.name === 'FencedCode') {
+          if (!seen.has(node.from)) {
+            seen.add(node.from)
+            const item = mermaidItem(state, node.node, false)
             if (item !== null) items.push(item)
           }
           return false

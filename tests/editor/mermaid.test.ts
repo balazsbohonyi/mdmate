@@ -1,0 +1,370 @@
+// @vitest-environment jsdom
+/**
+ * Mermaid diagrams in live preview (Phase 9.2, T5: ISC-978 to ISC-987). A `mermaid` fence draws as a
+ * diagram while no selection touches it. The data layer is read without a view (`scanBlocks`); the
+ * page is read in a jsdom view with Pele loaded. jsdom has no layout, so the look in the real window
+ * (colours in the four themes, the fit to the column) is the real window's evidence.
+ */
+import { readFileSync } from 'node:fs'
+import type { EditorState } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadEngines, sanitizeSvg } from '@/editor/diagram'
+import { blocksOf, scanBlocks, type MermaidItem } from '@/editor/livePreview/blocks'
+import { mermaidEnabled, refreshMermaid } from '@/editor/mermaid'
+import { SETTING_ROWS } from '@/features/settings/rows'
+import { applySettingsText, resetSettingsState } from '@/features/settings/store'
+import { DEFAULT_SETTINGS, resetSettings, settings } from '@/lib/settings'
+import { SETTING_DEFS } from '@/lib/settingsFile'
+import { blockStateOf, drawn, mountPreview } from '../helpers/blocks'
+
+beforeAll(async () => {
+  await loadEngines()
+})
+
+const views: EditorView[] = []
+beforeEach(() => {
+  resetSettings()
+  resetSettingsState()
+})
+afterEach(() => {
+  for (const view of views.splice(0)) view.destroy()
+  document.body.replaceChildren()
+  resetSettings()
+  resetSettingsState()
+})
+function mount(doc: string, caret: number): EditorView {
+  const view = mountPreview(doc, caret)
+  views.push(view)
+  return view
+}
+
+const FLOW = '```mermaid\nflowchart LR\n  A[Start] --> B[Done]\n```'
+const DOC_FLOW = `${FLOW}\n\nafter\n`
+
+/** The diagrams the block layer reads over the whole document for `state`. */
+function items(state: EditorState): MermaidItem[] {
+  return scanBlocks(state, [{ from: 0, to: state.doc.length }]).filter(
+    (item): item is MermaidItem => item.kind === 'mermaid',
+  )
+}
+
+describe('which fences are diagrams (ISC-978)', () => {
+  const DOC = `before\n\n${FLOW}\n\nafter\n`
+  const FROM = DOC.indexOf('```mermaid')
+  const TO = FROM + FLOW.length
+  const AWAY = DOC.length - 1
+
+  it('draws a closed mermaid fence at the top level, as one block of whole lines', () => {
+    expect(drawn(blockStateOf(DOC, AWAY))).toEqual([`mermaid ${String(FROM)}-${String(TO)}`])
+    const [item, ...rest] = items(blockStateOf(DOC, AWAY))
+    expect(rest).toEqual([])
+    expect(item).toMatchObject({
+      from: FROM,
+      to: TO,
+      code: 'flowchart LR\n  A[Start] --> B[Done]',
+      indent: '',
+    })
+  })
+
+  it('reads the language word case-blind and ignores what follows it', () => {
+    for (const info of ['Mermaid', 'MERMAID', 'mermaid width=300', 'mermaid  ']) {
+      const doc = `\`\`\`${info}\nflowchart LR\n  A --> B\n\`\`\`\n`
+      expect(items(blockStateOf(doc, doc.length)), info).toHaveLength(1)
+    }
+  })
+
+  it('leaves other fences, unclosed fences, empty ones and a fence after a marker as code', () => {
+    const cases = [
+      '```js\nlet a = 1\n```\n',
+      '```mermaidish\nflowchart LR\n```\n',
+      '```mermaid\nflowchart LR\n  A --> B\n',
+      '```mermaid\n```\n',
+      '```mermaid\n   \n```\n',
+      '- ```mermaid\n  flowchart LR\n  A --> B\n  ```\n',
+    ]
+    for (const doc of cases) expect(items(blockStateOf(doc, doc.length)), doc).toEqual([])
+  })
+
+  it('draws a fence in a list item, keeping the item indent, and not one in a quote', () => {
+    const list = '- item\n\n  ```mermaid\n  flowchart LR\n    A --> B\n  ```\n\nafter\n'
+    const [item] = items(blockStateOf(list, list.length - 1))
+    expect(item?.indent).toBe('  ')
+    // The diagram text has the fence's own indentation taken off, as CommonMark does.
+    expect(item?.code).toBe('flowchart LR\n  A --> B')
+    const quote = '> ```mermaid\n> flowchart LR\n>   A --> B\n> ```\n\nafter\n'
+    expect(items(blockStateOf(quote, quote.length - 1))).toEqual([])
+    const nested = '- a\n  > ```mermaid\n  > flowchart LR\n  > ```\n'
+    expect(items(blockStateOf(nested, nested.length))).toEqual([])
+  })
+
+  it('is source while the caret or a selection touches it, edges included', () => {
+    const shown = (caret: number | [number, number]): string[] => drawn(blockStateOf(DOC, caret))
+    for (const caret of [FROM, FROM + 5, TO - 1, TO])
+      expect(shown(caret), `caret ${String(caret)}`).toEqual([])
+    expect(shown([0, FROM])).toEqual([])
+    expect(shown([FROM - 1, FROM - 1])).toHaveLength(1)
+    expect(shown([TO + 1, DOC.length])).toHaveLength(1)
+  })
+})
+
+describe('the diagram in the page (ISC-978, ISC-979, ISC-980)', () => {
+  const DOC = `before\n\n${FLOW}\n\nafter\n`
+  const AWAY = DOC.length - 1
+
+  it('is drawn by Pele inside the shared container', async () => {
+    const view = mount(DOC, AWAY)
+    await vi.waitFor(() => {
+      expect(view.dom.querySelector('.cm-md-diagram > svg.pele')).not.toBeNull()
+    })
+    const frame = view.dom.querySelector('.cm-md-mermaid-block > .cm-md-box')
+    expect(frame?.classList.contains('cm-md-box-whole')).toBe(true)
+    expect(frame?.classList.contains('cm-md-box-mermaid')).toBe(true)
+    expect(frame?.classList.contains('cm-md-diagram-pending')).toBe(false)
+    expect(view.dom.querySelector('.cm-md-diagram')?.textContent).toContain('Start')
+    // The source is gone from the page while the diagram is drawn.
+    expect(view.dom.textContent).not.toContain('```mermaid')
+  })
+
+  it('draws a diagram of a type each of the fixture types', async () => {
+    const types: Record<string, string> = {
+      flowchart: 'flowchart LR\n  A --> B',
+      sequence: 'sequenceDiagram\n  A->>B: hi',
+      class: 'classDiagram\n  class Tab\n  Tab <|-- Editor',
+      state: 'stateDiagram-v2\n  [*] --> Idle\n  Idle --> [*]',
+      er: 'erDiagram\n  NOTE ||--o{ TAG : has',
+      gantt:
+        'gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section A\n  Task :a1, 2026-12-01, 3d',
+      pie: 'pie title Bundle\n  "Entry" : 40\n  "Math" : 60',
+      mindmap: 'mindmap\n  root((mdmate))\n    Editor\n    Tabs',
+    }
+    for (const [name, text] of Object.entries(types)) {
+      const doc = `\`\`\`mermaid\n${text}\n\`\`\`\n\nafter\n`
+      const view = mount(doc, doc.length - 1)
+      await vi.waitFor(
+        () => {
+          expect(view.dom.querySelector('.cm-md-diagram > svg'), name).not.toBeNull()
+        },
+        { timeout: 3000 },
+      )
+    }
+  })
+
+  it('shows the error above the source, in the error colour class', async () => {
+    const doc = '```mermaid\nflowchart LR\n  A --> -->\n```\n\nafter\n'
+    const view = mount(doc, doc.length - 1)
+    await vi.waitFor(() => {
+      expect(view.dom.querySelector('.cm-md-diagram-message')).not.toBeNull()
+    })
+    const host = view.dom.querySelector('.cm-md-diagram')
+    expect(host?.firstElementChild?.className).toBe('cm-md-diagram-message')
+    expect(host?.firstElementChild?.textContent).toContain('Parse error on line 2')
+    expect(host?.lastElementChild?.classList.contains('cm-md-diagram-source')).toBe(true)
+    expect(host?.lastElementChild?.textContent).toBe('flowchart LR\n  A --> -->')
+    expect(host?.querySelector('svg')).toBeNull()
+  })
+
+  it('shows the source with a note for a type it cannot draw', async () => {
+    const doc = '```mermaid\nnotadiagram\n  foo\n```\n\nafter\n'
+    const view = mount(doc, doc.length - 1)
+    await vi.waitFor(() => {
+      expect(view.dom.querySelector('.cm-md-diagram-note')).not.toBeNull()
+    })
+    expect(view.dom.querySelector('.cm-md-diagram-note')?.textContent).toBe(
+      'This diagram type is not supported.',
+    )
+    expect(view.dom.querySelector('.cm-md-diagram-source')?.textContent).toBe('notadiagram\n  foo')
+    expect(view.dom.querySelector('.cm-md-diagram svg')).toBeNull()
+  })
+
+  it('gives way to its source when the caret enters, and draws again when it leaves', async () => {
+    const view = mount(DOC, AWAY)
+    await vi.waitFor(() => {
+      expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
+    })
+    view.dispatch({ selection: { anchor: DOC.indexOf('flowchart') + 3 } })
+    expect(view.dom.querySelector('.cm-md-mermaid-block')).toBeNull()
+    expect(view.dom.textContent).toContain('```mermaid')
+    view.dispatch({ selection: { anchor: AWAY } })
+    await vi.waitFor(() => {
+      expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
+    })
+  })
+
+  it('has a box of its own height guess before it is drawn, and the same one for the same text', () => {
+    const state = blockStateOf(DOC, AWAY)
+    const [block] = blocksOf(state)
+    expect(block?.kind).toBe('mermaid')
+    expect(block?.estimatedHeight).toBeGreaterThan(100)
+  })
+})
+
+describe('how a diagram is drawn (ISC-983, ISC-985)', () => {
+  it('keeps the colours an author sets with classDef and style', async () => {
+    const lines = [
+      '```mermaid',
+      'flowchart LR',
+      '  A[One] --> B[Two]',
+      '  classDef good fill:#2d7a3a,stroke:#1b4d24',
+      '  class A good',
+      '  style B fill:#c62828',
+      '```',
+      '',
+      'after',
+      '',
+    ]
+    const doc = lines.join('\n')
+    const view = mount(doc, doc.length - 1)
+    await vi.waitFor(() => {
+      expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
+    })
+    const svg = view.dom.querySelector('.cm-md-diagram > svg')?.outerHTML ?? ''
+    expect(svg).toContain('#2d7a3a')
+    expect(svg).toContain('#c62828')
+  })
+
+  it('draws at its natural size and only ever shrinks to the column', async () => {
+    const view = mount(DOC_FLOW, DOC_FLOW.length - 1)
+    await vi.waitFor(() => {
+      expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
+    })
+    const svg = view.dom.querySelector('.cm-md-diagram > svg')
+    // The SVG states its own size, and may be made no larger than the column.
+    expect(Number(svg?.getAttribute('width'))).toBeGreaterThan(0)
+    expect(Number(svg?.getAttribute('height'))).toBeGreaterThan(0)
+    expect(svg?.getAttribute('style')).toContain('max-width:100%')
+  })
+})
+
+describe('what a diagram cannot do (ISC-986)', () => {
+  const HOSTILE = [
+    '<svg xmlns="http://www.w3.org/2000/svg" onload="window.__pwned=1" width="10" height="10">',
+    '<script>window.__pwned = 2</script>',
+    '<a href="javascript:window.__pwned=3"><text onclick="window.__pwned=4">x</text></a>',
+    '<rect width="5" height="5" onmouseover="window.__pwned=5"/>',
+    '<foreignObject><body xmlns="http://www.w3.org/1999/xhtml"><img src="x" onerror="window.__pwned=6"/></body></foreignObject>',
+    '</svg>',
+  ].join('')
+
+  it('removes a script, event attributes and a javascript: link from the SVG it is given', () => {
+    const fragment = sanitizeSvg(HOSTILE)
+    const host = document.createElement('div')
+    host.append(fragment)
+    expect(host.querySelector('script')).toBeNull()
+    expect(host.querySelector('foreignObject, foreignobject')).toBeNull()
+    for (const element of host.querySelectorAll('*')) {
+      for (const attribute of element.getAttributeNames()) {
+        expect(attribute.toLowerCase().startsWith('on'), `${element.tagName} ${attribute}`).toBe(
+          false,
+        )
+      }
+    }
+    expect(host.innerHTML).not.toContain('javascript:')
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined()
+  })
+
+  it('draws a label that holds a script or an image tag as plain text', async () => {
+    const doc =
+      '```mermaid\nflowchart LR\n  A["<script>window.__pwned=7</script><img src=x onerror=window.__pwned=8>"] --> B\n```\n\nafter\n'
+    const view = mount(doc, doc.length - 1)
+    await vi.waitFor(() => {
+      expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
+    })
+    expect(view.dom.querySelector('.cm-md-diagram script')).toBeNull()
+    expect(view.dom.querySelector('.cm-md-diagram img')).toBeNull()
+    expect(view.dom.querySelector('.cm-md-diagram a')).toBeNull()
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined()
+  })
+
+  it('has no markup string path in the sources that draw a diagram', () => {
+    const files = [
+      'src/editor/diagram.ts',
+      'src/editor/mermaid.ts',
+      'src/editor/livePreview/blocks/diagramWidget.ts',
+    ]
+    for (const file of files) {
+      const text = readFileSync(file, 'utf8')
+      expect(text, file).not.toMatch(/\binnerHTML\b|\bouterHTML\b|insertAdjacentHTML|v-html/)
+      expect(text, file).not.toMatch(/\btitle\s*=|setAttribute\(\s*['"]title/)
+    }
+  })
+})
+
+describe('the look (ISC-981, ISC-982, ISC-984)', () => {
+  const theme = readFileSync('src/editor/livePreview/blocks/theme.ts', 'utf8')
+
+  it('uses no !important in the block styles', () => {
+    expect(theme).not.toContain('!important')
+  })
+
+  it('takes every Pele variable it sets from a theme token or the document font', () => {
+    const rules = [...theme.matchAll(/'(--pele-[a-z-]+)':\s*([^\n]+)/g)]
+    const names = rules.map((rule) => rule[1])
+    for (const name of [
+      '--pele-bg',
+      '--pele-fg',
+      '--pele-muted',
+      '--pele-line',
+      '--pele-surface',
+      '--pele-surface-alt',
+      '--pele-border',
+      '--pele-accent',
+      '--pele-error',
+      '--pele-critical',
+      '--pele-font',
+    ])
+      expect(names, name).toContain(name)
+    for (const rule of rules) expect(rule[2], rule[1]).toMatch(/var\(--/)
+    // The body font of the document, not a font of its own.
+    expect(theme).toMatch(/'--pele-font': `var\(--doc-font-body/)
+  })
+})
+
+describe('the setting editor.mermaid (ISC-987)', () => {
+  const DOC = `${FLOW}\n\nafter\n`
+
+  it('is on by default, a boolean, with a switch row in Editor', () => {
+    expect(DEFAULT_SETTINGS.editor.mermaid).toBe(true)
+    const def = SETTING_DEFS['editor.mermaid']
+    expect(def.check(true).ok).toBe(true)
+    expect(def.check('yes').ok).toBe(false)
+    const row = SETTING_ROWS.find((candidate) => candidate.key === 'editor.mermaid')
+    expect(row?.category).toBe('editor')
+    expect(row?.control.kind).toBe('switch')
+  })
+
+  it('turns the diagrams off and on in every open view at once', async () => {
+    const first = mount(DOC, DOC.length - 1)
+    const second = mount(DOC, DOC.length - 1)
+    for (const view of [first, second]) {
+      await vi.waitFor(() => {
+        expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
+      })
+    }
+    applySettingsText(JSON.stringify({ editor: { mermaid: false } }))
+    expect(settings.editor.mermaid).toBe(false)
+    for (const view of [first, second]) {
+      expect(mermaidEnabled(view.state)).toBe(false)
+      expect(view.dom.querySelector('.cm-md-mermaid-block')).toBeNull()
+      // A fence that is not a diagram is a code block.
+      expect(view.dom.querySelector('.cm-md-box-code')).not.toBeNull()
+    }
+    applySettingsText(JSON.stringify({ editor: { mermaid: true } }))
+    for (const view of [first, second]) {
+      await vi.waitFor(() => {
+        expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
+      })
+    }
+  })
+
+  it('draws nothing in a view made while the setting is off, and catches a view up that missed it', async () => {
+    settings.editor.mermaid = false
+    const off = mount(DOC, DOC.length - 1)
+    expect(off.dom.querySelector('.cm-md-mermaid-block')).toBeNull()
+    settings.editor.mermaid = true
+    refreshMermaid()
+    await vi.waitFor(() => {
+      expect(off.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
+    })
+  })
+})

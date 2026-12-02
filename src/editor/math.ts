@@ -11,10 +11,9 @@
  * `\includegraphics`), sizes capped, macro expansion capped, and draws with `katex.render`, which
  * builds DOM nodes and sets styles through the CSSOM. No markup string is parsed.
  */
-import { StateEffect, StateField, type EditorState } from '@codemirror/state'
-import { EditorView, ViewPlugin } from '@codemirror/view'
 import type katexModule from 'katex'
 import { settings } from '@/lib/settings'
+import { createViewSwitch } from './viewSwitch'
 
 type Katex = typeof katexModule
 
@@ -83,48 +82,16 @@ export function drawFormula(
   }
 }
 
-/** Says whether math is drawn, carried by the state so every scan reads one answer. */
-export const mathChanged = StateEffect.define<boolean>()
+const mathSwitch = createViewSwitch(() => settings.editor.math)
 
-const mathOn = StateField.define<boolean>({
-  create: () => settings.editor.math,
-  update(value, tr) {
-    for (const effect of tr.effects) if (effect.is(mathChanged)) return effect.value
-    return value
-  },
-})
+/** Says whether math is drawn, carried by the state so every scan reads one answer. */
+export const mathChanged = mathSwitch.changed
 
 /** Whether `state` draws math. False for a state without the layer, which has nothing to draw with. */
-export function mathEnabled(state: EditorState): boolean {
-  return state.field(mathOn, false) ?? false
-}
-
-/** Every view that shows a state with the switch, so a change of the setting reaches it. */
-const views = new Set<EditorView>()
-
-/** Brings a view that was out of reach when the setting changed (a tab not shown) up to date. */
-function catchUp(view: EditorView): void {
-  queueMicrotask(() => {
-    if (!views.has(view)) return
-    if (view.state.field(mathOn, false) !== settings.editor.math)
-      view.dispatch({ effects: mathChanged.of(settings.editor.math) })
-  })
-}
-
-const follow = ViewPlugin.define((view) => {
-  views.add(view)
-  catchUp(view)
-  return {
-    destroy() {
-      views.delete(view)
-    },
-  }
-})
+export const mathEnabled = mathSwitch.enabled
 
 /** The switch and the tracking that keeps it current. */
-export const mathSetting = [mathOn, follow]
+export const mathSetting = mathSwitch.extension
 
 /** Gives every view a transaction that carries the setting as it is now. */
-export function refreshMath(): void {
-  for (const view of views) view.dispatch({ effects: mathChanged.of(settings.editor.math) })
-}
+export const refreshMath = mathSwitch.refresh
