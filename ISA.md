@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 940/1006
+progress: 941/1006
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -2156,7 +2156,7 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - [ ] ISC-1004: The expand control opens the panel on its diagram whatever `editor.mermaidLivePreview` is.
 - [ ] ISC-1005: `editor.mermaidLivePreview`, on by default, has a Settings row and a Toggle Mermaid Live Preview command shown On or Off in the command palette.
 - [ ] ISC-1006: Anti: the panel takes no focus when it opens or redraws, so typing stays in the editor.
-- [ ] ISC-1007: Anti: the entry bundle holds no KaTeX, Pele, DOMPurify or Mermaid tokenizer code.
+- [x] ISC-1007: Anti: the entry bundle holds no KaTeX, Pele, DOMPurify or Mermaid tokenizer code.
 - [ ] ISC-1008: A keystroke costs at most 16 ms at p95 on the math and diagram typing scenario (300 inline formulas, 40 display blocks, 25 diagrams), release build.
 - [ ] ISC-1009: Scrolling the math and diagram note up and down keeps the top line within ISC-72’s limit.
 - [ ] ISC-1010: The first diagram on the page is drawn within 150 ms of its chunk loading, release build.
@@ -2449,6 +2449,7 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - 2026-12-02: The live diagram preview is a floating panel inside the main window, not a second OS window, which would need a second web view and IPC and would fight the editor for focus. Multi-window stays out of scope.
 
 ## Verification
+- ISC-1007 (2026-12-02, P9.2-T2): `node scripts/check-arch.mjs math-mermaid-lazy` passes on the repo and on a real `vite build --sourcemap` (`--dist`), and fails on every planted case in `tests/scripts/checkArch.test.ts` (a static import of `katex`, its stylesheet, `pele`, `pele/lazy`, `dompurify` and `./mermaidLanguage`, and each of those in the entry chunk, a preloaded chunk, a statically imported chunk, a pnpm store path and a Windows path). Failed first: the old script answers `unknown rule "math-mermaid-lazy"`, exit 2. The packages are not dependencies yet, so the rule has nothing to catch in this build; it is proven on the planted ones.
 - ISC-804 (2026-12-02, P9.1-T37 amended): `tests/editor/tableStyle.test.ts` "the height estimate against the rows drawn" (failed on `ROW_HEIGHT` 33 and `HEADER_EXTRA` 5: the estimate was 6px short of a body row). `ROW_HEIGHT` is now 39 and `HEADER_EXTRA` 2.5. Measured in Chrome under `pnpm dev` at the default fonts (16px text, line height 1.5, Windows 11): header row 41.52px, body rows 38.98px, a header and four body rows 197.45px against 197.5px estimated. The test works the same heights out from the injected theme rules and the default font variables, since jsdom lays nothing out, and holds them to those two measured numbers.
 - ISC-950 (2026-11-30, P9.1-T76, as reworded): `tests/editor/minimapPreview.test.ts` (a disk picture, one inside text, within its line while unmeasured, a web one a box until the editor has it), `tests/editor/minimapPage.test.ts` (proportions kept); real app, Windows 11 release build, screenshots `t76-before` and `t76-inline`: block and set-width pictures as thumbnails in place, the picture inside a line a sliver before it was reached and a thumbnail in place after.
 - ISC-956 (2026-11-30, P9.1-T76): one session on mains, Windows 11 release builds, A (`cb6e01a`), B, A, five runs each, minimap on, none dropped, every B run typing with the preview minimap. Work per key at p95: `typing-1mb-trusted` A medians 10.2 and 10.1 ms, B 10.7, 0.55 ms over the ten A runs; `typing-find-3mb` A 15.3 and 15.7, B 15.8, 0.50 ms over. Both within 1 ms.

@@ -44,7 +44,7 @@ Windows 11 comes first. The code is kept portable, but macOS and Linux builds ar
 
 ## Scope
 
-mdmate stays small on purpose. It has no math or diagram rendering, wiki links, multi-cursor, spellcheck, plugins, sync, export, accounts or telemetry. Those are different products.
+mdmate stays small on purpose. It has no wiki links, multi-cursor, spellcheck, plugins, sync, export, accounts or telemetry. Those are different products.
 
 ## Documentation
 

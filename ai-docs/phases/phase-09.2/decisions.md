@@ -93,3 +93,9 @@ Against Pele: its layout is its own, so diagrams differ from GitHub's. Its mindm
 **Recommendation:** go. Pele 1.13.0 is pinned when T5 adds it. mermaid.js 12 stays unused. T8 uses our own zoom. The owner's choice, after reading the numbers and screenshots, is recorded below.
 
 **Owner's choice (2026-12-02):** go with Pele. The recommendation above stands.
+
+## P9.2-T2: Lazy-bundle guard
+
+- **Tokenizer path.** The rule names the Mermaid tokenizer as `src/editor/mermaidLanguage.ts` (and the import `./mermaidLanguage`), the file T7 creates. If T7 picks another name, T7 changes the pattern in `scripts/check-arch.mjs`.
+- **Stylesheets too.** `katex/dist/katex.min.css` counts as a KaTeX import, so T4 loads it with `import()` from its lazy module like the code.
+- **Fixed on the way: the bundle scan failed on every real build.** `inspectBundle` stopped at the bundler's runtime stub (`rolldown-runtime-*.js`, 158 bytes, no map, no `sourceMappingURL` line), so `languages-lazy --dist` on a real `--sourcemap` build failed, and the plain run only printed "build not inspected". A chunk with no map and no `sourceMappingURL` line is now skipped; one that names a map it lacks still fails. Both rules now pass on a real build.
