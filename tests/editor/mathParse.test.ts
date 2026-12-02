@@ -288,16 +288,16 @@ describe('the rest of the parser is unchanged', () => {
 
   it('never opens math at an escaped dollar', () => {
     const next = rng(7)
-    const alphabet = [...PLAIN, '\\$', '\\$', 'x', '$$']
-    for (let i = 0; i < 300; i++) {
-      const doc = randomDoc(
-        next,
-        alphabet.filter((c) => c !== '$$'),
-        1 + Math.floor(next() * 50),
-      )
+    const alphabet = [...PLAIN, '\\$', '\\$', '\\\\', 'x', ' ', '`']
+    for (let i = 0; i < 400; i++) {
+      const doc = randomDoc(next, alphabet, 1 + Math.floor(next() * 50))
       const found = nodes(doc)
-      for (const mark of named(found, 'InlineMathMark'))
-        expect(doc[mark.from - 1], JSON.stringify(doc)).not.toBe('\\')
+      for (const mark of named(found, 'InlineMathMark')) {
+        // An odd run of backslashes before a dollar escapes it; an even run escapes only itself.
+        let run = 0
+        while (doc[mark.from - 1 - run] === '\\') run++
+        expect(run % 2, JSON.stringify(doc)).toBe(0)
+      }
     }
   })
 
@@ -318,6 +318,102 @@ describe('the rest of the parser is unchanged', () => {
       for (const math of named(found, 'InlineMath')) {
         expect(math.text.startsWith('$') && math.text.endsWith('$'), JSON.stringify(doc)).toBe(true)
         expect(math.text.includes('\n'), JSON.stringify(doc)).toBe(false)
+      }
+    }
+  })
+
+  describe('typing a closing line below an open one', () => {
+    const padding = 'A paragraph of filler text that takes up some room.\n\n'.repeat(12)
+
+    /** Applies each edit as its own transaction and compares with a fresh parse after every one. */
+    function typeAndCompare(start: string, edits: { at: 'end' | number; insert: string }[]) {
+      let state = EditorState.create({ doc: start, extensions: [markdownSupport()] })
+      ensureSyntaxTree(state, state.doc.length, 5000)
+      for (const [i, edit] of edits.entries()) {
+        const at = edit.at === 'end' ? state.doc.length : edit.at
+        state = state.update({ changes: { from: at, insert: edit.insert } }).state
+        const fresh = EditorState.create({
+          doc: state.doc.toString(),
+          extensions: [markdownSupport()],
+        })
+        expect(
+          shape(nodesOf(state)),
+          `edit ${i} on ${JSON.stringify(state.doc.toString().slice(-40))}`,
+        ).toBe(shape(nodesOf(fresh)))
+      }
+      return state
+    }
+
+    it('after a blank line', () => {
+      const state = typeAndCompare(`${padding}$$\nx\n\n`, [{ at: 'end', insert: '$$\n' }])
+      expect(named(nodesOf(state), 'MathBlock')).toHaveLength(1)
+    })
+
+    it('after lines that would start a list', () => {
+      const state = typeAndCompare(`${padding}$$\n\\begin{aligned}\na\n- b\n`, [
+        { at: 'end', insert: '$$\n' },
+      ])
+      expect(named(nodesOf(state), 'MathBlock')).toHaveLength(1)
+    })
+
+    it('one keystroke at a time', () => {
+      const keys = ['x', '\n', '- b', '\n', '$', '$'].map((insert) => ({
+        at: 'end' as const,
+        insert,
+      }))
+      const state = typeAndCompare(`${padding}$$\n`, keys)
+      expect(named(nodesOf(state), 'MathBlock')).toHaveLength(1)
+    })
+
+    it('when the opening line is typed last', () => {
+      const state = typeAndCompare(`${padding}x\n$$\n\ntail\n`, [
+        { at: padding.length, insert: '$$\n' },
+      ])
+      expect(named(nodesOf(state), 'MathBlock')).toHaveLength(1)
+    })
+  })
+
+  it('reparses after random edits to the tree a fresh parse gives', () => {
+    const next = rng(2026)
+    const alphabet = [
+      '$$\n',
+      '$$\n',
+      'x',
+      ' ',
+      '\n',
+      '\n\n',
+      '- b\n',
+      '> ',
+      '$',
+      '```math\n',
+      '```\n',
+      'text ',
+    ]
+    const filler = 'A paragraph of filler text that takes up some room.\n\n'
+    for (let round = 0; round < 200; round++) {
+      let state = EditorState.create({
+        doc:
+          filler.repeat(4) +
+          randomDoc(next, alphabet, 12) +
+          filler.repeat(4) +
+          randomDoc(next, alphabet, 8),
+        extensions: [markdownSupport()],
+      })
+      ensureSyntaxTree(state, state.doc.length, 5000)
+      for (let step = 0; step < 8; step++) {
+        const tail = filler.length * 6
+        const at = tail + Math.floor(next() * (state.doc.length - tail + 1))
+        const to = Math.min(state.doc.length, at + (next() < 0.3 ? Math.floor(next() * 6) : 0))
+        const insert = next() < 0.8 ? randomDoc(next, alphabet, 1 + Math.floor(next() * 2)) : ''
+        state = state.update({ changes: { from: at, to, insert } }).state
+        const fresh = EditorState.create({
+          doc: state.doc.toString(),
+          extensions: [markdownSupport()],
+        })
+        expect(
+          shape(nodesOf(state)),
+          'round ' + round + ' step ' + step + ': ' + JSON.stringify(state.doc.toString()),
+        ).toBe(shape(nodesOf(fresh)))
       }
     }
   })

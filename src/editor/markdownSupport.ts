@@ -1,7 +1,7 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import type { Extension } from '@codemirror/state'
 import { codeLanguage } from './codeLanguages'
-import { mathMarkdown } from './mathParser'
+import { mathMarkdown, trackOpenMath } from './mathParser'
 import { noteParsed } from './parsed'
 
 /**
@@ -15,12 +15,17 @@ import { noteParsed } from './parsed'
  * text with spaces as an address. `paste.ts` does the same job with those checks (P5-T6).
  */
 export function markdownSupport(): Extension {
-  return markdown({
+  const support = markdown({
     base: markdownLanguage,
     codeLanguages: codeLanguage,
     pasteURLAsLink: false,
     extensions: [reportProgress, mathMarkdown],
   })
+  // A `$$` line with no closing line is not math, and the lines below it decide that: an old tree
+  // may not lend blocks from the first such line on (mathParser.ts).
+  const parser = support.language.parser
+  parser.createParse = trackOpenMath(parser.createParse.bind(parser))
+  return support
 }
 
 /** One extension of the Markdown parser, as `markdown()` takes it. */

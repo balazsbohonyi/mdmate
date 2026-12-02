@@ -1,3 +1,4 @@
+import { TreeFragment, type Parser, type PartialParse, type Tree } from '@lezer/common'
 import type { BlockContext, InlineContext, Line, MarkdownConfig } from '@lezer/markdown'
 
 /**
@@ -19,6 +20,8 @@ const BACKSLASH = 92
 const SPACE = 32
 const TAB = 9
 const NEWLINE = 10
+const BACKTICK = 96
+const TILDE = 126
 
 /** How many lines ahead an opening `$$` looks for its closing line. */
 const LOOKAHEAD_LINES = 4000
@@ -83,7 +86,11 @@ function start(cx: BlockContext, line: Line): Start | null {
   const rest = line.text.slice(line.pos)
   const open = cx.lineStart + line.pos
   if (rest.startsWith('$$')) {
-    if (rest.trimEnd() === '$$') return hasClosingLine(cx, line) ? { kind: 'block', open } : null
+    if (rest.trimEnd() === '$$') {
+      if (hasClosingLine(cx, line)) return { kind: 'block', open }
+      noteOpen(open)
+      return null
+    }
     const one = ONE_LINE.exec(rest)
     if (one === null) return null
     const trimmed = rest.trimEnd()
@@ -188,7 +195,103 @@ export const mathMarkdown: MarkdownConfig = {
       before: 'FencedCode',
       parse: parseBlock,
       // `$$` lines and math fences end a paragraph as a code fence does.
-      endLeaf: (cx, line) => start(cx, line) !== null,
+      endLeaf: (cx, line) =>
+        (line.next === DOLLAR || line.next === BACKTICK || line.next === TILDE) &&
+        start(cx, line) !== null,
     },
   ],
+}
+
+/**
+ * The first `$$` line of a parse that found no closing line. Whether it is math was decided by the
+ * lines after it, which the parser reuses from an old tree without asking; so an old tree with such
+ * a line may not lend anything from there on.
+ */
+const openByTree = new WeakMap<Tree, number>()
+
+/** The parse that is being advanced, and the first open `$$` line it has met. */
+let active: { firstOpen: number | null } | null = null
+
+function noteOpen(at: number): void {
+  if (active !== null && (active.firstOpen === null || at < active.firstOpen)) active.firstOpen = at
+}
+
+/**
+ * Passes a parse through and keeps, for the tree it makes, where its first open `$$` line is. It
+ * wraps the whole parse, outside the other wrappers (the one that parses code in fences makes a new
+ * tree), so the tree it sees is the one the editor keeps.
+ */
+function rememberOpenMath(inner: PartialParse): PartialParse {
+  const own: { firstOpen: number | null } = { firstOpen: null }
+  return {
+    get parsedPos() {
+      return inner.parsedPos
+    },
+    get stoppedAt() {
+      return inner.stoppedAt
+    },
+    stopAt: (pos) => {
+      inner.stopAt(pos)
+    },
+    advance: () => {
+      const outer = active
+      active = own
+      try {
+        const tree = inner.advance()
+        if (tree !== null && own.firstOpen !== null) openByTree.set(tree, own.firstOpen)
+        return tree
+      } finally {
+        active = outer
+      }
+    },
+  }
+}
+
+/**
+ * The fragments a new parse may reuse, cut short at the first unclosed `$$` line of the tree each
+ * one comes from. Typing the closing `$$` below an unclosed one changes how the old line before it
+ * parsed, and nothing in the old tree says so: lezer reuses a block that ends before the edit.
+ * Everything before that line is reused as it was. Use it as `parser.createParse`'s fragments.
+ */
+function cutAtOpenMath(fragments: readonly TreeFragment[]): readonly TreeFragment[] {
+  let cut: TreeFragment[] | null = null
+  fragments.forEach((fragment, i) => {
+    const at = openByTree.get(fragment.tree)
+    if (at === undefined) {
+      cut?.push(fragment)
+      return
+    }
+    cut ??= fragments.slice(0, i)
+    // The tree's positions are the document's plus `offset`.
+    const to = Math.min(fragment.to, at - fragment.offset)
+    if (to > fragment.from)
+      cut.push(
+        new TreeFragment(
+          fragment.from,
+          to,
+          fragment.tree,
+          fragment.offset,
+          fragment.openStart,
+          true,
+        ),
+      )
+  })
+  return cut ?? fragments
+}
+
+/** What `MarkdownParser.createParse` takes and gives. */
+type CreateParse = (
+  input: Parameters<Parser['createParse']>[0],
+  fragments: readonly TreeFragment[],
+  ranges: Parameters<Parser['createParse']>[2],
+) => PartialParse
+
+/**
+ * `createParse` with the open-`$$` handling around it: old trees lend nothing from their first open
+ * `$$` line on, and each new tree remembers where its own first one is. `markdownSupport` puts it
+ * on the parser it makes.
+ */
+export function trackOpenMath(createParse: CreateParse): CreateParse {
+  return (input, fragments, ranges) =>
+    rememberOpenMath(createParse(input, cutAtOpenMath(fragments), ranges))
 }
