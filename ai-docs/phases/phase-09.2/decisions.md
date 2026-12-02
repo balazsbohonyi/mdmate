@@ -71,3 +71,23 @@ beautiful-mermaid draws only six diagram types and has had no release since Febr
 | D8, D13 to D15, D22, D22a | ISC-998 to ISC-1006 | T9 |
 | D24, D25 | ISC-1008 to ISC-1013 | T10 |
 | D2, D21 | none (shape, `ideas.md`) | |
+
+## P9.2-T1: Spike result (2026-12-02): go
+
+The spike ran as a throwaway Vite page outside the repo (Pele 1.13.0, mermaid.js 12.4.1, DOMPurify 3.5.1), production build, real Chrome, all four theme files loaded. The page carried the CSP from `tauri.conf.json` as a meta tag, with `script-src 'self' 'unsafe-inline'`. Screenshots of the eight fixture types, a hostile diagram and an invalid one, in all four themes, are kept by the owner's machine only (`~/Downloads/p92-t1/`), not in the repo.
+
+| Question | Result |
+|---|---|
+| Size, gzip, for the fixture | Pele with DOMPurify: 143 kB, 28 files. mermaid.js 12: 1054 kB, 65 files. Pele's per-type chunks load through `pele/lazy` |
+| Render time, 10 diagrams in one run | Pele 98 ms, mermaid.js 1009 ms. Per diagram after load: Pele 4 to 25 ms, mermaid.js 28 to 326 ms. First diagram with its chunk: 31 ms (D24 allows 150 ms) |
+| CSP | No `securitypolicyviolation` events. The built `esm` files hold no `eval`, `Function`, `Worker`, `Blob` or `createObjectURL`. No fonts or styles fetched |
+| DOM or string | Both. `mount(el, text, opts)` builds the SVG in the element and re-lays it out to the container width. It sets `innerHTML` by default, but takes `sanitize(svg) => Node`. Passing our `DOMParser` plus DOMPurify module there keeps D20: `no-unsafe-html` gets no exception. DOMPurify kept the `style` attributes Pele needs |
+| Hostile diagram | `<script>` and `onerror` in labels come out as plain label text. `javascript:` links are dropped. No `window.__pwned` after load |
+| Theme variables | `--pele-bg`, `-fg`, `-muted`, `-line`, `-surface`, `-surface-alt`, `-border`, `-accent`, `-error`, `-critical`, `-radius`, `-font`, `-font-mono`, `-series-1` to `-series-8`, `-fg-on-light`, `-fg-on-dark`, and `-zoom-top/right/bottom/left`, `-zoom-cursor`. All ten from the README map to existing tokens (`--background`, `--foreground`, `--muted-foreground`, `--card`, `--accent`, `--border`, `--primary`, `--destructive`). Switching the theme attribute re-skinned every diagram with no redraw |
+| Author colours | `classDef` and `style` fills and strokes are kept (green and red nodes stayed green and red in all four themes) |
+| Zoom | Pele's zoom is fixed: Ctrl or Meta + wheel, double-click toggles, `+ - 0` and arrow keys when focused. Only `always`, `maxScale`, `controls` and `labels` are options. Ctrl+wheel zooms the app here (P9.1-T3) and double-click shows the source (T6), so neither can be moved. **Chosen: `zoom: false`, and T8 builds on `zoomAbout` from `src/workbench/imageView.ts`** |
+| Invalid diagram | `mount` reports the parse error with its line (`onError`); the host stays empty, so T5 draws the error strip itself |
+
+Against Pele: its layout is its own, so diagrams differ from GitHub's. Its mindmap is plainer than mermaid.js's. Gantt, pie and mindmap all draw. mermaid.js with the `base` theme and no theme variables drew near-invisible text on the dark and monochrome pages; it would need its own colour mapping on top.
+
+**Decision:** go. Pele 1.13.0 is pinned when T5 adds it. mermaid.js 12 stays unused. T8 uses our own zoom. The owner reads the screenshots when reviewing the branch; the plan names a failed spike as the case that stops for the owner, and this one passed.

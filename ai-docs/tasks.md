@@ -204,7 +204,7 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 
 Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with zoom in place and a floating preview panel, before the release work (owner's decision, 2026-12-02, which takes both out of Out of Scope). T1 is a go/no-go spike for Pele. The answers behind the plan are in [decisions](phases/phase-09.2/decisions.md).
 
-- [ ] P9.2-T1: Spike: Pele against mermaid.js — no claim closes
+- [x] P9.2-T1: Spike: Pele against mermaid.js — no claim closes
 - [ ] P9.2-T2: Lazy-bundle guard (after T1) — closes ISC-1007
 - [ ] P9.2-T3: Math parser (after T2) — closes ISC-960 to ISC-966
 - [ ] P9.2-T4: Math rendering (after T3) — closes ISC-967 to ISC-977
