@@ -15,8 +15,11 @@ import {
   openTab,
   paneOfTab,
   panesOf,
+  pinTab,
+  isTabPinned,
   setSizes,
   splitPane,
+  unpinTab,
   type Direction,
   type Edge,
   type Layout,
@@ -98,9 +101,31 @@ export function setImagePath(id: TabId, path: string): void {
   tabRecordsVersion.value++
 }
 
+/** True while a tab of a file above the size limit is asked to be drawn rendered. */
+export function isTabRendered(id: TabId): boolean {
+  const record = records.get(id)
+  return record?.kind === 'markdown' && record.rendered === true
+}
+
+/** Asks for such a tab to be drawn rendered, or as source again. A split of the tab copies it. */
+export function setTabRendered(id: TabId, rendered: boolean): void {
+  const record = records.get(id)
+  if (record?.kind !== 'markdown') return
+  records.set(id, { ...record, rendered, parsing: false })
+  tabRecordsVersion.value++
+}
+
+/** Notes that the text of a rendered tab is being parsed, or that the parse reached its end. */
+export function setTabParsing(id: TabId, parsing: boolean): void {
+  const record = records.get(id)
+  if (record?.kind !== 'markdown' || (record.parsing ?? false) === parsing) return
+  records.set(id, { ...record, parsing })
+  tabRecordsVersion.value++
+}
+
 /**
  * Counts the changes to a tab's record that the layout does not show, so the session knows to write
- * them: today the category the Settings tab is on.
+ * them: the category the Settings tab is on, and whether a large tab is rendered.
  */
 export const tabRecordsVersion = ref(0)
 
@@ -222,6 +247,21 @@ export function closeTabById(tabId: TabId): void {
 
 export function closePaneById(paneId: PaneId): void {
   change((current) => closePane(current, paneId))
+}
+
+/** True while the tab is pinned in its pane. */
+export function isPinned(tabId: TabId): boolean {
+  return isTabPinned(layout.value, tabId)
+}
+
+/** Pins a tab: it goes after the tabs pinned before it, at the start of its pane. */
+export function pinTabById(tabId: TabId): void {
+  change((current) => pinTab(current, tabId))
+}
+
+/** Unpins a tab: it becomes the first tab that is not pinned. */
+export function unpinTabById(tabId: TabId): void {
+  change((current) => unpinTab(current, tabId))
 }
 
 export function moveTabTo(tabId: TabId, paneId: PaneId, index?: number): void {

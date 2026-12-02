@@ -29,13 +29,19 @@ import {
   currentWindowWidth,
   resetSidebar,
   setSidebarWidth,
+  showSidebar,
+  sidebarPanel,
+  sidebarVisible,
   sidebarWidth,
+  toggleSidebar,
 } from '@/workbench/sidebar'
-import { allTabs, panesOf } from '@/workbench/splitTree'
+import { allTabs, panesOf, pinnedCount } from '@/workbench/splitTree'
 import {
+  isPinned,
   moveTabTo,
   openSettingsTab,
   openThemePreviewTab,
+  pinTabById,
   resetWorkbench,
   resizeSplit,
   selectTab,
@@ -306,7 +312,7 @@ describe('unsaved edits', () => {
     const report = await restoreSession()
 
     expect(host.recovered).toEqual([{ name: 'b.md', text: 'unsaved one\r\ntwo\r\nthree\r\n' }])
-    expect(report?.notices).toHaveLength(2) // the tab, and the text that was kept
+    expect(report?.notices).toHaveLength(1) // one notice for the file and its kept text (ISC-822)
     expect(report?.notices.join(' ')).toContain('b.md')
     expect(allTabs(workbenchLayout.value)).toEqual([a])
     // The snapshot is rewritten without it, so the next start does not recover it again.
@@ -814,6 +820,53 @@ describe('untitled tabs (P6-T8)', () => {
   })
 })
 
+describe('the sidebar panel and visibility (P9.1-T18)', () => {
+  it('writes a hidden sidebar and a panel other than the folders, and reads them back', async () => {
+    await openPath(A)
+    showSidebar('outline')
+    toggleSidebar()
+    await flushSession()
+    expect(JSON.parse(host.session ?? '{}')).toMatchObject({
+      workspace: { sidebarVisible: false, sidebarPanel: 'outline' },
+    })
+    newRun(host)
+    resetSidebar()
+    await restoreSession()
+    expect(sidebarVisible.value).toBe(false)
+    expect(sidebarPanel.value).toBe('outline')
+  })
+
+  it('writes nothing for a shown sidebar with the folders, and an old session shows both', async () => {
+    await openPath(A)
+    await flushSession()
+    const written = JSON.parse(host.session ?? '{}') as { workspace: object }
+    expect(written.workspace).not.toHaveProperty('sidebarVisible')
+    expect(written.workspace).not.toHaveProperty('sidebarPanel')
+    showSidebar('search')
+    toggleSidebar()
+    newRun(host)
+    await restoreSession()
+    expect(sidebarVisible.value).toBe(true)
+    expect(sidebarPanel.value).toBe('folders')
+  })
+
+  it('is written when it changes, with nothing else changing', async () => {
+    vi.useFakeTimers()
+    await startJournal({ intervalMs: 1000 })
+    await vi.advanceTimersByTimeAsync(1100)
+    const before = journalStats.writes
+    showSidebar('search')
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(journalStats.writes).toBe(before + 1)
+    toggleSidebar()
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(journalStats.writes).toBe(before + 2)
+    expect(JSON.parse(host.session ?? '{}')).toMatchObject({
+      workspace: { sidebarVisible: false, sidebarPanel: 'search' },
+    })
+  })
+})
+
 describe('the sidebar width (ISC-231)', () => {
   it('comes back after a restart', async () => {
     await openPath(A)
@@ -1124,7 +1177,248 @@ describe('the Theme preview tab (P8-T7)', () => {
   })
 })
 
+describe('pinned tabs (ISC-573)', () => {
+  const layoutPanes = (): { tabs: string[]; pinned?: number }[] => {
+    const layout = JSON.parse((JSON.parse(host.session ?? '{}') as { layout: string }).layout) as {
+      root: { tabs: string[]; pinned?: number }
+    }
+    return [layout.root]
+  }
+  const pinnedOf = (): number => pinnedCount(panesOf(workbenchLayout.value)[0] ?? emptyPane)
+  const emptyPane = { kind: 'pane', id: 'none', tabs: [], activeTab: null } as const
+
+  it('come back pinned, in the order they were pinned, with the tabs behind them', async () => {
+    const a = await openPath(A)
+    const b = await openPath(B)
+    const c = await openPath(C)
+    pinTabById(c)
+    pinTabById(b)
+    expect(allTabs(workbenchLayout.value)).toEqual([c, b, a])
+    const before = workbenchLayout.value
+    await flushSession()
+    expect(layoutPanes()[0]).toMatchObject({ tabs: [c, b, a], pinned: 2 })
+
+    newRun(host)
+    const report = await restoreSession()
+
+    expect(report).toMatchObject({ tabs: 3, notices: [] })
+    expect(workbenchLayout.value).toEqual(before)
+    expect(isPinned(c) && isPinned(b)).toBe(true)
+    expect(isPinned(a)).toBe(false)
+  })
+
+  it('come back pinned in the pane they were in, with another pane unpinned', async () => {
+    const a = await openPath(A)
+    pinTabById(a)
+    splitActivePane('row')
+    const b = await openPath(B)
+    await flushSession()
+    newRun(host)
+    await restoreSession()
+    expect(isPinned(a)).toBe(true)
+    expect(isPinned(b)).toBe(false)
+    expect(panesOf(workbenchLayout.value).map((pane) => pane.pinned)).toEqual([1, undefined])
+  })
+
+  it('writes no count for a pane with nothing pinned, so the file reads as before pinning', async () => {
+    await openPath(A)
+    await flushSession()
+    expect(host.session).not.toContain('pinned')
+  })
+
+  it('count one fewer when a pinned tab cannot come back, and keep the pinned ones that can', async () => {
+    const a = await openPath(A)
+    const b = await openPath(B)
+    const c = await openPath(C)
+    pinTabById(b)
+    pinTabById(c)
+    await flushSession()
+    host.files.remove(B)
+
+    newRun(host)
+    const report = await restoreSession()
+
+    expect(report?.notices.join(' ')).toContain('b.md could not be opened')
+    expect(allTabs(workbenchLayout.value)).toEqual([c, a])
+    expect(pinnedOf()).toBe(1)
+    expect(isPinned(c)).toBe(true)
+    expect(isPinned(a)).toBe(false)
+  })
+
+  it('read an old session with no count as nothing pinned', async () => {
+    const a = await openPath(A)
+    const b = await openPath(B)
+    await flushSession()
+    newRun(host)
+    await restoreSession()
+    expect(pinnedOf()).toBe(0)
+    expect(allTabs(workbenchLayout.value)).toEqual([a, b])
+  })
+
+  it('leave out a pinned Theme preview and still count the rest right', async () => {
+    const settings = openSettingsTab('appearance')
+    const a = await openPath(A)
+    const preview = openThemePreviewTab()
+    pinTabById(settings)
+    pinTabById(preview)
+    pinTabById(a)
+    await flushSession()
+    const saved = layoutPanes().flatMap((pane) => pane.tabs)
+    expect(saved).not.toContain(preview)
+    newRun(host)
+    await restoreSession()
+    expect(allTabs(workbenchLayout.value)).not.toContain(preview)
+    const pinned = panesOf(workbenchLayout.value).flatMap((pane) =>
+      pane.tabs.slice(0, pinnedCount(pane)),
+    )
+    expect(pinned).toContain(settings)
+    expect(pinned).toContain(a)
+  })
+})
+
 /** How many panes the open workbench has. */
 function panesOfLayout(): number {
   return panesOf(workbenchLayout.value).length
 }
+
+describe('the window geometry (P9.1-T17)', () => {
+  const NORMAL = { x: 120, y: 80, width: 1100, height: 720, maximized: false }
+  const BIG = { x: -8, y: -8, width: 1280, height: 800, maximized: true }
+
+  const saved = (): { window?: unknown } => JSON.parse(host.session ?? '{}') as { window?: unknown }
+
+  it('is written with the session: size, position and the maximised flag', async () => {
+    host.windowState.geometry = NORMAL
+    vi.useFakeTimers()
+    await startJournal({ intervalMs: 1000 })
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(saved().window).toEqual(NORMAL)
+  })
+
+  it('writes a moved, a resized and a maximised window as each change comes', async () => {
+    host.windowState.geometry = NORMAL
+    vi.useFakeTimers()
+    await startJournal({ intervalMs: 1000 })
+    await vi.advanceTimersByTimeAsync(1100)
+    host.simulateWindowChange({ ...NORMAL, x: 300, y: 40 })
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(saved().window).toEqual({ ...NORMAL, x: 300, y: 40 })
+    host.simulateWindowChange({ ...NORMAL, x: 300, y: 40, width: 900, height: 600 })
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(saved().window).toEqual({ ...NORMAL, x: 300, y: 40, width: 900, height: 600 })
+    host.simulateWindowChange(BIG)
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(saved().window).toEqual(BIG)
+  })
+
+  it('waits out a drag: many moves in a row are one write', async () => {
+    host.windowState.geometry = NORMAL
+    vi.useFakeTimers()
+    await startJournal({ intervalMs: 1000 })
+    await vi.advanceTimersByTimeAsync(1100)
+    const before = journalStats.writes
+    for (let x = 0; x < 30; x++) {
+      host.simulateWindowChange({ ...NORMAL, x })
+      await vi.advanceTimersByTimeAsync(20)
+    }
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(journalStats.writes).toBe(before + 1)
+    expect(saved().window).toEqual({ ...NORMAL, x: 29 })
+  })
+
+  it('is read at the close, so the last move is kept', async () => {
+    host.windowState.geometry = NORMAL
+    await startJournal()
+    host.windowState.geometry = { ...NORMAL, x: 500 }
+    expect(host.requestClose()).toBe(true)
+    await settle()
+    await settle()
+    expect(host.quits).toBe(1)
+    expect(saved().window).toEqual({ ...NORMAL, x: 500 })
+  })
+
+  it('is put back before the window is shown, whatever the state it was', async () => {
+    host.windowState.geometry = BIG
+    await openPath(A)
+    await startJournal()
+    await flushSession()
+    newRun(host)
+    await restoreSession()
+    expect(host.windowState.restored).toEqual([BIG])
+    newRun(host)
+    host.session = JSON.stringify({ ...JSON.parse(host.session ?? '{}'), window: NORMAL })
+    await restoreSession()
+    expect(host.windowState.restored).toEqual([NORMAL])
+  })
+
+  it('is left out until the host has said, and a session from before has none to restore', async () => {
+    await openPath(A)
+    await flushSession()
+    expect(saved()).not.toHaveProperty('window')
+    newRun(host)
+    await restoreSession()
+    expect(host.windowState.restored).toEqual([])
+  })
+
+  it('still loads a session file without the field, with every other part back', async () => {
+    const a = await openPath(A)
+    typeInto(a, 0, 'x')
+    await flushSession()
+    const old = JSON.parse(host.session ?? '{}') as Record<string, unknown>
+    delete old.window
+    host.session = JSON.stringify(old)
+    newRun(host)
+    const report = await restoreSession()
+    expect(report?.tabs).toBe(1)
+    expect(report?.buffers).toBe(1)
+  })
+
+  it('does not trust a value that is not a window', async () => {
+    await openPath(A)
+    await flushSession()
+    const base = JSON.parse(host.session ?? '{}') as Record<string, unknown>
+    for (const bad of [
+      'big',
+      7,
+      null,
+      [],
+      {},
+      { x: 1, y: 2, width: 0, height: 100 },
+      { x: 1, y: 2, width: 100, height: -5 },
+      { x: 1.5, y: 2, width: 100, height: 100 },
+      { x: 1, y: 2, width: 100, height: 100, maximized: 'yes' },
+      { x: 1e12, y: 2, width: 100, height: 100 },
+    ]) {
+      newRun(host)
+      host.session = JSON.stringify({ ...base, window: bad })
+      const report = await restoreSession()
+      expect(report?.tabs).toBe(1)
+      expect(host.windowState.restored).toEqual([])
+    }
+  })
+
+  it('reads a maximised flag that is missing as not maximised', async () => {
+    await openPath(A)
+    await flushSession()
+    const base = JSON.parse(host.session ?? '{}') as Record<string, unknown>
+    newRun(host)
+    host.session = JSON.stringify({ ...base, window: { x: 1, y: 2, width: 800, height: 600 } })
+    await restoreSession()
+    expect(host.windowState.restored).toEqual([
+      { x: 1, y: 2, width: 800, height: 600, maximized: false },
+    ])
+  })
+
+  it('carries on when the host cannot place the window', async () => {
+    await openPath(A)
+    host.windowState.geometry = NORMAL
+    await startJournal()
+    await flushSession()
+    newRun(host)
+    host.restoreWindow = () => Promise.reject(new Error('no monitor'))
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const report = await restoreSession()
+    expect(report?.tabs).toBe(1)
+    quiet.mockRestore()
+  })
+})

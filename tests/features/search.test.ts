@@ -418,6 +418,7 @@ describe('opening a result (Q2, Q4)', () => {
     expect(revealedRange(follower!.state)).toEqual({
       from: (line?.from ?? 0) + 6,
       to: (line?.from ?? 0) + 12,
+      search: true,
     })
     expect(document.querySelector('.cm-md-reveal')?.textContent).toBe('Needle')
     expect(editorHasFocus()).toBe(false)

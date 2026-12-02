@@ -1,3 +1,6 @@
+import { headingSource } from '@/editor/stickyHeadings'
+import { scanHeadings } from './outlineRequest'
+import type { OutlineAnswer, OutlineRequest } from '@/platform'
 import { redo, undo } from '@codemirror/commands'
 import {
   ChangeSet,
@@ -7,11 +10,21 @@ import {
   Transaction,
   type Extension,
   type StateCommand,
+  type StateEffect,
   type Text,
 } from '@codemirror/state'
-import { createFollowerState, createMasterState } from '@/editor/create'
+import { createFollowerState, createMasterState, parsingEffect } from '@/editor/create'
+import { minimapOfText } from '@/editor/minimapPreview'
+import {
+  placedHitsField,
+  placeSearchHits,
+  type FoundHit,
+  type SearchHitRange,
+} from '@/editor/matchTicks'
+import { minimap } from '@/editor/minimap'
 import { imageSink, imageStamp } from '@/editor/imagePaste'
 import { imageContext, imagesMoved } from '@/editor/livePreview/blocks'
+import { codeCopy } from '@/editor/livePreview/codeCopy'
 import { brokenLinks, LinkStatus, linkStatus } from '@/editor/brokenLinks'
 import { linkNavigation } from '@/editor/links'
 import { renameEdits } from './draftLinks'
@@ -106,8 +119,12 @@ export interface DocumentOptions {
   readonly dropImage?: (path: string, stamp: string) => Promise<string>
   /** Shows the user a message about something that did not work: a warning for a refusal, an error for a failure. */
   readonly notify?: (message: string, level: 'warning' | 'error') => void
+  /** Puts text on the clipboard, for the copy button of code blocks. Without it, no button is drawn. */
+  readonly copyText?: (text: string) => Promise<void>
   /** Says which link targets are missing files, for the broken-link style. Without it, none is drawn. */
   readonly checkLinks?: (hrefs: readonly string[]) => Promise<readonly boolean[]>
+  /** The heading scan, for sticky headings. Without it, none are drawn. */
+  readonly scanOutline?: (request: OutlineRequest) => Promise<OutlineAnswer>
 }
 
 /** `doc` with the links of renamed images updated. */
@@ -128,6 +145,9 @@ export interface Caret {
  * a follower go to the master, and from there to every other follower. Plain TypeScript, never
  * inside Vue's reactivity; the chrome reads `DocMeta` instead.
  */
+/** Numbers the heading scans of all documents. */
+let headingScans = 0
+
 export class Document implements FollowerHost {
   readonly id: number
   path: string
@@ -144,10 +164,13 @@ export class Document implements FollowerHost {
   untitledNumber: number | null
   /** Hash of the bytes last read from or written to disk. */
   diskHash: string
+  /** The encoding the file was read in. A save keeps it. */
+  encoding: OpenedFile['encoding']
   #master: EditorState
   /** True for a non-Markdown file small enough to be colored by its extension. */
   readonly #colorable: boolean
-  #saved: { doc: Text; endings: Endings }
+  /** What the file holds, or no text when that cannot be loaded (see `keepOverDisk`). */
+  #saved: { doc: Text | null; endings: Endings }
   #dirty = false
   readonly #followers = new Map<string, Follower>()
   readonly #options: DocumentOptions
@@ -162,6 +185,7 @@ export class Document implements FollowerHost {
     this.name = opened.name
     this.readOnly = opened.readOnly
     this.diskHash = opened.hash
+    this.encoding = opened.encoding
     this.untitledNumber = options.untitledNumber ?? null
     this.#changed = changed
     this.#touched = options.touched ?? (() => undefined)
@@ -177,6 +201,33 @@ export class Document implements FollowerHost {
       readOnlyFacet(opened.readOnly),
     ])
     this.#saved = { doc: this.#master.doc, endings: endingsOf(this.#master) }
+  }
+
+  /**
+   * Where the folder search's hits are in the text as it is now. They are made from the lines and
+   * columns the search read when a list is first asked about, and the master moves them with every
+   * edit after, so each tab and each jump finds a hit on its words.
+   */
+  searchPlaces(list: readonly FoundHit[]): readonly SearchHitRange[] {
+    const held = this.#master.field(placedHitsField)
+    if (held?.list !== list || held.places.length !== list.length) {
+      this.#master = this.#master.update({ effects: placeSearchHits.of(list) }).state
+    }
+    return this.#master.field(placedHitsField)?.places ?? []
+  }
+
+  /** True when a tab of this document can be drawn rendered on request: Markdown opened as source. */
+  get renderable(): boolean {
+    return this.kind === 'markdown' && this.plainSource
+  }
+
+  /** What turns a tab of a renderable document into live preview, or back into its source. */
+  parsing(rendered: boolean): StateEffect<unknown> {
+    return parsingEffect(rendered, this.#needingParser())
+  }
+
+  #needingParser(): Extension {
+    return [this.#brokenLinkSupport(), this.#codeCopySupport()]
   }
 
   /** True for a new document that has no file yet. */
@@ -207,6 +258,7 @@ export class Document implements FollowerHost {
           doc: this.#master.doc,
           selection: this.#seeds.get(tabId) ?? this.#master.selection,
           parser: this.#options.parser,
+          needingParser: this.#needingParser(),
           extensions: [
             followerSync(link),
             sourceCopy(() => link.endings()),
@@ -218,7 +270,9 @@ export class Document implements FollowerHost {
             this.#imageSupport(),
             this.#imageSinkSupport(),
             this.#linkSupport(tabId),
-            this.#brokenLinkSupport(),
+            this.#headingSupport(),
+            minimap(),
+            minimapOfText.of(this.renderable),
             this.#options.extensions ?? [],
           ],
         }),
@@ -232,12 +286,50 @@ export class Document implements FollowerHost {
   /** One answer cache for the whole document, so every tab of it shares what is known. */
   #linkStatus: LinkStatus | null = null
 
-  /** The broken-link style, for documents with a parser and a way to check. */
+  /** The broken-link style, for tabs with a parser, when there is a way to check. */
   #brokenLinkSupport(): Extension {
     const check = this.#options.checkLinks
-    if (check === undefined || this.#options.parser === false) return []
+    if (check === undefined) return []
     this.#linkStatus ??= new LinkStatus(check)
     return [linkStatus.of(this.#linkStatus), brokenLinks()]
+  }
+
+  /** The heading scan under way, so all that ask about the same text share it. */
+  #scanning: { text: Text; answer: Promise<OutlineAnswer> } | null = null
+
+  /**
+   * The headings of the text as it is now, from Rust's scan of the whole file, for the outline
+   * panel and the sticky headings of every tab.
+   */
+  headings(): Promise<OutlineAnswer> {
+    const scan = this.#options.scanOutline
+    if (scan === undefined) return Promise.reject(new Error('there is no heading scan'))
+    const text = this.#master.doc
+    if (this.#scanning?.text === text) return this.#scanning.answer
+    const answer = scanHeadings(this, scan, () => ++headingScans)
+    const entry = { text, answer }
+    this.#scanning = entry
+    const done = (): void => {
+      if (this.#scanning === entry) this.#scanning = null
+    }
+    answer.then(done, done)
+    return answer
+  }
+
+  /**
+   * Sticky headings, for Markdown, large files in plain source included: the scan needs no parser.
+   */
+  #headingSupport(): Extension {
+    if (this.#options.scanOutline === undefined || this.kind !== 'markdown') return []
+    return headingSource.of(async () => (await this.headings()).headings)
+  }
+
+  /** The copy button of code blocks, for tabs with a parser, when the clipboard can be written. */
+  #codeCopySupport(): Extension {
+    const write = this.#options.copyText
+    if (write === undefined) return []
+    const notify = this.#options.notify
+    return codeCopy.of({ write, notify: (message) => notify?.(message, 'error') })
   }
 
   /** Ctrl+click on a link in this tab. Without a `followLink` option, links are only text. */
@@ -437,6 +529,7 @@ export class Document implements FollowerHost {
     this.untitledNumber = null
     this.#saved = { doc: baseline, endings: snapshot.endings }
     this.diskHash = saved.hash
+    this.encoding = saved.encoding
     this.#applyReadOnly(null)
     this.imagesMoved()
     this.#touched()
@@ -481,6 +574,7 @@ export class Document implements FollowerHost {
     }
     this.#saved = { doc: this.#master.doc, endings: endingsOf(this.#master) }
     this.diskHash = opened.hash
+    this.encoding = opened.encoding
     this.#applyReadOnly(opened.readOnly)
     if (changes !== null) {
       for (const follower of this.#followers.values()) follower.receive(changes)
@@ -498,7 +592,20 @@ export class Document implements FollowerHost {
     const theirs = createMasterState(opened.text, [lineEndingsFor(opened.endings)])
     this.#saved = { doc: theirs.doc, endings: endingsOf(theirs) }
     this.diskHash = opened.hash
+    this.encoding = opened.encoding
     this.#applyReadOnly(opened.readOnly)
+    this.#touched()
+    this.#refreshDirty()
+  }
+
+  /**
+   * Counts a disk content that cannot be loaded as the one the document is in step with, for when
+   * the user keeps their text over it. There is nothing to compare the text with, so the document
+   * is edited until a save replaces the file, even if it holds what was last saved.
+   */
+  keepOverDisk(hash: string): void {
+    this.diskHash = hash
+    if (this.readOnly === null) this.#saved = { doc: null, endings: this.#saved.endings }
     this.#touched()
     this.#refreshDirty()
   }
@@ -527,6 +634,7 @@ export class Document implements FollowerHost {
 
   #refreshDirty(): void {
     const dirty =
+      this.#saved.doc === null ||
       !this.#master.doc.eq(this.#saved.doc) ||
       !endingsEqual(endingsOf(this.#master), this.#saved.endings)
     if (dirty === this.#dirty) return

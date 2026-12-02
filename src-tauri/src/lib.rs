@@ -5,6 +5,7 @@ mod drafts;
 mod drops;
 mod error;
 mod fs;
+mod git;
 mod images;
 mod links;
 mod outline;
@@ -15,6 +16,7 @@ mod save_as;
 mod search;
 mod session;
 mod settings;
+mod window_state;
 mod workspace;
 
 use documents::AppState;
@@ -54,7 +56,16 @@ pub fn run() {
             app.manage(Arc::new(settings::SettingsStore::new(dir.clone())));
             app.manage(Arc::new(settings::KeybindingsStore::new(dir.clone())));
             app.manage(Arc::new(settings::themes::ThemeStore::new(dir.clone())));
+            app.manage(Arc::new(settings::font_presets::FontPresetStore::new(
+                dir.clone(),
+            )));
             app.manage(Arc::new(session::SessionStore::new(dir)));
+            app.manage(Arc::new(window_state::WindowMemory::default()));
+            // Reload, view source and the zoom keys belong to a browser, not to this app.
+            if let Some(window) = app.get_webview_window("main") {
+                platform::current().disable_browser_keys(&window);
+                platform::current().remember_web_view(&window);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -67,15 +78,32 @@ pub fn run() {
             {
                 state.drops().record(paths);
             }
+            // The normal bounds of the window, for the session (window_state.rs).
+            if matches!(
+                event,
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
+            ) && let Some(memory) = window
+                .app_handle()
+                .try_state::<Arc<window_state::WindowMemory>>()
+            {
+                window_state::current(window, &memory);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event
                 && let Some(hook) = window.app_handle().try_state::<Arc<session::CloseHook>>()
                 && hook.ask()
             {
                 // The page writes the session and then ends the app. If it never does (it is
                 // stuck), the app still ends after a grace period, so a close is never refused.
+                // A delete under way is the one thing the app waits for, however long it takes.
                 api.prevent_close();
                 let app = window.app_handle().clone();
                 std::thread::spawn(move || {
+                    if let Some(state) = app.try_state::<Arc<AppState>>() {
+                        state.stop_delete_and_wait();
+                    }
+                    std::thread::sleep(CLOSE_GRACE);
+                    commands::end_app(&app);
+                    // The windows were asked to go; if the loop has not ended soon after, end it.
                     std::thread::sleep(CLOSE_GRACE);
                     app.exit(0);
                 });
@@ -86,6 +114,7 @@ pub fn run() {
         commands::platform_name,
         commands::read_file,
         commands::pick_files,
+        commands::pick_executable,
         commands::open_file,
         commands::save_file,
         commands::document_new_untitled,
@@ -97,6 +126,8 @@ pub fn run() {
         commands::recent_open_file,
         commands::recent_open_folder,
         commands::close_document,
+        commands::held_document,
+        commands::keep_over_disk,
         commands::reload_document,
         commands::watch_changes,
         commands::session_write,
@@ -104,6 +135,8 @@ pub fn run() {
         commands::session_recover,
         commands::watch_close,
         commands::quit_app,
+        commands::window_geometry,
+        commands::window_restore,
         commands::describe_link,
         commands::follow_link,
         commands::check_links,
@@ -144,7 +177,16 @@ pub fn run() {
         commands::theme_delete,
         commands::watch_themes,
         commands::themes_folder_open,
+        commands::font_presets_read,
+        commands::font_preset_read,
+        commands::font_preset_write,
+        commands::font_preset_rename,
+        commands::font_preset_delete,
+        commands::watch_font_presets,
+        commands::font_presets_folder_open,
         commands::devtools_open,
+        commands::devtools_close,
+        commands::devtools_shown,
         commands::rewrite_plan,
         commands::find_references,
         commands::search_folders,
@@ -154,8 +196,14 @@ pub fn run() {
         commands::quick_open_query,
         commands::rewrite_cancel,
         commands::rewrite_discard,
-        commands::delete_entry,
+        commands::delete_entries,
+        commands::delete_permanently,
+        commands::delete_cancel,
         commands::reveal_entry,
+        commands::list_font_families,
+        commands::git_status,
+        commands::git_branch,
+        commands::drag_out,
         commands::show_folder,
         commands::copy_clashes,
         commands::copy_dropped,
@@ -177,6 +225,7 @@ pub fn run() {
         commands::platform_name,
         commands::read_file,
         commands::pick_files,
+        commands::pick_executable,
         commands::open_file,
         commands::save_file,
         commands::document_new_untitled,
@@ -188,6 +237,8 @@ pub fn run() {
         commands::recent_open_file,
         commands::recent_open_folder,
         commands::close_document,
+        commands::held_document,
+        commands::keep_over_disk,
         commands::reload_document,
         commands::watch_changes,
         commands::session_write,
@@ -195,6 +246,8 @@ pub fn run() {
         commands::session_recover,
         commands::watch_close,
         commands::quit_app,
+        commands::window_geometry,
+        commands::window_restore,
         commands::describe_link,
         commands::follow_link,
         commands::check_links,
@@ -235,7 +288,16 @@ pub fn run() {
         commands::theme_delete,
         commands::watch_themes,
         commands::themes_folder_open,
+        commands::font_presets_read,
+        commands::font_preset_read,
+        commands::font_preset_write,
+        commands::font_preset_rename,
+        commands::font_preset_delete,
+        commands::watch_font_presets,
+        commands::font_presets_folder_open,
         commands::devtools_open,
+        commands::devtools_close,
+        commands::devtools_shown,
         commands::rewrite_plan,
         commands::find_references,
         commands::search_folders,
@@ -245,8 +307,14 @@ pub fn run() {
         commands::quick_open_query,
         commands::rewrite_cancel,
         commands::rewrite_discard,
-        commands::delete_entry,
+        commands::delete_entries,
+        commands::delete_permanently,
+        commands::delete_cancel,
         commands::reveal_entry,
+        commands::list_font_families,
+        commands::git_status,
+        commands::git_branch,
+        commands::drag_out,
         commands::show_folder,
         commands::copy_clashes,
         commands::copy_dropped

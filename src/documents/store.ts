@@ -1,4 +1,4 @@
-import { computed, shallowRef, watch } from 'vue'
+import { computed, nextTick, shallowRef, watch } from 'vue'
 import { uniformEndings, type Endings } from '@/lib/endings'
 import { bumpImageEpoch, refreshPictures } from '@/editor/livePreview/blocks'
 import { refreshFullWidth } from '@/editor/documentWidth'
@@ -6,7 +6,7 @@ import { refreshSourceLanguages } from '@/editor/sourceLanguage'
 import { getHost, type OpenedFile, type SaveAsHint } from '@/platform'
 import { isMarkdownName } from '@/features/tree/model'
 import { focusActiveEditor } from '@/workbench/focus'
-import { findPane } from '@/workbench/splitTree'
+import { findPane, pinnedCount } from '@/workbench/splitTree'
 import {
   closeTabById,
   imageTabs,
@@ -22,6 +22,7 @@ import { docIdOf, isPanelTab } from '@/workbench/tabs'
 import { Document } from './document'
 import type { Follower } from './follower'
 import { clearDocMeta, docMeta, patchDocMeta, removeDocMeta, setDocMeta } from './meta'
+import { isRefusal } from './refusal'
 import { suggestedFileName } from './suggest'
 import { reportError, reportWarning } from '@/shell/toasts'
 
@@ -92,6 +93,23 @@ export function watchDocuments(listener: () => void): () => void {
   return () => {
     watchers.delete(listener)
   }
+}
+
+const savedListeners = new Set<() => void>()
+
+/**
+ * Calls `listener` each time a file was written: a save, or a save as. It runs once the file is on
+ * disk. Returns the function that stops it.
+ */
+export function onDocumentSaved(listener: () => void): () => void {
+  savedListeners.add(listener)
+  return () => {
+    savedListeners.delete(listener)
+  }
+}
+
+function fileSaved(): void {
+  for (const listener of savedListeners) listener()
 }
 
 function touched(): void {
@@ -186,6 +204,23 @@ export async function openDocument(
 }
 
 /**
+ * `openDocument` for a tab, with the hash of what the file holds now. A file that is open and can no
+ * longer be loaded still comes back as the document it is, so its tab can be shown.
+ */
+async function openOrHeld(path: string): Promise<{ doc: Document; hash: string; isNew: boolean }> {
+  try {
+    const { doc, opened, isNew } = await openDocument(path, true)
+    return { doc, hash: opened.hash, isNew }
+  } catch (error) {
+    if (!isRefusal(error)) throw error
+    const held = await (await getHost()).heldDocument(path)
+    const doc = held === null ? undefined : documents.get(held.id)
+    if (held === null || doc === undefined) throw error
+    return { doc, hash: held.hash, isNew: false }
+  }
+}
+
+/**
  * Says which workspace folder holds a file, for the images a document may climb up to. The tree
  * provides it (it already imports this store, so this store cannot import it). Until then, and
  * for a file in no workspace folder, an image may not leave the document's own folder.
@@ -207,6 +242,8 @@ function documentOptions(
     imageBoundary: (path) => imageBoundaryOf(path),
     followLink: (tabId, href) => linkFollower?.(tabId, href),
     checkLinks: (hrefs) => host.checkLinks(id, hrefs),
+    scanOutline: (request) => host.outlineScan(request),
+    copyText: (text) => host.writeClipboard(text),
     saveImage: async (bytes, stamp) => (await host.savePastedImage(id, bytes, stamp)).link,
     dropImage: async (path, stamp) => (await host.dropImage(id, path, stamp)).link,
     notify: (message, level) => {
@@ -316,22 +353,21 @@ export async function openPath(path: string, paneId?: PaneId): Promise<TabId> {
   if (!isMarkdownName(path) && (await (await getHost()).fileKind(path)) === 'image') {
     return openImage(path, paneId)
   }
-  const { doc, opened, isNew } = await openDocument(path, true)
+  const { doc, hash, isNew } = await openOrHeld(path)
   lastFolder = folderOf(doc.path) ?? lastFolder
+  const existing = isNew ? undefined : tabToFocus(doc.id, paneId)
+  if (existing !== undefined) selectTab(existing)
+  const tab = existing ?? openTabFor({ kind: doc.kind, docId: doc.id }, paneId)
   if (!isNew) {
+    // A toast goes when the active tab changes, so the tab is shown before anything is told.
+    await nextTick()
     // The file may have changed since this document last read it, with no event to say so (the
     // watcher missed it, or it is not running). The host keeps what it recorded; the page decides.
-    const present = doc
-    await noticeDiskChange(present, opened.hash).catch((error: unknown) => {
-      reportSyncFailure(present, error)
+    await noticeDiskChange(doc, hash).catch((error: unknown) => {
+      reportSyncFailure(doc, error)
     })
-    const existing = tabToFocus(doc.id, paneId)
-    if (existing !== undefined) {
-      selectTab(existing)
-      return existing
-    }
   }
-  return openTabFor({ kind: doc.kind, docId: doc.id }, paneId)
+  return tab
 }
 
 /**
@@ -345,18 +381,31 @@ export function openInActivePane(path: string): Promise<TabId> {
   return openPath(path, workbenchLayout.value.activePane)
 }
 
+/**
+ * Says which of several files could not be opened. Call it once their tabs have settled: a toast
+ * goes when the active tab changes, so one told in between would be gone at once.
+ */
+export async function reportOpenFailures(
+  failed: readonly (readonly [path: string, error: unknown])[],
+): Promise<void> {
+  await nextTick()
+  for (const [path, error] of failed) reportError(`Could not open ${path}: ${describe(error)}`)
+}
+
 /** Shows the open dialog and opens what the user chose. Failures show as a toast. */
 export async function openFromDialog(): Promise<void> {
   try {
     const host = await getHost()
+    const failed: [string, unknown][] = []
     for (const path of await host.pickFiles()) {
       try {
         await openInActivePane(path)
         focusActiveEditor()
       } catch (error) {
-        reportError(`Could not open ${path}: ${describe(error)}`)
+        failed.push([path, error])
       }
     }
+    await reportOpenFailures(failed)
   } catch (error) {
     reportError(`Could not show the open dialog: ${describe(error)}`)
   }
@@ -398,6 +447,7 @@ async function runSave(docId: number): Promise<boolean> {
     const saved = await host.saveFile(doc.id, snapshot.text, snapshot.endings)
     doc.markSaved(snapshot, saved)
     patchDocMeta(doc.id, { saveError: null })
+    fileSaved()
     return true
   } catch (error) {
     if (errorKind(error) === 'disk-changed') {
@@ -440,6 +490,7 @@ async function runSaveAs(docId: number): Promise<boolean> {
     lastFolder = folderOf(saved.path) ?? lastFolder
     // A change made to the old file no longer concerns this document.
     patchDocMeta(doc.id, { saveError: null, conflict: null, missing: false })
+    fileSaved()
     return true
   } catch (error) {
     if (errorKind(error) === 'disk-changed') {
@@ -506,14 +557,39 @@ function reportSyncFailure(doc: Document, error: unknown): void {
   reportError(`Could not read ${doc.name} after it changed on disk: ${describe(error)}`)
 }
 
+function reportRefusedChange(doc: Document, reason: string): void {
+  reportWarning(`The new version of ${doc.name} cannot be loaded: ${reason}. Your text is kept.`)
+}
+
+/** Says that the file behind a document that has just been asked about cannot be loaded, if so. */
+async function warnIfRefused(doc: Document): Promise<void> {
+  const host = await getHost()
+  // The question is already up, so a file that cannot be looked at adds nothing to say.
+  const held = await host.heldDocument(doc.path).catch(() => null)
+  const reason = held?.refused
+  if (typeof reason === 'string' && documents.get(doc.id) === doc) reportRefusedChange(doc, reason)
+}
+
 async function syncFromDisk(doc: Document): Promise<void> {
   if (doc.dirty || conflictOf(doc.id) !== null) {
+    const asked = conflictOf(doc.id) !== null
     raiseConflict(doc)
+    if (!asked) await warnIfRefused(doc)
     return
   }
   const before = doc.master.doc
   const host = await getHost()
-  const opened = await host.reloadDocument(doc.id)
+  let opened: OpenedFile
+  try {
+    opened = await host.reloadDocument(doc.id)
+  } catch (error) {
+    if (!isRefusal(error)) throw error
+    if (documents.get(doc.id) !== doc || conflictOf(doc.id) !== null) return
+    // The tab keeps the text it has, and the user decides whether it goes back over the file.
+    raiseConflict(doc)
+    reportRefusedChange(doc, describe(error))
+    return
+  }
   // The tab may have closed, or an earlier read may already have brought this content in.
   if (documents.get(doc.id) !== doc || opened.hash === doc.diskHash) return
   // Typing while the file was read makes this a choice after all.
@@ -522,6 +598,22 @@ async function syncFromDisk(doc: Document): Promise<void> {
     return
   }
   doc.reload(opened)
+}
+
+/** Reads the disk's side of a conflict into the document, as the user chose. */
+async function takeDisk(doc: Document, choice: 'mine' | 'theirs'): Promise<void> {
+  const host = await getHost()
+  try {
+    const opened = await host.reloadDocument(doc.id)
+    if (documents.get(doc.id) !== doc) return
+    if (choice === 'theirs') doc.reload(opened)
+    else doc.adoptDisk(opened)
+  } catch (error) {
+    // A file that cannot be loaded can still be written over.
+    if (choice !== 'mine' || !isRefusal(error)) throw error
+    const hash = await host.keepOverDisk(doc.id)
+    if (documents.get(doc.id) === doc) doc.keepOverDisk(hash)
+  }
 }
 
 /**
@@ -535,14 +627,13 @@ export async function resolveConflict(docId: number, choice: 'mine' | 'theirs'):
   const conflict = conflictOf(docId)
   if (doc === undefined || conflict === null) return
   try {
-    const host = await getHost()
-    const opened = await host.reloadDocument(docId)
+    await takeDisk(doc, choice)
     if (documents.get(docId) !== doc) return
-    if (choice === 'theirs') doc.reload(opened)
-    else doc.adoptDisk(opened)
     patchDocMeta(docId, { conflict: null, saveError: null })
   } catch (error) {
     patchDocMeta(docId, { saveError: `Could not read the file: ${describe(error)}` })
+    // The conflict notice does not show that error, so a refusal is told again here.
+    if (isRefusal(error)) reportRefusedChange(doc, describe(error))
     return
   }
   if (choice === 'mine' && conflict === 'save') await saveDocument(docId)
@@ -669,19 +760,21 @@ export async function closeTabs(tabs: readonly TabId[]): Promise<boolean> {
 }
 
 /**
- * Closes every tab of one pane (the active pane when none is named), asking about each document
- * with unsaved edits. Never the tabs of another pane: a pane whose last tab closes goes away on its
- * own. False when the user cancelled.
+ * Closes every tab of one pane (the active pane when none is named) that is not pinned, asking
+ * about each document with unsaved edits. Never the tabs of another pane: a pane whose last tab
+ * closes goes away on its own. False when the user cancelled.
  */
 export function closeAllTabs(paneId?: PaneId): Promise<boolean> {
   const layout = workbenchLayout.value
-  return closeTabs(findPane(layout, paneId ?? layout.activePane)?.tabs ?? [])
+  const pane = findPane(layout, paneId ?? layout.activePane)
+  return closeTabs(pane === undefined ? [] : pane.tabs.slice(pinnedCount(pane)))
 }
 
-/** True when the active pane holds at least one tab, which is what Close All would close. */
+/** True when the active pane holds a tab that is not pinned, which is what Close All would close. */
 export function activePaneHasTabs(): boolean {
   const layout = workbenchLayout.value
-  return (findPane(layout, layout.activePane)?.tabs.length ?? 0) > 0
+  const pane = findPane(layout, layout.activePane)
+  return pane !== undefined && pane.tabs.length > pinnedCount(pane)
 }
 
 /** Settles a pending close: save and close, close and discard, or keep the tab open. */

@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import { Check, ChevronsUpDown, Search, X } from '@lucide/vue'
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { Check, ChevronsUpDown, RotateCcw, Search, X } from '@lucide/vue'
+import { computed, nextTick, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { docMeta } from '@/documents/meta'
 import { languageChoices, type LanguageChoice } from '@/editor/codeLanguages'
-import { familyStack } from '@/editor/documentFonts'
+import { familyStack, type FontKind } from '@/editor/documentFonts'
+import ChoiceGroup from '@/components/ChoiceGroup.vue'
+import { openFontPresetsFolder } from '@/features/fontPresets/manage'
+import { activeFontPreset, fontPresetProblem } from '@/features/fontPresets/store'
+import { resolveFontMetrics, type FontDensity, type FontPresetId } from '@/lib/fontPresets'
+import FontPicker from './FontPicker.vue'
+import FontPresetCards from './FontPresetCards.vue'
+import { fontFamilies } from './fontList'
 import { Button } from '@/components/ui/button'
 import {
   Combobox,
@@ -33,7 +40,6 @@ import {
 } from '@/lib/settingsCategories'
 import {
   checkExtension,
-  checkFolderName,
   getSettingFrom,
   SETTING_DEFS,
   type SettingKey,
@@ -56,8 +62,10 @@ import {
   resolvePendingKeybindingChange,
 } from '@/features/keybindings/store'
 import {
+  FONT_OVERRIDE_KEYS,
   isModified,
   pendingSettingChange,
+  requestFontPreset,
   requestResetAllSettings,
   requestResetSetting,
   requestSettingChange,
@@ -138,11 +146,27 @@ function lockOf(key: SettingKey): string | null {
 
 function errorOf(key: SettingKey): string | null {
   const own = refused[key] ?? settingsFileState.problems[key] ?? null
-  return key === 'theme' ? (own ?? themeProblem.value) : own
+  if (key === 'theme') return own ?? themeProblem.value
+  if (key === 'fonts.preset') return own ?? fontPresetProblem.value
+  return own
 }
 
+const DENSITY_CHOICES: readonly { readonly value: FontDensity; readonly label: string }[] = [
+  { value: 'comfort', label: 'Comfort' },
+  { value: 'compact', label: 'Compact' },
+]
+
+/** The active preset record and resolved Comfort/effective font metrics. */
+const activePreset = activeFontPreset
+const fontMetrics = computed(() => resolveFontMetrics(settings.fonts, activePreset.value))
+
 function shownText(key: SettingKey): string {
-  return drafts[key] ?? String(valueOf(key))
+  if (drafts[key] !== undefined) return drafts[key]
+  if (key === 'fonts.size') return String(fontMetrics.value.base.size)
+  if (key === 'fonts.lineHeight') return String(fontMetrics.value.base.lineHeight)
+  if (key === 'fonts.codeSize') return String(fontMetrics.value.base.codeSize)
+  if (key === 'fonts.codeLineHeight') return String(fontMetrics.value.base.codeLineHeight)
+  return String(valueOf(key))
 }
 
 function choiceValue(spec: SettingRowSpec): string {
@@ -211,10 +235,26 @@ function reset(key: SettingKey): void {
   void requestResetSetting(key)
 }
 
+/** Whether any individual font family or typography metric override is currently set. */
+const fontOverridesActive = computed(() => fontMetrics.value.customized)
+
+function chooseFontPreset(preset: FontPresetId): void {
+  for (const key of FONT_OVERRIDE_KEYS) {
+    delete drafts[key]
+    delete refused[key]
+  }
+  revertScale()
+  void requestFontPreset(preset)
+}
+
+function fontDefaultLabel(family: FontKind): string {
+  return `Preset default (${activePreset.value[family].name})`
+}
+
 /** The font stack the sample line under a family field is drawn in: what is typed, then the fallbacks. */
 function sampleStack(spec: SettingRowSpec): string {
   if (spec.control.kind !== 'font') return ''
-  return familyStack(spec.control.family, shownText(spec.key), settings.fonts.body)
+  return familyStack(spec.control.family, shownText(spec.key), activePreset.value)
 }
 
 const HEADING_SCALE = 'fonts.headingScale' as const
@@ -222,7 +262,7 @@ const HEADING_SCALE = 'fonts.headingScale' as const
 const scaleDrafts = reactive<Record<number, string>>({})
 
 function scaleText(index: number): string {
-  return scaleDrafts[index] ?? String(settings.fonts.headingScale[index] ?? '')
+  return scaleDrafts[index] ?? String(fontMetrics.value.base.headingScale[index] ?? '')
 }
 
 function onScaleType(index: number, text: string | number): void {
@@ -236,7 +276,7 @@ function revertScale(): void {
 
 /** Accepts the six sizes together when one is left: the list is checked and written as one value. */
 function acceptScale(): void {
-  const numbers = settings.fonts.headingScale.map((_, index) => {
+  const numbers = fontMetrics.value.base.headingScale.map((_, index) => {
     const text = scaleText(index).trim()
     return text === '' ? undefined : Number(text)
   })
@@ -255,11 +295,13 @@ function onType(key: SettingKey, text: string | number): void {
 
 /** Accepts what was typed when the field is left or Enter is pressed: checked, then written. */
 function accept(spec: SettingRowSpec): void {
-  const key = spec.key
+  acceptKey(spec.key, spec.control.kind === 'number')
+}
+
+function acceptKey(key: SettingKey, numeric: boolean): void {
   const text = drafts[key]
   if (text === undefined) return
-  const raw =
-    spec.control.kind === 'number' ? (text.trim() === '' ? undefined : Number(text)) : text
+  const raw = numeric ? (text.trim() === '' ? undefined : Number(text)) : text
   const checked = SETTING_DEFS[key].check(raw)
   if (!checked.ok) {
     refused[key] = checked.why
@@ -270,49 +312,106 @@ function accept(spec: SettingRowSpec): void {
   set(key, checked.value as never)
 }
 
+/** Scrolls a field to the end of its text, so the file name of a long path shows (not while typing). */
+function showEnd(field: HTMLElement): void {
+  if (field !== document.activeElement) field.scrollLeft = field.scrollWidth
+}
+const vEndVisible = { mounted: showEnd, updated: showEnd }
+
+/** Asks the host for a program with the system's file dialog, then takes it as if it were typed. */
+async function browse(spec: SettingRowSpec): Promise<void> {
+  try {
+    const picked = await (await getHost()).pickExecutable()
+    if (picked === null) return
+    onType(spec.key, picked)
+    accept(spec)
+  } catch {
+    refused[spec.key] = 'The file dialog could not be opened.'
+  }
+}
+
 function revert(key: SettingKey): void {
   delete drafts[key]
   delete refused[key]
 }
 
-const folderDraft = ref('')
-/** The chips, A to Z whatever the case. Shown sorted; the file keeps the order it was written in. */
-const sortedFolders = computed(() =>
-  [...settings.workspace.excludedFolders].sort((a, b) =>
-    a.localeCompare(b, undefined, { sensitivity: 'base' }),
-  ),
-)
-const FOLDERS = 'workspace.excludedFolders' as const
-
-function addFolder(): void {
-  const name = folderDraft.value.trim()
-  if (name === '') return
-  const checked = checkFolderName(name)
-  if (!checked.ok) {
-    refused[FOLDERS] = checked.why
-    return
-  }
-  const list = [...settings.workspace.excludedFolders]
-  if (list.some((have) => have.toLowerCase() === checked.value.toLowerCase())) {
-    refused[FOLDERS] = `${checked.value} is already in the list.`
-    return
-  }
-  const next = SETTING_DEFS[FOLDERS].check([...list, checked.value])
-  if (!next.ok) {
-    refused[FOLDERS] = next.why
-    return
-  }
-  delete refused[FOLDERS]
-  folderDraft.value = ''
-  set(FOLDERS, next.value)
+/** The two keys a paired row holds, with the words that name each field for a screen reader. */
+function pairFields(spec: SettingRowSpec): readonly { key: SettingKey; label: string }[] {
+  if (spec.control.kind !== 'pair') return []
+  return [
+    { key: spec.key, label: spec.control.labels[0] },
+    { key: spec.control.second, label: spec.control.labels[1] },
+  ]
 }
 
-function removeFolder(name: string): void {
-  delete refused[FOLDERS]
+/** Whether either setting of a paired row differs from its default. */
+function pairModified(spec: SettingRowSpec): boolean {
+  return pairFields(spec).some((field) => isModified(field.key))
+}
+
+/** The error shown in a row's heading: a paired row shows its errors under each field instead. */
+function rowError(spec: SettingRowSpec): string | null {
+  return spec.control.kind === 'pair' ? null : errorOf(spec.key)
+}
+
+/** The two lists of names, each drawn as chips with an add field. */
+type NameListKey = 'workspace.excludedFolders' | 'workspace.hiddenNames'
+const nameDrafts = reactive<Record<NameListKey, string>>({
+  'workspace.excludedFolders': '',
+  'workspace.hiddenNames': '',
+})
+
+/** The setting a names row stands for. */
+function nameKey(key: SettingKey): NameListKey {
+  return key === 'workspace.hiddenNames' ? key : 'workspace.excludedFolders'
+}
+
+/** The names a list holds now. */
+function namesOf(key: NameListKey): readonly string[] {
+  return key === 'workspace.hiddenNames'
+    ? settings.workspace.hiddenNames
+    : settings.workspace.excludedFolders
+}
+
+/** The chips, A to Z whatever the case. Shown sorted; the file keeps the order it was written in. */
+function sortedNames(key: NameListKey): string[] {
+  return [...namesOf(key)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+}
+
+function addName(key: NameListKey): void {
+  const name = nameDrafts[key].trim()
+  if (name === '') return
+  const list = [...namesOf(key)]
+  if (list.some((have) => have.toLowerCase() === name.toLowerCase())) {
+    refused[key] = `${name} is already in the list.`
+    return
+  }
+  const next = SETTING_DEFS[key].check([...list, name])
+  if (!next.ok) {
+    refused[key] = next.why
+    return
+  }
+  delete refused[key]
+  nameDrafts[key] = ''
+  set(key, next.value)
+}
+
+function removeName(key: NameListKey, name: string): void {
+  delete refused[key]
   set(
-    FOLDERS,
-    settings.workspace.excludedFolders.filter((have) => have !== name),
+    key,
+    namesOf(key).filter((have) => have !== name),
   )
+}
+
+/** The installed font families the font fields list: null until the first field opens. */
+const fonts = ref<readonly string[] | null>(null)
+
+function loadFonts(): void {
+  if (fonts.value !== null) return
+  void fontFamilies().then((list) => {
+    fonts.value = list
+  })
 }
 
 const EXTENSIONS = 'editor.highlightExtensions' as const
@@ -450,9 +549,51 @@ const askingError = computed(() => {
 })
 
 function answer(choice: 'save' | 'discard' | 'cancel'): void {
-  resolvePendingSettingChange(choice).catch((error: unknown) => {
-    console.error('Could not answer the settings question', error)
-  })
+  void answered(resolvePendingSettingChange(choice), 'settings')
+}
+
+/** The control that last had the keyboard, outside the save first questions. */
+let lastControl: HTMLElement | null = null
+/** The control a question that waits was asked from. */
+let askedFrom: HTMLElement | null = null
+const screen = useTemplateRef<HTMLElement>('screen')
+
+function noteControl(event: FocusEvent): void {
+  const target = event.target
+  if (target instanceof HTMLElement && target.closest('[data-question]') === null)
+    lastControl = target
+}
+
+watch(
+  () => pendingSettingChange.value ?? pendingKeybindingChange.value,
+  (pending) => {
+    if (pending !== null) askedFrom = lastControl
+  },
+  { flush: 'sync' },
+)
+
+/**
+ * Waits for the answer to take effect, then gives the keyboard back to the control that asked. One
+ * that is gone or switched off by then (the card of a deleted preset, a reset button with nothing
+ * left to reset) leaves it on the shown category.
+ */
+async function answered(work: Promise<unknown>, file: string): Promise<void> {
+  try {
+    await work
+  } catch (error) {
+    console.error(`Could not answer the ${file} question`, error)
+    return
+  }
+  // A save that failed keeps its question, and the keyboard stays on it.
+  if (pendingSettingChange.value !== null || pendingKeybindingChange.value !== null) return
+  await nextTick()
+  const asker = askedFrom
+  const usable = asker !== null && asker.isConnected && !asker.matches(':disabled')
+  const target = usable
+    ? asker
+    : (screen.value?.querySelector<HTMLElement>('[data-settings-category][aria-current]') ??
+      screen.value?.querySelector<HTMLElement>('[data-settings-category]'))
+  target?.focus()
 }
 
 /** The question the Keyboard page's changes and the Advanced page's reset share. */
@@ -463,9 +604,7 @@ const askingShortcutsError = computed(() => {
 })
 
 function answerShortcuts(choice: 'save' | 'discard' | 'cancel'): void {
-  resolvePendingKeybindingChange(choice).catch((error: unknown) => {
-    console.error('Could not answer the shortcuts question', error)
-  })
+  void answered(resolvePendingKeybindingChange(choice), 'shortcuts')
 }
 
 /** Which reset the dialog asks about, and whether it is open. */
@@ -504,8 +643,10 @@ function openFile(): void {
 
 <template>
   <div
+    ref="screen"
     class="flex min-h-0 flex-1 flex-col"
     data-settings-view
+    @focusin="noteControl"
   >
     <div
       v-if="bannerHint !== null"
@@ -527,6 +668,7 @@ function openFile(): void {
     </div>
     <SaveFirstQuestion
       v-if="asking !== null"
+      :question="asking"
       file="settings.json"
       :label="askingLabel"
       :error="askingError"
@@ -535,6 +677,7 @@ function openFile(): void {
     />
     <SaveFirstQuestion
       v-if="askingShortcuts !== null"
+      :question="askingShortcuts"
       file="keybindings.json"
       :label="askingShortcuts.label"
       :error="askingShortcutsError"
@@ -544,7 +687,7 @@ function openFile(): void {
     <div class="flex min-h-0 flex-1">
       <nav
         aria-label="Settings groups"
-        class="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-2"
+        class="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto overscroll-none border-r border-border p-2"
       >
         <div class="relative mb-1.5">
           <Search
@@ -556,9 +699,19 @@ function openFile(): void {
             type="search"
             placeholder="Search settings"
             aria-label="Search settings"
-            class="pl-8"
+            class="pr-7 pl-8"
             data-settings-search
           />
+          <button
+            v-if="query !== ''"
+            type="button"
+            aria-label="Clear search settings"
+            class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+            data-settings-search-clear
+            @click="query = ''"
+          >
+            <X class="size-3.5" />
+          </button>
         </div>
         <button
           v-for="item in SETTINGS_CATEGORIES"
@@ -579,7 +732,7 @@ function openFile(): void {
       </nav>
       <section
         :aria-label="heading"
-        class="min-w-0 flex-1 overflow-y-auto p-6"
+        class="min-w-0 flex-1 overflow-y-auto overscroll-none p-6"
         data-settings-panel
       >
         <div class="flex items-center justify-between gap-3">
@@ -602,10 +755,20 @@ function openFile(): void {
               type="search"
               placeholder="Search shortcuts"
               aria-label="Search shortcuts"
-              class="pl-8"
+              class="pr-7 pl-8"
               data-keyboard-search
               @keydown.escape="keyboardQuery = ''"
             />
+            <button
+              v-if="keyboardQuery !== ''"
+              type="button"
+              aria-label="Clear search shortcuts"
+              class="absolute top-1/2 right-1.5 -translate-y-1/2 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+              data-keyboard-search-clear
+              @click="keyboardQuery = ''"
+            >
+              <X class="size-3.5" />
+            </button>
           </div>
         </div>
         <KeyboardPanel
@@ -658,13 +821,46 @@ function openFile(): void {
               :setting-key="spec.key"
               :label="spec.label"
               :description="spec.description"
-              :modified="isModified(spec.key)"
-              :error="errorOf(spec.key)"
+              :modified="spec.control.kind === 'pair' ? pairModified(spec) : isModified(spec.key)"
+              :error="rowError(spec)"
               :locked="lockOf(spec.key)"
+              :field-resets="spec.control.kind === 'pair'"
+              :also-key="spec.control.kind === 'pair' ? spec.control.second : undefined"
+              :stacked="spec.control.kind === 'fontPreset'"
               @reset="reset(spec.key)"
             >
+              <FontPresetCards
+                v-if="spec.control.kind === 'fontPreset'"
+                :model-value="settings.fonts.preset"
+                :customized="fontOverridesActive"
+                :density="settings.fonts.density"
+                @select="chooseFontPreset"
+              />
+              <div
+                v-else-if="spec.control.kind === 'fontDensity'"
+                class="flex flex-col items-end gap-1"
+                data-font-density
+              >
+                <ChoiceGroup
+                  :model-value="settings.fonts.density"
+                  :options="DENSITY_CHOICES"
+                  label="Font density"
+                  item-attr="data-font-density-choice"
+                  @update:model-value="(value: FontDensity) => set('fonts.density', value)"
+                />
+                <p
+                  v-if="settings.fonts.density === 'compact'"
+                  class="text-right text-xs text-muted-foreground"
+                  data-font-density-effective
+                >
+                  Effective: {{ fontMetrics.effective.size }}px /
+                  {{ fontMetrics.effective.lineHeight }} · Code
+                  {{ fontMetrics.effective.codeSize }}px /
+                  {{ fontMetrics.effective.codeLineHeight }}
+                </p>
+              </div>
               <Switch
-                v-if="spec.control.kind === 'switch'"
+                v-else-if="spec.control.kind === 'switch'"
                 :model-value="valueOf(spec.key) === true"
                 :aria-label="spec.label"
                 @update:model-value="(on: boolean) => set(spec.key as 'devtools', on)"
@@ -680,6 +876,33 @@ function openFile(): void {
                 @keydown.enter="accept(spec)"
                 @keydown.esc="revert(spec.key)"
               />
+              <div
+                v-else-if="spec.control.kind === 'text' && spec.control.browse === true"
+                class="flex items-center gap-2"
+              >
+                <Input
+                  v-end-visible
+                  :model-value="shownText(spec.key)"
+                  :placeholder="spec.control.placeholder"
+                  :aria-label="spec.label"
+                  :aria-invalid="refused[spec.key] !== undefined ? true : undefined"
+                  class="min-w-0 flex-1 text-right"
+                  @update:model-value="(text: string | number) => onType(spec.key, text)"
+                  @change="accept(spec)"
+                  @blur="(event: FocusEvent) => showEnd(event.target as HTMLElement)"
+                  @keydown.enter="accept(spec)"
+                  @keydown.esc="revert(spec.key)"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  :aria-label="`Browse for ${spec.label}`"
+                  data-browse
+                  @click="browse(spec)"
+                >
+                  Browse…
+                </Button>
+              </div>
               <Input
                 v-else-if="spec.control.kind === 'text'"
                 :model-value="shownText(spec.key)"
@@ -695,15 +918,16 @@ function openFile(): void {
                 v-else-if="spec.control.kind === 'font'"
                 class="flex flex-col gap-1"
               >
-                <Input
+                <FontPicker
                   :model-value="shownText(spec.key)"
-                  placeholder="Built-in"
-                  :aria-label="spec.label"
-                  :aria-invalid="refused[spec.key] !== undefined ? true : undefined"
-                  @update:model-value="(text: string | number) => onType(spec.key, text)"
-                  @change="accept(spec)"
-                  @keydown.enter="accept(spec)"
-                  @keydown.esc="revert(spec.key)"
+                  :label="spec.label"
+                  :invalid="refused[spec.key] !== undefined"
+                  :fonts="fonts"
+                  :default-label="fontDefaultLabel(spec.control.family)"
+                  @update:model-value="(text: string) => onType(spec.key, text)"
+                  @accept="accept(spec)"
+                  @revert="revert(spec.key)"
+                  @open="loadFonts"
                 />
                 <p
                   class="truncate text-sm text-foreground"
@@ -714,12 +938,61 @@ function openFile(): void {
                 </p>
               </div>
               <div
+                v-else-if="spec.control.kind === 'pair'"
+                class="grid grid-cols-[repeat(2,minmax(4.5rem,1fr))] gap-2"
+                data-setting-pair
+              >
+                <div
+                  v-for="field in pairFields(spec)"
+                  :key="field.key"
+                  class="flex min-w-0 flex-col gap-1"
+                  :data-pair-field="field.key"
+                >
+                  <span class="flex h-6 items-center gap-1 text-xs text-muted-foreground">
+                    {{ field.key === spec.key ? 'Size' : 'Line height' }}
+                    <HoverHint
+                      v-if="isModified(field.key)"
+                      text="Reset to the default"
+                    >
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        :aria-label="`Reset ${field.label}`"
+                        :data-setting-reset="field.key"
+                        @click="reset(field.key)"
+                      >
+                        <RotateCcw />
+                      </Button>
+                    </HoverHint>
+                  </span>
+                  <Input
+                    :model-value="shownText(field.key)"
+                    inputmode="decimal"
+                    :aria-label="field.label"
+                    :aria-invalid="errorOf(field.key) !== null ? true : undefined"
+                    @update:model-value="(text: string | number) => onType(field.key, text)"
+                    @change="acceptKey(field.key, true)"
+                    @keydown.enter="acceptKey(field.key, true)"
+                    @keydown.esc="revert(field.key)"
+                  />
+                  <p
+                    v-if="errorOf(field.key) !== null"
+                    role="alert"
+                    class="text-xs text-destructive"
+                    :data-setting-error="field.key"
+                  >
+                    {{ errorOf(field.key) }}
+                  </p>
+                </div>
+              </div>
+              <div
                 v-else-if="spec.control.kind === 'scale'"
                 class="grid grid-cols-6 gap-1"
                 data-heading-scale
               >
                 <label
-                  v-for="(_, index) in settings.fonts.headingScale"
+                  v-for="(_, index) in fontMetrics.base.headingScale"
                   :key="index"
                   class="flex flex-col items-center gap-0.5 text-xs text-muted-foreground"
                 >
@@ -762,21 +1035,21 @@ function openFile(): void {
               <div
                 v-else-if="spec.control.kind === 'folders'"
                 class="flex flex-col gap-2"
-                data-excluded-folders
+                data-name-list
               >
                 <ul class="flex flex-wrap gap-1">
                   <li
-                    v-for="name in sortedFolders"
+                    v-for="name in sortedNames(nameKey(spec.key))"
                     :key="name"
                     class="flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
-                    data-excluded-chip
+                    data-name-chip
                   >
                     {{ name }}
                     <button
                       type="button"
                       class="cursor-default rounded-sm text-muted-foreground hover:text-foreground"
                       :aria-label="`Remove ${name}`"
-                      @click="removeFolder(name)"
+                      @click="removeName(nameKey(spec.key), name)"
                     >
                       <X class="size-3" />
                     </button>
@@ -784,15 +1057,16 @@ function openFile(): void {
                 </ul>
                 <div class="flex gap-1">
                   <Input
-                    v-model="folderDraft"
-                    placeholder="Add a folder name"
-                    aria-label="Add an excluded folder"
-                    @keydown.enter.prevent="addFolder"
+                    v-model="nameDrafts[nameKey(spec.key)]"
+                    placeholder="Add a name"
+                    :aria-label="`Add to ${spec.label}`"
+                    @keydown.enter.prevent="addName(nameKey(spec.key))"
                   />
                   <Button
                     type="button"
                     variant="outline"
-                    @click="addFolder"
+                    data-name-add
+                    @click="addName(nameKey(spec.key))"
                   >
                     Add
                   </Button>
@@ -802,7 +1076,7 @@ function openFile(): void {
                   type="button"
                   variant="outline"
                   size="sm"
-                  data-excluded-reset
+                  data-name-reset
                   @click="reset(spec.key)"
                 >
                   Reset to built-in list
@@ -1002,6 +1276,28 @@ function openFile(): void {
                 @click="openThemesFolder"
               >
                 Open themes folder
+              </Button>
+            </div>
+          </SettingRow>
+          <SettingRow
+            v-if="showsActions"
+            :setting-key="null"
+            label="font-presets folder"
+            description="Your custom font presets, one .json file each. Add or edit one and this screen follows."
+            :modified="false"
+            :error="null"
+            :locked="null"
+          >
+            <div class="flex justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                class="w-[10.25rem]"
+                data-open-font-presets-folder
+                @click="openFontPresetsFolder"
+              >
+                Open font presets folder
               </Button>
             </div>
           </SettingRow>

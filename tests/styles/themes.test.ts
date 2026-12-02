@@ -57,8 +57,8 @@ function resolveToken(theme: Map<string, string>, name: string): string {
 }
 
 describe('theme files', () => {
-  it('are dark, light and sepia, and no other file sits in the folder', () => {
-    expect([...themes.keys()]).toEqual(['dark', 'light', 'sepia'])
+  it('are the four built-ins, and no other file sits in the folder', () => {
+    expect([...themes.keys()]).toEqual(['dark', 'light', 'monochrome', 'sepia'])
   })
 
   it('define exactly the same tokens in every theme, and exactly the tokens the editor lists', () => {
@@ -78,6 +78,7 @@ describe('theme files', () => {
     expect(schemeOf('dark')).toBe('dark')
     expect(schemeOf('light')).toBe('light')
     expect(schemeOf('sepia')).toBe('light')
+    expect(schemeOf('monochrome')).toBe('dark')
   })
 
   it('map every color token to a Tailwind utility, and every utility to a real token', () => {
@@ -146,8 +147,145 @@ describe.each([...parsed])('%s theme colors', (name, theme) => {
     const active = parseColor(resolveToken(theme, '--tab-active'))
     const sidebar = parseColor(resolveToken(theme, '--sidebar'))
     const editor = parseColor(resolveToken(theme, '--background'))
-    expect(contrast(idle, active)).toBeGreaterThan(1.03)
+    // In a light theme the strip is darker than the page, so the active tab has to stand out clearly.
+    expect(contrast(idle, active)).toBeGreaterThan(schemeOf(name) === 'light' ? 1.2 : 1.3)
     expect(contrast(sidebar, editor)).toBeGreaterThan(1.03)
+  })
+
+  it('have no token for the idle tab: it shows the strip, and the pointer on it shows the accent (ISC-566)', () => {
+    expect(theme.has('--tab-inactive')).toBe(false)
+    const strip = parseColor(resolveToken(theme, '--tabstrip'))
+    const hover = parseColor(resolveToken(theme, '--accent'))
+    const text = parseColor(resolveToken(theme, '--accent-foreground'))
+    // The hovered idle tab must show against the strip, and its text must still read on it.
+    expect(contrast(hover, strip)).toBeGreaterThan(1.05)
+    expect(contrast(text, hover)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('set the strip apart from the content, and keep the separator visible on it (ISC-566)', () => {
+    // Contrast against white falls as a color gets lighter.
+    const white = parseColor('#ffffff')
+    const against = (token: string): number =>
+      contrast(parseColor(resolveToken(theme, token)), white)
+    // A dark theme has a strip lighter than the content; a light one has it darker, so that the
+    // active tab, which is the page color, stands out against it.
+    if (schemeOf(name) === 'light') {
+      expect(against('--tabstrip')).toBeGreaterThan(against('--background'))
+      // And it is darker than the hover color too, so the pointer on an idle tab still shows.
+      expect(against('--tabstrip')).toBeGreaterThan(against('--accent'))
+    } else {
+      expect(against('--tabstrip')).toBeLessThan(against('--background'))
+    }
+    const separator = parseColor(resolveToken(theme, '--tab-separator'))
+    const strip = parseColor(resolveToken(theme, '--tabstrip'))
+    expect(contrast(separator, strip)).toBeGreaterThan(1.2)
+  })
+
+  it('give the striped table rows a color of their own that shows and keeps the text readable (ISC-673)', () => {
+    expect(theme.has('--table-stripe')).toBe(true)
+    expect(colorMapping().get('--color-table-stripe')).toBe('--table-stripe')
+    const stripe = parseColor(resolveToken(theme, '--table-stripe'))
+    const page = parseColor(resolveToken(theme, '--background'))
+    const text = parseColor(resolveToken(theme, '--foreground'))
+    expect(contrast(text, stripe)).toBeGreaterThanOrEqual(4.5)
+    // A tint of the page that is plainly there: the owner found the first one too faint (T29 round 2).
+    expect(resolveToken(theme, '--table-stripe')).not.toBe(resolveToken(theme, '--background'))
+    expect(contrast(stripe, page)).toBeGreaterThanOrEqual(1.08)
+    // It is a quiet fill, not a block: it stays well short of the borders' own weight.
+    expect(contrast(stripe, page)).toBeLessThan(1.25)
+  })
+
+  it('fill the open checkbox with a token of its own, tinted like the page (ISC-742)', () => {
+    expect(theme.has('--checkbox-background')).toBe(true)
+    expect(colorMapping().get('--color-checkbox-background')).toBe('--checkbox-background')
+    const fill = parseColor(resolveToken(theme, '--checkbox-background'))
+    // Near the page: a tint of it, not a block.
+    expect(contrast(fill, parseColor(resolveToken(theme, '--background')))).toBeLessThan(1.35)
+    // Sepia's page is cream, so a white box would stand out as it did before.
+    if (name === 'sepia') expect(contrast(fill, parseColor('#ffffff'))).toBeGreaterThan(1.1)
+    expect(CONTRAST_PAIRS).toContainEqual(['muted-foreground', 'checkbox-background', 3])
+  })
+
+  it('draw the code background apart from the page, and the code and heading text in the foreground (ISC-693, ISC-694, ISC-695)', () => {
+    const page = parseColor(resolveToken(theme, '--background'))
+    const codeBackground = parseColor(resolveToken(theme, '--syntax-code-background'))
+    // Plainly there, as the table stripe is, and still a quiet fill.
+    expect(contrast(codeBackground, page)).toBeGreaterThanOrEqual(1.08)
+    expect(contrast(codeBackground, page)).toBeLessThan(1.25)
+    // Neutral text: the same color as the body text.
+    expect(resolveToken(theme, '--syntax-code')).toBe(resolveToken(theme, '--foreground'))
+    expect(resolveToken(theme, '--syntax-heading')).toBe(resolveToken(theme, '--foreground'))
+    // The pair stays: the code text must read on the code background.
+    const text = parseColor(resolveToken(theme, '--syntax-code'))
+    expect(contrast(text, codeBackground)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('give code a border a little apart from its background: lighter in a dark theme, darker in a light one (ISC-710)', () => {
+    expect(theme.has('--syntax-code-border')).toBe(true)
+    const border = parseColor(resolveToken(theme, '--syntax-code-border'))
+    const fill = parseColor(resolveToken(theme, '--syntax-code-background'))
+    const black = parseColor('#000000')
+    const ratio = contrast(border, fill)
+    expect(ratio).toBeGreaterThanOrEqual(1.15)
+    expect(ratio).toBeLessThan(1.6)
+    // Against black, the lighter color has the larger contrast.
+    const lighter = contrast(border, black) > contrast(fill, black)
+    expect(lighter).toBe(schemeOf(name) === 'dark')
+  })
+
+  it('give the line numbers a strip and a color of their own, quiet and readable (ISC-630, ISC-631)', () => {
+    expect(theme.has('--gutter')).toBe(true)
+    expect(theme.has('--gutter-foreground')).toBe(true)
+    // The utilities of both are mapped to them.
+    expect(colorMapping().get('--color-gutter')).toBe('--gutter')
+    expect(colorMapping().get('--color-gutter-foreground')).toBe('--gutter-foreground')
+    const numbers = parseColor(resolveToken(theme, '--gutter-foreground'))
+    const strip = parseColor(resolveToken(theme, '--gutter'))
+    const page = parseColor(resolveToken(theme, '--background'))
+    const text = parseColor(resolveToken(theme, '--foreground'))
+    expect(contrast(numbers, strip)).toBeGreaterThanOrEqual(4.5)
+    // Muted: not the color of the body text, and well under its contrast.
+    expect(resolveToken(theme, '--gutter-foreground')).not.toBe(resolveToken(theme, '--foreground'))
+    expect(contrast(numbers, strip)).toBeLessThan(contrast(text, page))
+    // The strip has the page's own color: no box behind the numbers (owner, 2026-11-22). The token
+    // stays, so a custom theme can still tint it.
+    expect(resolveToken(theme, '--gutter')).toBe(resolveToken(theme, '--background'))
+  })
+
+  it('give the git names five colors of their own, readable on the sidebar and on its selected row (ISC-655)', () => {
+    for (const token of [
+      'git-added',
+      'git-untracked',
+      'git-conflicted',
+      'git-modified',
+      'git-ignored',
+    ]) {
+      expect(theme.has(`--${token}`), token).toBe(true)
+      // The utility (`text-git-added` and the rest) is mapped to the token.
+      expect(colorMapping().get(`--color-${token}`), token).toBe(`--${token}`)
+      expect(THEME_TOKEN_NAMES.has(token), token).toBe(true)
+    }
+    const on = (token: string, surface: string): number =>
+      contrast(parseColor(resolveToken(theme, token)), parseColor(resolveToken(theme, surface)))
+    for (const surface of ['--sidebar', '--sidebar-accent']) {
+      expect(on('--git-added', surface), `added on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      expect(on('--git-modified', surface), `modified on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      expect(on('--git-ignored', surface), `ignored on ${surface}`).toBeGreaterThanOrEqual(3)
+      expect(on('--git-untracked', surface), `untracked on ${surface}`).toBeGreaterThanOrEqual(4.5)
+      expect(on('--git-conflicted', surface), `conflicted on ${surface}`).toBeGreaterThanOrEqual(
+        4.5,
+      )
+    }
+    // Five different colors, and the ignored one is quieter than the body text of the sidebar.
+    const values = [
+      '--git-added',
+      '--git-untracked',
+      '--git-conflicted',
+      '--git-modified',
+      '--git-ignored',
+    ].map((token) => resolveToken(theme, token))
+    expect(new Set(values).size).toBe(5)
+    expect(on('--git-ignored', '--sidebar')).toBeLessThan(on('--sidebar-foreground', '--sidebar'))
   })
 
   it('give a tooltip its own surface: lighter than the page in a dark theme, the popover color in a light one', () => {
@@ -183,5 +321,21 @@ describe('the Sepia theme (ISC-446)', () => {
     for (const token of ['--warning', '--syntax-keyword', '--syntax-string', '--syntax-comment']) {
       expect(sepia.get(token), token).toMatch(/^(#|oklch\()/)
     }
+  })
+})
+
+describe('the strip under a large file (ISC-892)', () => {
+  it('is amber in every theme, faintly in Monochrome', () => {
+    for (const [name, tokens] of parsed) {
+      const value = resolveToken(tokens, '--warning-strip')
+      const [, chroma, hue] = /^oklch\(\s*[\d.]+\s+([\d.]+)\s+([\d.]+)/.exec(value) ?? []
+      expect(Number(hue), name).toBeGreaterThanOrEqual(55)
+      expect(Number(hue), name).toBeLessThanOrEqual(95)
+      expect(Number(chroma), name).toBeGreaterThanOrEqual(name === 'monochrome' ? 0.04 : 0.1)
+    }
+  })
+
+  it('has its text held to the contrast floor', () => {
+    expect(CONTRAST_PAIRS).toContainEqual(['warning-strip-foreground', 'warning-strip', 4.5])
   })
 })

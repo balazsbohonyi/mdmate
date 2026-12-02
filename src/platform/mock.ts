@@ -1,7 +1,8 @@
 import type { Endings } from '@/lib/endings'
+import { splitColonLine } from '@/lib/lineSuffix'
 import { freeName, nameProblem } from '@/lib/fileNames'
 import type { LinksOnRename } from '@/lib/settings'
-import { checkFolderName, checkPasteFolder } from '@/lib/settingsFile'
+import { checkFolderName, checkPasteFolder, SETTING_DEFS } from '@/lib/settingsFile'
 import { checkThemeName } from '@/lib/themeNames'
 import type {
   AppliedSettings,
@@ -13,16 +14,21 @@ import type {
   WindowControls,
 } from './host'
 import { IDLE_INDEX, type IndexStatus } from './indexStatus'
+import type { WindowGeometry } from './windowGeometry'
 import type { LinkInfo } from './links'
+import { NO_GIT, type FileBranch, type GitReport } from './git'
 import type {
   ClashAnswer,
+  CopyClash,
   CopyReport,
+  DeleteReport,
   DroppedItem,
   FileDragEvent,
   FileKind,
   Moved,
   MovedDocument,
   Point,
+  ReplaceRefusal,
 } from './workspace'
 import { DEMO_IMAGES } from './demoImages'
 import { draftLinkUses, rewriteDraftLinks } from '@/documents/draftLinks'
@@ -39,10 +45,19 @@ import { MAX_SEARCH_HITS, type SearchSummary } from './search'
  * Window controls for the browser. Maximize flips a flag so the title bar's icon can be seen
  * changing under pnpm dev; minimize and close do nothing, since a tab is not a window.
  */
-function mockWindowControls(): WindowControls {
+function mockWindowControls(
+  geometryListeners: ReadonlySet<() => void> = new Set(),
+): WindowControls {
   let maximized = false
   const listeners = new Set<(maximized: boolean) => void>()
   return {
+    onGeometryChange(handler) {
+      const set = geometryListeners as Set<() => void>
+      set.add(handler)
+      return Promise.resolve(() => {
+        set.delete(handler)
+      })
+    },
     minimize() {
       return Promise.resolve()
     },
@@ -84,11 +99,18 @@ function hostError(kind: string, message: string): MockHostError {
 const THEME_MAX_BYTES = 256 * 1024
 
 const themePath = (name: string): string => `${MOCK_THEMES_FOLDER}/${name}.json`
+const fontPresetPath = (name: string): string => `${MOCK_FONT_PRESETS_FOLDER}/${name}.json`
 
 /** The name when Rust would take it, or the error Rust gives for a name that is not a plain one. */
 function requireThemeName(name: string): string {
   const checked = checkThemeName(name)
   if (!checked.ok) throw hostError('invalid', `invalid request: theme name: ${checked.why}`)
+  return checked.value
+}
+
+function requireFontPresetName(name: string): string {
+  const checked = checkThemeName(name)
+  if (!checked.ok) throw hostError('invalid', `invalid request: font preset name: ${checked.why}`)
   return checked.value
 }
 
@@ -113,6 +135,10 @@ export interface MockHost extends Host {
   withoutEvents(run: () => void): void
   /** The session snapshot the page last wrote, or null before the first write. */
   session: string | null
+  /** Every `gitStatus` call, in order. */
+  readonly gitCalls: { readonly root: string; readonly folders: readonly string[] }[]
+  /** Every `gitBranch` call, in order, with the path of the document. */
+  readonly branchCalls: { readonly path: string; readonly known: readonly string[] }[]
   /** Text the page asked to keep because it could not put it back in a tab. */
   readonly recovered: { name: string; text: string }[]
   /** Pretends the user closed the window: asks the page to flush and quit. False when no page listens. */
@@ -142,6 +168,8 @@ export interface MockHost extends Host {
   readonly revealed: string[]
   /** The folders opened in the file manager, in order. */
   readonly openedFolders: string[]
+  /** The paths of every native drag out of the window the page started, in order. */
+  readonly draggedOut: string[][]
   /** Every text the page put on the clipboard, in order. */
   readonly clipboard: string[]
   /** What the host would offer in Open Recent, newest first, with no check that the entries exist. */
@@ -163,7 +191,19 @@ export interface MockHost extends Host {
     /** Every set `settingsApply` accepted, in order. */
     readonly calls: AppliedSettings[]
     devtoolsOpened: number
+    /** Whether the developer tools window is open. A test closes it as its own button would. */
+    devtoolsShown: boolean
+    /** Every level `setZoom` was given, in order. */
+    readonly zooms: number[]
   }
+  /**
+   * The window, as the OS would hold it. `geometry` is what `windowGeometry` answers; set it, or
+   * call `simulateWindowChange`, to act as the user moving or resizing the window. `restored` is
+   * every geometry `restoreWindow` was given, in order.
+   */
+  windowState: { geometry: WindowGeometry | null; readonly restored: WindowGeometry[] }
+  /** Acts as the user moving, resizing or maximising the window: the page hears it. */
+  simulateWindowChange(geometry: WindowGeometry): void
 }
 
 /** Where the mock keeps the draft folders of untitled documents. */
@@ -174,6 +214,8 @@ export const MOCK_SETTINGS_FILE = '/mock-data/settings.json'
 export const MOCK_KEYBINDINGS_FILE = '/mock-data/keybindings.json'
 /** Where the mock keeps the user theme files, as Rust keeps them in the data folder. */
 export const MOCK_THEMES_FOLDER = '/mock-data/themes'
+/** Where the mock keeps the user font preset files, as Rust keeps them in the data folder. */
+export const MOCK_FONT_PRESETS_FOLDER = '/mock-data/font-presets'
 
 /** The files of a draft's `assets` that can be copied: a name and one of the four extensions. */
 const DRAFT_IMAGE = /^[^/\\]+\.(?:png|jpg|gif|webp)$/i
@@ -244,10 +286,13 @@ function mockDescribeLink(files: MockFiles, docPath: string, href: string): Link
   const target = href.trim()
   if (target.startsWith('#')) return { kind: 'anchor', fragment: safeDecode(target.slice(1)) }
   if (/^(https?:\/\/[^/@\\]|mailto:[^/\\])/i.test(target)) return { kind: 'web', url: target }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(target)) return { kind: 'refused', reason: 'scheme' }
-  if (/^[/\\]/.test(target)) return { kind: 'refused', reason: 'absolute' }
   const hash = target.indexOf('#')
-  const rawPath = hash === -1 ? target : target.slice(0, hash)
+  const written = hash === -1 ? target : target.slice(0, hash)
+  const suffix = splitColonLine(written)
+  if (suffix === null && /^[a-z][a-z0-9+.-]*:/i.test(target))
+    return { kind: 'refused', reason: 'scheme' }
+  if (/^[/\\]/.test(target)) return { kind: 'refused', reason: 'absolute' }
+  const rawPath = suffix?.path ?? written
   const fragment = hash === -1 ? null : safeDecode(target.slice(hash + 1))
   if (rawPath === '') return { kind: 'anchor', fragment: fragment ?? '' }
   const parts = docPath.split('/').slice(0, -1)
@@ -261,6 +306,15 @@ function mockDescribeLink(files: MockFiles, docPath: string, href: string): Link
   if (/\.(md|markdown)$/i.test(canonical)) return { kind: 'markdown', path: canonical, fragment }
   if (/\.(png|jpe?g|gif|webp)$/i.test(canonical)) return { kind: 'image', path: canonical }
   return { kind: 'file', path: canonical }
+}
+
+/** The line a target names, read as the guard reads it. */
+function mockLine(href: string): { line: number | null; column: number | null } {
+  const [written = '', fragment = ''] = href.trim().split('#', 2)
+  const suffix = splitColonLine(written)
+  if (suffix !== null) return { line: suffix.line, column: suffix.column }
+  const line = /^l(\d+)(?:-l\d+)?$/i.exec(fragment)?.[1]
+  return { line: line === undefined ? null : Number(line), column: null }
 }
 
 function safeDecode(text: string): string {
@@ -280,6 +334,8 @@ export interface MockHostOptions {
   readonly pick?: () => string[]
   /** What the folder dialog returns each time it is shown. Default: null, as if cancelled. */
   readonly pickFolder?: () => string | null
+  /** What the program dialog returns each time it is shown. Default: null, as if cancelled. */
+  readonly pickExecutable?: () => string | null
   /** Workspace roots the host already has, as if the last run left them. */
   readonly roots?: readonly string[]
   /**
@@ -295,8 +351,44 @@ export interface MockHostOptions {
    * to load.
    */
   readonly images?: Readonly<Record<string, { readonly url: string; readonly bytes: number }>>
+  /**
+   * What git says about a root: the report `gitStatus` answers with, as it is when the call comes.
+   * The mock answers an empty report while the settings it was last given have git off, as Rust
+   * does. Default: an empty report.
+   */
+  readonly git?: (root: string, folders: readonly string[]) => GitReport | Promise<GitReport>
+  /**
+   * The repository above a file and the branch its HEAD names, as `gitBranch` finds them. The mock
+   * leaves the branch out for a repository the page knows, as Rust does. Default: none.
+   */
+  readonly gitHolder?: (path: string) => FileBranch | null
   /** Makes the Recycle Bin unavailable, as on a drive without one: deleting a theme fails and the file stays. */
   readonly noRecycleBin?: boolean
+}
+
+/** The extensions Rust's `fs::kind` calls binary, images aside. */
+const BINARY_NAMES =
+  /\.(o|obj|a|lib|rlib|rmeta|exe|dll|so|dylib|pdb|ilk|class|jar|pyc|wasm|zip|gz|tgz|bz2|xz|7z|rar|pdf|mp3|mp4|mov|avi|mkv|wav|flac|woff2?|ttf|otf|eot)$/i
+/** The images among Rust's binary extensions. An SVG is text. */
+const BINARY_IMAGES = /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i
+const MAX_TEXT_BYTES = 32 * 1024 * 1024
+
+/** Why Rust would not load this file as text, or null. Like `fs::read_document`. */
+function mockRefusal(path: string, raw: string): MockHostError | null {
+  if (mockKindOf(path) === 'image') return null
+  const name = path.split('/').pop() ?? path
+  const binary = (): MockHostError =>
+    hostError('binary-file', `${name} is not a text file, so mdmate cannot open it`)
+  if (BINARY_NAMES.test(path)) return binary()
+  // UTF-8 is at most three bytes for each UTF-16 unit, so a short string needs no encoding.
+  const size = raw.length * 3 > MAX_TEXT_BYTES ? new TextEncoder().encode(raw).length : 0
+  if (size > MAX_TEXT_BYTES) {
+    const shown = (Math.ceil((size * 10) / (1024 * 1024)) / 10).toFixed(1)
+    return hostError('too-large', `${name} is ${shown} MB, larger than the 32 MB mdmate opens`)
+  }
+  // The two UTF-16 byte-order marks, as the mock's text files would hold their bytes.
+  const marked = /^(\u00ff\u00fe|\u00fe\u00ff)/.test(raw)
+  return !marked && raw.slice(0, 8192).includes('\u0000') ? binary() : null
 }
 
 /** What a file opens as, by name. Like Rust's `fs::kind`, and just as small. */
@@ -311,6 +403,18 @@ function mockKindOf(path: string): FileKind {
  * something to open. It mirrors the Rust side: documents get ids, opening a file twice gives the
  * same id, and saves go by id.
  */
+/** The font families the browser mock reports: a few common ones, sorted, each once. */
+export const MOCK_FONT_FAMILIES: readonly string[] = [
+  'Arial',
+  'Cascadia Code',
+  'Consolas',
+  'Georgia',
+  'Inter',
+  'Segoe UI',
+  'Times New Roman',
+  'Verdana',
+]
+
 export function createMockHost(options: MockHostOptions = {}): MockHost {
   const files = new MockFiles(options.files)
   const ids = new Map<string, number>()
@@ -459,10 +563,13 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
   const recycled: { path: string; raw: string }[] = []
   const revealed: string[] = []
   const openedFolders: string[] = []
+  const draggedOut: string[][] = []
   const clipboard: string[] = []
   const pastedImages: { path: string; bytes: Uint8Array }[] = []
   const copiedImages: string[] = []
   const sweeps: number[][] = []
+  const gitCalls: MockHost['gitCalls'] = []
+  const branchCalls: MockHost['branchCalls'] = []
   const runtime: MockHost['runtime'] = {
     calls: [],
     values: {
@@ -470,10 +577,16 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       recentFiles: 10,
       recentFolders: 5,
       excludedFolders: [],
+      gitEnabled: true,
+      gitPath: '',
       devtools: false,
     },
     devtoolsOpened: 0,
+    devtoolsShown: false,
+    zooms: [],
   }
+  const windowState: MockHost['windowState'] = { geometry: null, restored: [] }
+  const geometryListeners = new Set<() => void>()
   const trimmed = (path: string): string => pathKey(path).replace(/\/$/, '')
   const slashes = (path: string): string => path.replaceAll('\\', '/').replace(/\/$/, '')
   const parentOf = (path: string): string => slashes(path).split('/').slice(0, -1).join('/')
@@ -523,6 +636,28 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     if (!exists(path)) throw hostError('not-found', `${path} does not exist`)
   }
 
+  /** True when `path` is a workspace folder or has one below it. */
+  function takesRoot(path: string): boolean {
+    const at = trimmed(path)
+    return roots.some((root) => trimmed(root) === at || trimmed(root).startsWith(`${at}/`))
+  }
+
+  /** A change to `path` would take a workspace folder along, like Rust's `refuse_holder`. */
+  function refuseHolder(path: string): void {
+    if (takesRoot(path)) throw hostError('invalid', `${path} holds a workspace folder`)
+  }
+
+  /** Why `source` cannot replace `target`, like Rust's `replace_refusal`. The mock has no links. */
+  function replaceRefusal(source: string, target: string): ReplaceRefusal | undefined {
+    const isFolder = files.isFolder(source)
+    if (files.isFolder(target) !== isFolder) {
+      return isFolder ? 'folder-onto-file' : 'file-onto-folder'
+    }
+    if (!isFolder || !takesRoot(target)) return undefined
+    const isRoot = roots.some((root) => trimmed(root) === trimmed(target))
+    return isRoot ? 'workspace-folder' : 'holds-workspace-folder'
+  }
+
   function folderInRoot(path: string): void {
     if (!insideRoot(path)) throw hostError('not-allowed', `access to ${path} is not allowed`)
     if (!files.isFolder(path)) throw hostError('invalid', `${path} is not a folder`)
@@ -569,6 +704,7 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     entryInRoot(path)
     const target = `${parentOf(path)}/${newName}`
     if (slashes(target) === slashes(path)) return null
+    refuseHolder(path)
     if (exists(target) && trimmed(target) !== trimmed(path)) {
       throw hostError('exists', `${newName} already exists`)
     }
@@ -585,6 +721,7 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     }
     const target = `${slashes(into)}/${nameOf(path)}`
     if (slashes(target) === slashes(path)) return null
+    refuseHolder(path)
     if (exists(target)) throw hostError('exists', `${nameOf(path)} already exists`)
     return target
   }
@@ -743,6 +880,7 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     recycled,
     revealed,
     openedFolders,
+    draggedOut,
     clipboard,
     recent,
     saveDialogs,
@@ -750,6 +888,8 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     copiedImages,
     sweeps,
     runtime,
+    gitCalls,
+    branchCalls,
     files,
     openDocuments() {
       return new Map([...open].map(([id, doc]) => [id, doc.path]))
@@ -780,7 +920,12 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
         case 'anchor':
           return Promise.resolve({ kind: 'anchor', fragment: info.fragment })
         case 'markdown':
-          return Promise.resolve({ kind: 'document', path: info.path, fragment: info.fragment })
+          return Promise.resolve({
+            kind: 'document',
+            path: info.path,
+            fragment: info.fragment,
+            ...mockLine(href),
+          })
         case 'web':
           host.opened.push(info.url)
           return Promise.resolve({ kind: 'opened' })
@@ -788,6 +933,15 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
           host.opened.push(info.path)
           return Promise.resolve({ kind: 'opened' })
         case 'file':
+          // A text file with a line is read in a tab, as in Rust.
+          if (mockLine(href).line !== null && !/\.(pdf|zip|exe|mp3|mp4)$/i.test(info.path)) {
+            return Promise.resolve({
+              kind: 'document',
+              path: info.path,
+              fragment: safeDecode(href.split('#', 2)[1] ?? '') || null,
+              ...mockLine(href),
+            })
+          }
           if (!confirmed) {
             return Promise.reject(
               hostError('needs-confirmation', `opening ${info.path} needs a confirmation first`),
@@ -1170,6 +1324,75 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
         openedFolders.push(MOCK_THEMES_FOLDER)
       })
     },
+    fontPresetsRead() {
+      return attempt(() => {
+        const listed = files.listDir(MOCK_FONT_PRESETS_FOLDER) ?? []
+        return listed
+          .filter((entry) => entry.kind === 'file' && entry.name.endsWith('.json'))
+          .map((entry) => entry.name.slice(0, -'.json'.length))
+          .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+          .slice(0, 200)
+          .map((name) => {
+            const named = checkThemeName(name)
+            if (!named.ok) return { name, text: null, error: named.why }
+            const text = files.read(fontPresetPath(name)) ?? ''
+            return text.length > THEME_MAX_BYTES
+              ? { name, text: null, error: 'it is larger than 256 KB' }
+              : { name, text, error: null }
+          })
+      })
+    },
+    fontPresetRead(name) {
+      return attempt(() => {
+        const path = fontPresetPath(requireFontPresetName(name))
+        return files.read(path) ?? null
+      })
+    },
+    fontPresetWrite(name, text, create) {
+      return attempt(() => {
+        const path = fontPresetPath(requireFontPresetName(name))
+        if (text.length > THEME_MAX_BYTES)
+          throw hostError('invalid', `${name}.json would be larger than 256 KB`)
+        const exists = files.has(path)
+        if (create && exists) throw hostError('exists', `${name}.json already exists`)
+        if (!create && !exists) throw hostError('not-found', `${name}.json was not found`)
+        files.write(path, text)
+      })
+    },
+    fontPresetRename(from, to) {
+      return attempt(() => {
+        const source = fontPresetPath(requireFontPresetName(from))
+        const target = fontPresetPath(requireFontPresetName(to))
+        if (!files.has(source)) throw hostError('not-found', `${from}.json was not found`)
+        if (from === to) return
+        if (files.has(target) && from.toLowerCase() !== to.toLowerCase())
+          throw hostError('exists', `${to}.json already exists`)
+        files.move(source, target)
+      })
+    },
+    fontPresetDelete(name) {
+      return attempt(() => {
+        const path = fontPresetPath(requireFontPresetName(name))
+        if (!files.has(path)) throw hostError('not-found', `${name}.json was not found`)
+        if (options.noRecycleBin === true)
+          throw hostError('io', 'There is no Recycle Bin for this drive.')
+        recycled.push(...files.remove(path))
+      })
+    },
+    watchFontPresets(onChange) {
+      const prefix = `${pathKey(MOCK_FONT_PRESETS_FOLDER)}/`
+      return Promise.resolve(
+        files.onChange((path) => {
+          if (pathKey(path).startsWith(prefix)) onChange()
+        }),
+      )
+    },
+    fontPresetsFolderOpen() {
+      return attempt(() => {
+        files.mkdir(MOCK_FONT_PRESETS_FOLDER)
+        openedFolders.push(MOCK_FONT_PRESETS_FOLDER)
+      })
+    },
     settingsApply(values) {
       return attempt(() => {
         // Rust checks again with the same rules and applies all of it or none of it.
@@ -1180,7 +1403,11 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
           throw hostError('invalid', 'recent: use a number from 0 to 50')
         if (values.excludedFolders.some((name) => !checkFolderName(name).ok))
           throw hostError('invalid', 'workspace.excludedFolders: use a folder name, not a path')
-        runtime.values = { ...values, pasteFolder: folder.value }
+        const gitPath = SETTING_DEFS['git.path'].check(values.gitPath)
+        if (!gitPath.ok) throw hostError('invalid', `git.path: ${gitPath.why}`)
+        // Turning the setting off closes the window.
+        if (runtime.values.devtools && !values.devtools) runtime.devtoolsShown = false
+        runtime.values = { ...values, pasteFolder: folder.value, gitPath: gitPath.value }
         runtime.calls.push(runtime.values)
         // Lowering a limit shows at once.
         recent.files.length = Math.min(recent.files.length, values.recentFiles)
@@ -1192,7 +1419,16 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
         if (!runtime.values.devtools)
           throw hostError('not-allowed', 'the developer tools while the setting is off')
         runtime.devtoolsOpened += 1
+        runtime.devtoolsShown = true
       })
+    },
+    devtoolsClose() {
+      return attempt(() => {
+        runtime.devtoolsShown = false
+      })
+    },
+    devtoolsShown() {
+      return attempt(() => runtime.devtoolsShown)
     },
     rewritePlan(path, change, buffers, onProgress) {
       return planRewrite(path, change, buffers, onProgress)
@@ -1211,11 +1447,41 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     quickOpenQuery(query, limit) {
       return Promise.resolve(mockQuickOpen(files.paths(), roots, query, limit))
     },
-    deleteEntry(path) {
-      return attempt(() => {
-        entryInRoot(path)
-        recycled.push(...files.remove(path))
+    deleteEntries(paths, onProgress) {
+      return attempt((): DeleteReport => {
+        const kept: DeleteReport['kept'][number][] = []
+        // Every path is checked before the first is removed.
+        const targets = paths.filter((path) => {
+          if (insideRoot(path) && !exists(path)) {
+            kept.push({ path, reason: 'the file or folder was not found', cancelled: false })
+            return false
+          }
+          entryInRoot(path)
+          refuseHolder(path)
+          return true
+        })
+        onProgress({ phase: 'counting', percent: null })
+        onProgress({ phase: 'moving' })
+        for (const path of targets) recycled.push(...files.remove(path))
+        return { deleted: targets, kept, destroyed: [], cancelled: false }
       })
+    },
+    deletePermanently(paths, onProgress) {
+      return attempt((): DeleteReport => {
+        // Every path is checked before the first is removed.
+        for (const path of paths) {
+          entryInRoot(path)
+          refuseHolder(path)
+        }
+        onProgress({ phase: 'counting', percent: null })
+        onProgress({ phase: 'removing', percent: 100 })
+        for (const path of paths) files.remove(path)
+        return { deleted: [...paths], kept: [], destroyed: [], cancelled: false }
+      })
+    },
+    deleteCancel() {
+      // A delete of the mock is over at once, so there is nothing to stop.
+      return Promise.resolve()
     },
     revealEntry(path) {
       return attempt(() => {
@@ -1225,6 +1491,34 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
           throw hostError('not-allowed', `access to ${path} is not allowed`)
         }
         revealed.push(path)
+      })
+    },
+    gitStatus(root, folders) {
+      if (!insideRoot(root))
+        return Promise.reject(hostError('not-allowed', `access to ${root} is not allowed`))
+      gitCalls.push({ root, folders: [...folders] })
+      if (!runtime.values.gitEnabled || options.git === undefined) return Promise.resolve(NO_GIT)
+      return Promise.resolve(options.git(root, folders))
+    },
+    gitBranch(id, known) {
+      const path = open.get(id)?.path
+      if (path === undefined || path === '') return Promise.resolve(null)
+      branchCalls.push({ path, known: [...known] })
+      const found = runtime.values.gitEnabled ? (options.gitHolder?.(path) ?? null) : null
+      if (found === null || !known.includes(found.repo)) return Promise.resolve(found)
+      return Promise.resolve({ repo: found.repo, branch: null })
+    },
+    listFontFamilies() {
+      // A short fixed list stands in for the system's fonts in a browser tab.
+      return Promise.resolve(MOCK_FONT_FAMILIES)
+    },
+    dragOut(paths) {
+      return attempt(() => {
+        // Rust refuses the whole drag for one path outside a workspace folder.
+        if (paths.length === 0) throw hostError('invalid', 'nothing to drag')
+        for (const path of paths) entryInRoot(path)
+        draggedOut.push([...paths])
+        return true
       })
     },
     showFolder(path) {
@@ -1326,6 +1620,8 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       if (request.text !== undefined) return Promise.resolve(mockOutline(request.id, request.text))
       const file = request.path === undefined ? undefined : files.read(request.path)
       if (file === undefined) return Promise.reject(new Error('That file is not open.'))
+      const refused = mockRefusal(request.path ?? '', file)
+      if (refused !== null) return Promise.reject(refused)
       return Promise.resolve(mockOutline(request.id, file))
     },
     writeClipboard(text) {
@@ -1336,7 +1632,14 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       return attempt(() => {
         folderInRoot(into)
         requireDropped(paths)
-        return paths.map(nameOf).filter((name) => exists(`${slashes(into)}/${name}`))
+        return paths.flatMap((source): CopyClash[] => {
+          const name = nameOf(source)
+          const target = `${slashes(into)}/${name}`
+          if (!exists(target)) return []
+          const kept = !exists(source) || trimmed(target) === trimmed(source)
+          const refusal = kept ? undefined : replaceRefusal(source, target)
+          return [refusal === undefined ? { name } : { name, refusal }]
+        })
       })
     },
     copyDropped(into, paths, answers: readonly ClashAnswer[]) {
@@ -1369,8 +1672,12 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
               const free = freeName(name, isFolder, (item) => exists(`${slashes(into)}/${item}`))
               target = `${slashes(into)}/${free}`
             } else {
-              if (files.isFolder(target) !== isFolder) {
-                failed.push({ name, message: 'a file and a folder cannot replace each other' })
+              const refusal = replaceRefusal(source, target)
+              if (refusal !== undefined) {
+                const message = refusal.endsWith('workspace-folder')
+                  ? `${target} holds a workspace folder`
+                  : 'a file and a folder cannot replace each other'
+                failed.push({ name, message })
                 continue
               }
               recycled.push(...files.remove(target))
@@ -1429,7 +1736,24 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     showWindow() {
       return Promise.resolve()
     },
-    windowControls: mockWindowControls(),
+    windowState,
+    windowGeometry() {
+      return Promise.resolve(windowState.geometry)
+    },
+    restoreWindow(geometry) {
+      windowState.restored.push(geometry)
+      windowState.geometry = geometry
+      return Promise.resolve()
+    },
+    simulateWindowChange(geometry) {
+      windowState.geometry = geometry
+      for (const listener of [...geometryListeners]) listener()
+    },
+    setZoom(percent) {
+      runtime.zooms.push(percent)
+      return Promise.resolve()
+    },
+    windowControls: mockWindowControls(geometryListeners),
     assetUrl(path) {
       const listed = options.images?.[files.canonicalPath(path) ?? path]
       if (listed !== undefined) return listed.url
@@ -1453,12 +1777,18 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     pickFiles() {
       return Promise.resolve(options.pick?.() ?? [])
     },
+    pickExecutable() {
+      return Promise.resolve(options.pickExecutable?.() ?? null)
+    },
     openFile(path, rememberIt): Promise<OpenedFile> {
       const raw = files.read(path)
       const canonical = files.canonicalPath(path)
       if (raw === undefined || canonical === undefined) {
         return Promise.reject(hostError('not-found', `${path} does not exist`))
       }
+      // Like Rust, the content is judged before the path is looked up, open or not.
+      const refused = mockRefusal(canonical, raw)
+      if (refused !== null) return Promise.reject(refused)
       const key = canonical.toLowerCase()
       let id = ids.get(key)
       if (id === undefined) {
@@ -1477,6 +1807,17 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       const doc: Open = { path: canonical, readOnly, known: mockHash(raw), reported: null }
       open.set(id, doc)
       return Promise.resolve(describe(id, doc, raw))
+    },
+    heldDocument(path) {
+      const raw = files.read(path)
+      const canonical = files.canonicalPath(path)
+      if (raw === undefined || canonical === undefined) {
+        return Promise.reject(hostError('not-found', `${path} does not exist`))
+      }
+      const id = ids.get(canonical.toLowerCase())
+      if (id === undefined || !open.has(id)) return Promise.resolve(null)
+      const refused = mockRefusal(canonical, raw)?.message ?? null
+      return Promise.resolve({ id, hash: mockHash(raw), refused })
     },
     newUntitled(number) {
       if ([...draftNumbers.values()].includes(number)) {
@@ -1517,7 +1858,16 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       }
       const canonical = files.canonicalPath(target) ?? target
       const key = canonical.toLowerCase()
-      if (key === doc?.path.toLowerCase()) {
+      const own = key === doc?.path.toLowerCase()
+      if (!own && (BINARY_NAMES.test(target) || BINARY_IMAGES.test(target))) {
+        return Promise.reject(
+          hostError(
+            'invalid',
+            `invalid request: mdmate could not open ${nameOf(target)} again; choose another file ending`,
+          ),
+        )
+      }
+      if (own) {
         // The document's own file: an ordinary save, and an unwritable original is never replaced.
         if (doc.readOnly !== null) {
           return Promise.reject(
@@ -1668,10 +2018,26 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       if (raw === undefined) {
         return Promise.reject(hostError('not-found', `${doc.path} does not exist`))
       }
+      const refused = mockRefusal(doc.path, raw)
+      if (refused !== null) return Promise.reject(refused)
       doc.known = mockHash(raw)
       doc.reported = null
       doc.readOnly = files.isUnsupported(doc.path) ? 'unsupported-encoding' : null
       return Promise.resolve(describe(id, doc, raw))
+    },
+    keepOverDisk(id) {
+      const doc = open.get(id)
+      if (doc === undefined) return Promise.reject(hostError('not-open', `no open document ${id}`))
+      const raw = files.read(doc.path)
+      if (raw === undefined) {
+        return Promise.reject(hostError('not-found', `${doc.path} does not exist`))
+      }
+      if (mockRefusal(doc.path, raw) === null) {
+        return Promise.reject(hostError('invalid', 'invalid request: the file can be loaded'))
+      }
+      doc.known = mockHash(raw)
+      doc.reported = null
+      return Promise.resolve(doc.known)
     },
     watchChanges(onChange) {
       listener = onChange
@@ -1691,6 +2057,12 @@ const DEMO_FILES: Readonly<Record<string, string>> = {
   '/demo/crlf.md': '# Windows file\r\n\r\nEvery line here ends in CRLF.\r\nSo does this one.\r\n',
   '/demo/mixed.md': 'LF line\nCRLF line\r\nold Mac line\rlast line\n',
   '/demo/roadmap.md': '# Roadmap\n\n1. Documents\n2. Preview\n3. Links\n',
+  // Names the tree hides by default (workspace.hiddenNames), and two dotfiles it keeps.
+  '/demo/.git/config': '[core]\n',
+  '/demo/.idea/workspace.xml': '<project/>',
+  '/demo/Thumbs.db': 'thumbs',
+  '/demo/.gitignore': 'dist\n',
+  '/demo/.github/ci.yml': 'name: ci\n',
   // Not Markdown, and one level down: they give the sidebar something to dim and to open.
   '/demo/docs/guide.md': '# Guide\n\nA file in a folder.\n',
   '/demo/docs/todo.txt': 'buy milk\n',
@@ -1720,4 +2092,21 @@ export const mockHost: MockHost = createMockHost({
     return path === undefined ? [] : [path]
   },
   pickFolder: () => '/demo',
+  // A made-up status, so the colors of the tree show under pnpm dev.
+  git: (root) =>
+    root === '/demo'
+      ? {
+          repos: ['/demo'],
+          branches: ['main'],
+          entries: [
+            { repo: 0, path: '/demo/README.md', status: 'modified', folder: false },
+            { repo: 0, path: '/demo/notes.md', status: 'untracked', folder: false },
+            { repo: 0, path: '/demo/roadmap.md', status: 'conflicted', folder: false },
+            { repo: 0, path: '/demo/docs/guide.md', status: 'modified', folder: false },
+            { repo: 0, path: '/demo/docs/todo.txt', status: 'ignored', folder: false },
+            { repo: 0, path: '/demo/docs/logo.png', status: 'added', folder: false },
+          ],
+        }
+      : { repos: [], branches: [], entries: [] },
+  gitHolder: (path) => (path.startsWith('/demo/') ? { repo: '/demo', branch: 'main' } : null),
 })

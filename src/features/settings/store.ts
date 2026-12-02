@@ -7,9 +7,11 @@ import {
   revertDocument,
   saveDocument,
 } from '@/documents/store'
-import { updateDocumentFonts } from '@/editor/documentFonts'
 import { updateContentWidth } from '@/editor/documentWidth'
 import { refreshSourceLanguages } from '@/editor/sourceLanguage'
+import { refreshLineNumbers } from '@/editor/lineNumbers'
+import { refreshMinimap } from '@/editor/minimap'
+import { refreshStickyHeadings } from '@/editor/stickyHeadings'
 import { refreshWordWrap } from '@/editor/wordWrap'
 import type { FileTemplate } from '@/lib/fileTemplate'
 import {
@@ -29,12 +31,15 @@ import {
   type SettingKey,
   type SettingValueMap,
 } from '@/lib/settingsFile'
+import { activeFontPreset, applyCurrentFontPreset } from '@/features/fontPresets/store'
+import type { FontPresetId } from '@/lib/fontPresets'
 import { cloneSettings, DEFAULT_SETTINGS, settings } from '@/lib/settings'
 import { applyCurrentTheme } from '@/features/themes/store'
 import { getHost } from '@/platform'
 import type { AppliedSettings } from '@/platform/host'
 import { reportError, reportWarning } from '@/shell/toasts'
 import { settingsTemplate } from './templates'
+import { updateZoom } from './zoomApply'
 
 /**
  * `settings.json` as the page lives with it. The file is the source of truth: this module reads it
@@ -77,6 +82,8 @@ function runtimeValues(): AppliedSettings {
     recentFiles: settings.recent.files,
     recentFolders: settings.recent.folders,
     excludedFolders: [...settings.workspace.excludedFolders],
+    gitEnabled: settings.git.enabled,
+    gitPath: settings.git.path,
     devtools: settings.devtools,
   }
 }
@@ -109,10 +116,12 @@ function assignSettings(next: typeof settings): void {
   Object.assign(settings.editor, next.editor)
   Object.assign(settings.images, next.images)
   Object.assign(settings.links, next.links)
-  Object.assign(settings.files, next.files)
   Object.assign(settings.recent, next.recent)
   Object.assign(settings.themes, next.themes)
+  Object.assign(settings.git, next.git)
+  Object.assign(settings.view, next.view)
   settings.workspace.excludedFolders = next.workspace.excludedFolders
+  settings.workspace.hiddenNames = next.workspace.hiddenNames
   settings.devtools = next.devtools
 }
 
@@ -154,10 +163,20 @@ export function applySettingsText(text: string | null): void {
   for (const [key, checked] of parsed.present) if (!checked.ok) problems[key] = checked.why
   settingsFileState.problems = problems
   const wrapped = settings.editor.wordWrap
+  const numbered = settings.editor.lineNumbers
+  const sticky = settings.editor.stickyHeadings
+  const mapped = settings.editor.minimap
   assignSettings(settingsAfter(settings, parsed))
+  if (settings.editor.minimap !== mapped) refreshMinimap()
+  // The sticky headings end where the minimap begins, so they are asked again with it.
+  if (settings.editor.stickyHeadings !== sticky || settings.editor.minimap !== mapped) {
+    refreshStickyHeadings()
+  }
   if (settings.editor.wordWrap !== wrapped) refreshWordWrap()
-  updateDocumentFonts()
+  if (settings.editor.lineNumbers !== numbered) refreshLineNumbers()
+  applyCurrentFontPreset()
   updateContentWidth()
+  updateZoom()
   refreshSourceLanguages()
   applyCurrentTheme()
   pushRuntime()
@@ -214,6 +233,35 @@ export function settledSettings(): Promise<void> {
  * the command, a row's reset, an answered question), so they agree. Turning the limit off, or
  * changing anything else, leaves word wrap alone, and a hand edit of the file is never rewritten.
  */
+/** Every individual font and typography metric key cleared when a preset is selected. */
+export const FONT_OVERRIDE_KEYS = [
+  'fonts.heading',
+  'fonts.body',
+  'fonts.code',
+  'fonts.size',
+  'fonts.lineHeight',
+  'fonts.codeSize',
+  'fonts.codeLineHeight',
+  'fonts.headingScale',
+] as const
+
+function matchesActivePresetMetric(key: SettingKey, value: unknown): boolean {
+  if (value === null) return false
+  const preset = activeFontPreset.value
+  if (key === 'fonts.size') return value === preset.size
+  if (key === 'fonts.lineHeight') return value === preset.lineHeight
+  if (key === 'fonts.codeSize') return value === preset.codeSize
+  if (key === 'fonts.codeLineHeight') return value === preset.codeLineHeight
+  if (key === 'fonts.headingScale') {
+    return (
+      Array.isArray(value) &&
+      value.length === preset.headingScale.length &&
+      value.every((item, i) => item === preset.headingScale[i])
+    )
+  }
+  return false
+}
+
 export function changeSetting<K extends SettingKey>(
   key: K,
   value: SettingValueMap[K],
@@ -224,12 +272,15 @@ export function changeSetting<K extends SettingKey>(
     reportWarning(`${key}: ${checked.why}`)
     return Promise.resolve(false)
   }
-  const needsWrap = key === 'editor.limitContentWidth' && checked.value === true
+  const normalized = matchesActivePresetMetric(key, checked.value)
+    ? (null as SettingValueMap[K])
+    : checked.value
+  const needsWrap = key === 'editor.limitContentWidth' && normalized === true
   return writeSettings((current, template) => {
     const edited = editSettingsText(
       current,
       def.path,
-      def.equals(checked.value, def.default) ? undefined : checked.value,
+      def.equals(normalized, def.default) ? undefined : normalized,
       'settings.json',
       template,
     )
@@ -242,6 +293,39 @@ export function changeSetting<K extends SettingKey>(
       'settings.json',
       template,
     )
+  })
+}
+
+/**
+ * Applies a font preset and clears all individual font and size overrides in one atomic write, so
+ * the chosen preset's families and typography metrics take effect immediately.
+ */
+export function applyFontPreset(preset: FontPresetId): Promise<boolean> {
+  const def = SETTING_DEFS['fonts.preset']
+  const checked = def.check(preset)
+  if (!checked.ok) {
+    reportWarning(`fonts.preset: ${checked.why}`)
+    return Promise.resolve(false)
+  }
+  return writeSettings((current, template) => {
+    let edited = editSettingsText(
+      current,
+      def.path,
+      def.equals(checked.value, def.default) ? undefined : checked.value,
+      'settings.json',
+      template,
+    )
+    for (const key of FONT_OVERRIDE_KEYS) {
+      if (!edited.ok) return edited
+      edited = editSettingsText(
+        edited.text,
+        SETTING_DEFS[key].path,
+        undefined,
+        'settings.json',
+        template,
+      )
+    }
+    return edited
   })
 }
 
@@ -297,6 +381,12 @@ export interface PendingSettingChange {
   /** The key to change, or null for a reset of every setting. */
   readonly key: SettingKey | null
   readonly value: unknown
+  /** When true with `key === 'fonts.preset'`, also clears individual heading/body/code overrides. */
+  readonly clearFontOverrides?: true
+  /** Work that writes the change itself, done once the question is answered. */
+  readonly run?: () => Promise<unknown>
+  /** Work that follows the change once it is written. Cancel drops it. */
+  readonly after?: () => Promise<unknown>
   /** The document of the tab that holds the edits. */
   readonly docId: number
 }
@@ -366,9 +456,45 @@ async function unsavedSettingsDocument(): Promise<number | undefined> {
 export async function requestSettingChange<K extends SettingKey>(
   key: K,
   value: SettingValueMap[K],
+  after?: () => Promise<unknown>,
 ): Promise<boolean> {
-  if (await holdForUnsavedEdits((docId) => ({ key, value, docId }))) return false
-  return changeSetting(key, value)
+  const held = await holdForUnsavedEdits((docId) => ({
+    key,
+    value,
+    docId,
+    ...(after === undefined ? {} : { after }),
+  }))
+  if (held) return false
+  const written = await changeSetting(key, value)
+  if (written) await after?.()
+  return written
+}
+
+/** Applies a font preset from the screen, asking first when the `settings.json` tab has unsaved edits. */
+export async function requestFontPreset(preset: FontPresetId): Promise<boolean> {
+  if (
+    await holdForUnsavedEdits((docId) => ({
+      key: 'fonts.preset',
+      value: preset,
+      clearFontOverrides: true,
+      docId,
+    }))
+  ) {
+    return false
+  }
+  return applyFontPreset(preset)
+}
+
+/**
+ * Holds work on the file of the preset in use, which then points `fonts.preset` elsewhere, while the
+ * `settings.json` tab has unsaved edits. The file is not touched before the question is answered, so
+ * Cancel leaves the file and the setting in step. Resolves to whether the work must wait.
+ */
+export function holdPresetFileWork(
+  next: FontPresetId,
+  run: () => Promise<unknown>,
+): Promise<boolean> {
+  return holdForUnsavedEdits((docId) => ({ key: 'fonts.preset', value: next, run, docId }))
 }
 
 /** The same for a reset of every setting, which the Advanced page asks for after a confirmation. */
@@ -431,8 +557,14 @@ export async function resolvePendingSettingChange(
       : await revertDocument(pending.docId)
   if (!ready) return
   pendingSettingChange.value = null
-  if (pending.key === null) await resetAllSettings()
-  else await changeSetting(pending.key, pending.value as never)
+  if (pending.run !== undefined) {
+    // The work asks which preset is in use, which the saved file may just have changed.
+    await onDiskChange()
+    await pending.run()
+  } else if (pending.key === null) await resetAllSettings()
+  else if (pending.key === 'fonts.preset' && pending.clearFontOverrides === true) {
+    await applyFontPreset(pending.value as FontPresetId)
+  } else if (await changeSetting(pending.key, pending.value as never)) await pending.after?.()
 }
 
 /** Whether a key currently differs from its default. */

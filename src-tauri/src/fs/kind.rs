@@ -1,8 +1,9 @@
 //! What kind of file a path is, decided once here so the page never guesses from a name.
 //!
 //! Markdown opens in the live editor, an image opens in an image tab, and every other file opens
-//! as plain source. A file the app cannot decode as text opens read-only through the usual
-//! document rules, so there is no sniff here: the extension alone picks the tab.
+//! as plain source. The extension alone picks the tab. Whether a file may be opened as text at all
+//! is judged by its extension and then by its first bytes (see [`looks_binary`]); one in an
+//! encoding the app does not write opens read-only through the usual document rules.
 
 use serde::Serialize;
 use std::path::Path;
@@ -56,6 +57,19 @@ fn is_one_of(path: &Path, list: &[&str]) -> bool {
     path.extension()
         .and_then(|extension| extension.to_str())
         .is_some_and(|extension| list.iter().any(|name| name.eq_ignore_ascii_case(extension)))
+}
+
+/// How much of a file is read before it is called binary.
+pub(crate) const SNIFF: usize = 8192;
+
+/// Whether the text starts with the byte-order mark of either UTF-16.
+pub(crate) fn has_utf16_mark(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\xFF\xFE") || bytes.starts_with(b"\xFE\xFF")
+}
+
+/// A NUL in the start of a file that carries no UTF-16 mark.
+pub(crate) fn looks_binary(head: &[u8]) -> bool {
+    head.contains(&0) && !has_utf16_mark(head)
 }
 
 /// The kind a file opens as, by its extension.

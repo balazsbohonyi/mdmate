@@ -40,6 +40,9 @@ export const THEME_TOKEN_USAGE: Readonly<Record<string, string>> = {
     'Text on a solid destructive fill: the close-window button when you point at it, and the red bubble that says a file name is not allowed, for example because it already exists.',
   warning:
     'A hint that is not an error: contrast warnings under a color here, and the note that a keyboard shortcut is already taken.',
+  'warning-strip':
+    'The fill of the strip at the foot of a pane that shows a large Markdown file as its source.',
+  'warning-strip-foreground': 'The text on that strip.',
   success: 'Good news: the "In use" badge on the theme that is in use.',
   border:
     'Lines: borders of panels and fields, separators in menus, table and code block outlines, and the horizontal rule in a document.',
@@ -55,15 +58,27 @@ export const THEME_TOKEN_USAGE: Readonly<Record<string, string>> = {
     'The highlight of a row in the sidebar: the selected file, a hovered row, and the folder you are dragging onto.',
   'sidebar-accent-foreground': 'Text on a highlighted sidebar row.',
   'sidebar-border': 'The lines inside the sidebar and the edge between it and the editor.',
+  'git-added':
+    'Names in the file tree that git has been told about but not yet committed: files and folders that are staged as new.',
+  'git-untracked':
+    'Names in the file tree that git does not know yet: new files and folders that are not staged.',
+  'git-conflicted': 'Names in the file tree that git sees in conflict after a merge or rebase.',
+  'git-modified':
+    'Names in the file tree that git sees as changed or renamed, and folders that hold a change.',
+  'git-ignored':
+    'Names in the file tree that a .gitignore hides from git, and everything inside an ignored folder.',
 
   // Chrome
   titlebar: 'The title bar at the top of the window.',
   'titlebar-foreground':
     'Text and icons in the title bar: the menu button, the window title, and the minimize, maximize and close buttons.',
-  tabstrip: 'The background of the strip that holds the tabs.',
+  tabstrip:
+    'The background of the strip that holds the tabs, which the tabs that are not active share. In the light themes it is darker than the page, so the active tab stands out.',
   'tab-foreground': 'Text of the tabs that are not active, and of the buttons in the strip.',
   'tab-active': 'The background of the active tab.',
   'tab-active-foreground': 'Text of the active tab.',
+  'tab-separator':
+    'The thin line between two tabs that are not active. It hides next to the tab you point at.',
   statusbar: 'The bar at the bottom of the window.',
   'statusbar-foreground': 'Text in the status bar.',
   handle:
@@ -82,12 +97,25 @@ export const THEME_TOKEN_USAGE: Readonly<Record<string, string>> = {
   'find-match-active':
     'The match you are on in the Find bar, the marks along the scrollbar that show where the matches are, and the match a folder search result jumps to.',
   caret: 'The text cursor in the editor.',
+  gutter:
+    'The strip behind the line numbers, beside the text. It starts as the page color, so there is no box. It shows only while line numbers are on.',
+  'gutter-foreground':
+    'The line numbers. The number of the line with the cursor uses the main text color instead.',
+  'table-stripe':
+    'The fill of every second body row of a table in a document. The Striped table rows setting turns it off.',
+  'sticky-background':
+    'The fill of the sticky headings, the rows that stay at the top of a document while you scroll. A step off the page color.',
+  'minimap-shade':
+    'The patch on the minimap over the part of the file on screen, shown while you point at the minimap, drag it or turn the wheel. Keep it translucent, so the text under it shows.',
+  'checkbox-background':
+    'The inside of an unchecked task checkbox in a document. A checked one is filled with the primary color.',
 
   // Syntax
-  'syntax-heading': 'Markdown headings in the editor, and the warning icon on a toast.',
+  'syntax-heading': 'Markdown headings in the editor.',
   'syntax-link': 'Links in the editor.',
   'syntax-code': 'The text of inline code.',
   'syntax-code-background': 'The background behind inline code and code blocks.',
+  'syntax-code-border': 'The thin outline around inline code and code blocks.',
   'syntax-quote': 'Block quotes.',
   'syntax-marker':
     'Markdown marks such as the # of a heading, list bullets and the > of a quote, which stay dim.',

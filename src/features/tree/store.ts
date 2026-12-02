@@ -1,13 +1,22 @@
-import { computed, shallowReactive, shallowRef, watch } from 'vue'
-import { describe, openInActivePane, provideImageBoundary } from '@/documents/store'
+import { computed, nextTick, shallowReactive, shallowRef, watch } from 'vue'
+import {
+  describe,
+  openInActivePane,
+  provideImageBoundary,
+  reportOpenFailures,
+} from '@/documents/store'
 import { watchIndexStatus } from '@/features/index/status'
+import { settings } from '@/lib/settings'
 import { getHost } from '@/platform'
 import { focusActiveEditor, holdingEditorFocus } from '@/workbench/focus'
+import { showSidebar } from '@/workbench/sidebar'
 import {
   flatten,
+  hiddenMatcher,
   parentPath,
   pathKeyer,
   placeKey,
+  rangeBetween,
   withNewRow,
   type Listing,
   type Place,
@@ -53,10 +62,103 @@ export const selectedRoot = computed<string | null>(() => {
   return rootOf(path) ?? null
 })
 
-/** Selects a row: its path, and the root it sits under when it is known. */
+/** Selects a row on its own: its path, and the root it sits under when it is known. */
 export function select(path: string | null, root: string | null = null): void {
   selectedPath.value = path
   selectedUnder.value = path === null ? null : root
+  selection.value = new Map()
+  anchor = path === null ? null : { root: root ?? rootOf(path) ?? path, path }
+}
+
+// ---- selecting several rows ----
+
+/**
+ * The rows selected together, by place. Empty, or a set that does not hold the lead row (a test or
+ * an old caller set `selectedPath` alone), means the lead row is the whole selection. The lead is
+ * the row last clicked or moved to, and the one the keyboard continues from.
+ */
+const selection = shallowRef<ReadonlyMap<string, Place>>(new Map())
+/** Where a Shift range starts: the row last selected on its own or toggled with Ctrl. */
+let anchor: Place | null = null
+
+/** A place as the selection tells places apart. */
+function placeId(root: string, path: string): string {
+  return placeKey(keyOf, root, path)
+}
+
+/** Every selected place, the lead row last. A single selection is one place. */
+export const selectedPlaces = computed<Place[]>(() => {
+  const path = selectedPath.value
+  if (path === null) return []
+  const root = selectedRoot.value ?? path
+  const set = selection.value
+  if (!set.has(placeId(root, path))) return [{ root, path }]
+  const others = [...set.values()].filter((place) => !(place.root === root && place.path === path))
+  return [...others, { root, path }]
+})
+
+const selectedKeys = computed(
+  () => new Set(selectedPlaces.value.map((place) => placeId(place.root, place.path))),
+)
+
+/** Whether a row is one of the selected ones. */
+export function isSelectedPlace(root: string, path: string): boolean {
+  return selectedKeys.value.has(placeId(root, path))
+}
+
+function applySelection(places: readonly Place[], lead: Place): void {
+  selectedPath.value = lead.path
+  selectedUnder.value = lead.root
+  selection.value = new Map(places.map((place) => [placeId(place.root, place.path), place]))
+}
+
+/** Ctrl+click: adds the row to the selection, or takes it out when it is in. */
+export function toggleSelected(path: string, root: string): void {
+  const key = placeId(root, path)
+  const current = selectedPlaces.value
+  anchor = { root, path }
+  if (current.some((place) => placeId(place.root, place.path) === key)) {
+    const rest = current.filter((place) => placeId(place.root, place.path) !== key)
+    const lead = rest.at(-1)
+    if (lead === undefined) select(null)
+    else applySelection(rest, lead)
+    return
+  }
+  applySelection([...current, { root, path }], { root, path })
+}
+
+/**
+ * Shift+click, and Shift with Up or Down: selects the rows from the anchor to this one, in the
+ * order they are on screen, and makes this one the lead. The anchor stays where it was.
+ */
+export function selectRangeTo(rows: readonly TreeRow[], path: string, root: string): void {
+  const from = anchor ?? selectedPlaces.value.at(-1) ?? { root, path }
+  applySelection(rangeBetween(rows, from, { root, path }, keyOf), { root, path })
+}
+
+/** Goes back to the lead row alone (Escape, or a click on a selected row with no key held). */
+export function collapseSelection(): void {
+  const lead = selectedPlaces.value.at(-1)
+  if (lead !== undefined && selectedPlaces.value.length > 1) select(lead.path, lead.root)
+}
+
+/** Selects these places together, the last one the lead. */
+export function setSelection(places: readonly Place[]): void {
+  const lead = places.at(-1)
+  if (lead === undefined) {
+    select(null)
+    return
+  }
+  applySelection(places, lead)
+  anchor = lead
+}
+
+/** Takes the places `gone` picks out of the selection, and the lead with them if it is one. */
+function dropSelected(gone: (place: Place) => boolean): void {
+  const all = selectedPlaces.value
+  const rest = all.filter((place) => !gone(place))
+  if (rest.length === all.length) return
+  setSelection(rest)
 }
 
 /**
@@ -85,7 +187,8 @@ export interface ScrollRequest {
   readonly path: string
   /** The root of the copy to scroll to; the first copy when absent. */
   readonly root?: string | undefined
-  readonly kind: 'row' | 'new'
+  /** `folder` is a row that was opened to be looked into: what it holds should show too. */
+  readonly kind: 'row' | 'new' | 'folder'
   readonly n: number
 }
 
@@ -94,15 +197,37 @@ let scrollCount = 0
 
 export function requestScroll(
   path: string,
-  kind: 'row' | 'new' = 'row',
+  kind: ScrollRequest['kind'] = 'row',
   root?: string | null,
 ): void {
   scrollRequest.value = { path, root: root ?? undefined, kind, n: ++scrollCount }
 }
 
+/**
+ * Which names the tree hides (`workspace.hiddenNames`). Read here and not when a folder is
+ * listed, so a change to the setting reaches the rows at once with no new listing, and the
+ * listings keep every entry for what else reads them.
+ */
+const hides = computed(() => hiddenMatcher(settings.workspace.hiddenNames))
+
+/**
+ * Whether a path is a name the tree hides, or lies inside a folder it hides, counting only what is
+ * below its root (a root is drawn whatever its name). `root` is the innermost one by default.
+ */
+export function isHiddenByName(path: string, root: string | undefined = rootOf(path)): boolean {
+  if (root === undefined || !isInside(path, root)) return false
+  const rest = path.slice(root.replace(/[\\/]+$/, '').length)
+  return rest.split(/[\\/]/).some((part) => part !== '' && hides.value(part))
+}
+
+// A row that becomes hidden must not stay selected: Delete and F2 would act on a row nobody sees.
+watch(hides, () => {
+  dropSelected((place) => isHiddenByName(place.path, place.root))
+})
+
 /** The rows on screen, top to bottom. */
 export const treeRows = computed<TreeRow[]>(() => {
-  const rows = flatten(roots.value, expanded.value, listings, keyOf)
+  const rows = flatten(roots.value, expanded.value, listings, keyOf, hides.value)
   const typing = naming.value
   if (typing === null || typing.kind === 'rename') return rows
   return withNewRow(
@@ -223,25 +348,54 @@ export async function openFolderRow(path: string, root?: string | null): Promise
 
 /**
  * Selects a file or folder and brings its row into view, opening the folders above it first. Does
- * nothing for a path outside every root.
+ * nothing for a path outside every root, or one the tree hides by name.
  */
 export async function revealPath(path: string): Promise<void> {
   const root = rootOf(path)
   if (root === undefined) return
-  const parent = parentPath(path)
+  // A row the tree hides has nothing to select or scroll to.
+  if (isHiddenByName(path, root)) return
+  if (!(await openFoldersAbove(path, root))) return
+  select(path, root)
+  requestScroll(path, 'row', root)
+}
+
+/** Opens the root and every folder between it and `path`; false when the path is not below it. */
+async function openFoldersAbove(path: string, root: string): Promise<boolean> {
   const trail: string[] = []
   for (
-    let folder = parent;
+    let folder = parentPath(path);
     folder !== null && !samePath(folder, root);
     folder = parentPath(folder)
   ) {
     trail.unshift(folder)
-    if (!isInside(folder, root)) return
+    if (!isInside(folder, root)) return false
   }
   await openFolderRow(root, root)
   for (const folder of trail) await openFolderRow(folder, root)
+  return true
+}
+
+/**
+ * Opens a folder with those above it, selects its row and brings it into view with what it holds.
+ * A workspace folder is one too. Does nothing where `revealPath` does nothing.
+ */
+export async function revealFolder(path: string): Promise<void> {
+  const root = rootOf(path)
+  if (root === undefined || isHiddenByName(path, root)) return
+  if (!samePath(path, root) && !(await openFoldersAbove(path, root))) return
+  await openFolderRow(path, root)
   select(path, root)
-  requestScroll(path, 'row', root)
+  requestScroll(path, 'folder', root)
+}
+
+/** Shows a folder in the sidebar, hidden or on another list as it may be, and gives it the keyboard. */
+export async function showFolderInSidebar(path: string): Promise<void> {
+  showSidebar('folders')
+  // The tree has to be on the page before it can hear where to scroll.
+  await nextTick()
+  await revealFolder(path)
+  focusTree()
 }
 
 /**
@@ -269,7 +423,15 @@ export function remapPaths(from: string, to: string): void {
     }
   }
   const selected = selectedPath.value
-  if (selected !== null && isInside(selected, from)) {
+  const places = selectedPlaces.value
+  if (places.length > 1) {
+    // Several rows selected: each one that moved follows it, the others stay.
+    const follow = (place: Place): Place =>
+      isInside(place.path, from)
+        ? { root: place.root, path: to + place.path.slice(from.length) }
+        : place
+    setSelection(places.map(follow))
+  } else if (selected !== null && isInside(selected, from)) {
     select(to + selected.slice(from.length), selectedUnder.value)
   }
   for (const folder of reopened) void loadFolder(folder)
@@ -288,7 +450,7 @@ export function forgetPath(path: string): void {
       newest.delete(key)
     }
   }
-  if (selectedPath.value !== null && isInside(selectedPath.value, path)) select(null)
+  dropSelected((place) => isInside(place.path, path))
 }
 
 /**
@@ -383,10 +545,15 @@ export async function removeRootFolder(path: string): Promise<void> {
     reportError(`Could not remove the folder: ${describe(error)}`)
     return
   }
-  const wasSelectedHere = selectedRoot.value !== null && samePath(selectedRoot.value, path)
+  // The selection goes first: once the root is out of the list its rows no longer name a root.
+  dropSelected((place) => samePath(place.root, path))
   roots.value = roots.value.filter((root) => keyOf(root) !== keyOf(path))
   forgetRoot(path)
-  if (wasSelectedHere) select(null)
+}
+
+/** Takes several roots out in turn. One that cannot be removed is reported and the rest still go. */
+export async function removeRootFolders(paths: readonly string[]): Promise<void> {
+  for (const path of paths) await removeRootFolder(path)
 }
 
 /** The newest file the tree asked to open, so a double click waits for the click before it. */
@@ -415,6 +582,65 @@ export function activateRow(row: TreeRow, how: { focusEditor?: boolean } = {}): 
       }
     } catch (error) {
       reportError(`Could not open ${path}: ${describe(error)}`)
+    }
+  })
+  return opening
+}
+
+/**
+ * The selected files, in the order the tree shows them and each path once: what Open All opens.
+ * Folders and workspace roots take no part, and a file selected under two roots is one file.
+ */
+export const selectedFiles = computed<string[]>(() => {
+  const seen = new Set<string>()
+  const files: string[] = []
+  for (const row of treeRows.value) {
+    if (row.kind !== 'file' || !isSelectedPlace(row.root, row.path)) continue
+    const key = keyOf(row.path)
+    if (seen.has(key)) continue
+    seen.add(key)
+    files.push(row.path)
+  }
+  return files
+})
+
+/**
+ * Open All: shows the selected files, in the active pane and in tree order, and ends with the first
+ * of them as the active tab (a file that is already open just takes the focus of its tab). A file
+ * that cannot be opened is reported and the others still open. Like `activateRow`, it keeps focus
+ * in the tree unless `focusEditor` is set (Enter), and it runs after any open still in progress.
+ */
+export function openAllSelected(how: { focusEditor?: boolean } = {}): Promise<void> {
+  const paths = selectedFiles.value
+  if (paths.length < 2) return Promise.resolve()
+  const focusEditor = how.focusEditor === true
+  const run = async (): Promise<void> => {
+    const opened: string[] = []
+    const failed: [string, unknown][] = []
+    for (const path of paths) {
+      try {
+        await openInActivePane(path)
+        opened.push(path)
+      } catch (error) {
+        failed.push([path, error])
+      }
+    }
+    const first = opened[0]
+    if (first !== undefined && opened.length > 1) {
+      try {
+        await openInActivePane(first)
+      } catch (error) {
+        failed.push([first, error])
+      }
+    }
+    await reportOpenFailures(failed)
+  }
+  opening = opening.then(async () => {
+    if (focusEditor) {
+      await run()
+      focusActiveEditor()
+    } else {
+      await holdingEditorFocus(run)
     }
   })
   return opening
@@ -454,6 +680,29 @@ export function takeTreeFocusRequest(): TreeFocusRequest | null {
   return pending
 }
 
+const changeListeners = new Set<() => void>()
+const resetListeners = new Set<() => void>()
+
+/**
+ * Calls `listener` whenever Rust says a folder the tree watches changed. The host holds one
+ * listener for that, so anything else that wants to hear it goes through here. Returns the function
+ * that stops it.
+ */
+export function onTreeChanged(listener: () => void): () => void {
+  changeListeners.add(listener)
+  return () => {
+    changeListeners.delete(listener)
+  }
+}
+
+/** Calls `listener` when the tree is forgotten (`resetTree`), so state kept beside it goes too. */
+export function onTreeReset(listener: () => void): () => void {
+  resetListeners.add(listener)
+  return () => {
+    resetListeners.delete(listener)
+  }
+}
+
 /** Listens for changes Rust sees in the open folders and lists those folders again. */
 async function subscribe(): Promise<void> {
   if (subscribed) return
@@ -461,6 +710,7 @@ async function subscribe(): Promise<void> {
   stopTreeEvents?.()
   stopTreeEvents = await host.watchTree((folder) => {
     if (isOpenAnywhere(folder)) void loadFolder(folder)
+    for (const listener of changeListeners) listener()
   })
   subscribed = true
   await host.watchFolders(watchedFolders.value)
@@ -484,9 +734,31 @@ watch(
 )
 
 /**
+ * Lists a folder the session had open. One that cannot be read now (it is gone) is closed again
+ * without a word; a root stays, with the reason under it, as it always has.
+ */
+async function loadRestored(path: string): Promise<void> {
+  await loadFolder(path)
+  const key = keyOf(path)
+  const listing = listings.get(key)
+  if (listing === undefined || listing.error === null) return
+  const next = new Map(expanded.value)
+  for (const [at, place] of next) {
+    if (keyOf(place.path) === key && keyOf(place.root) !== key) next.delete(at)
+  }
+  if (next.size === expanded.value.size) return
+  expanded.value = next
+  listings.delete(key)
+}
+
+/**
  * Brings the workspace back at startup. Rust says which folders are roots (it kept the list
  * itself and granted them again); the session only says which folders were open, and a folder
  * outside every root is ignored. Listings run in the background so the window does not wait.
+ *
+ * `places` is the saved state when it is there: exactly those places are open, so a root the
+ * owner collapsed stays collapsed, and an empty list means everything was collapsed. Without it
+ * (a first start, or a session from before places) every root opens one level, as it always did.
  */
 export async function restoreWorkspace(
   open: readonly string[],
@@ -500,7 +772,7 @@ export async function restoreWorkspace(
   const add = (root: string, path: string): void => {
     next.set(placeKey(keyOf, root, path), { root, path })
   }
-  for (const root of found) add(root, root)
+  if (places === undefined) for (const root of found) add(root, root)
   if (places !== undefined) {
     for (const place of places) {
       const root = found.find((candidate) => keyOf(candidate) === keyOf(place.root))
@@ -514,7 +786,7 @@ export async function restoreWorkspace(
     }
   }
   expanded.value = next
-  for (const path of new Set([...next.values()].map((place) => place.path))) void loadFolder(path)
+  for (const path of new Set([...next.values()].map((place) => place.path))) void loadRestored(path)
   await subscribe().catch((error: unknown) => {
     reportError(`Could not watch the folders for changes: ${describe(error)}`)
   })
@@ -535,4 +807,5 @@ export function resetTree(): void {
   scrollRequest.value = null
   focusRequest.value = null
   opening = Promise.resolve()
+  for (const listener of resetListeners) listener()
 }

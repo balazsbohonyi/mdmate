@@ -1,6 +1,7 @@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import type { Extension } from '@codemirror/state'
 import { codeLanguage } from './codeLanguages'
+import { noteParsed } from './parsed'
 
 /**
  * The Markdown parser every document uses, tests included. `markdown()` on its own is CommonMark,
@@ -13,5 +14,31 @@ import { codeLanguage } from './codeLanguages'
  * text with spaces as an address. `paste.ts` does the same job with those checks (P5-T6).
  */
 export function markdownSupport(): Extension {
-  return markdown({ base: markdownLanguage, codeLanguages: codeLanguage, pasteURLAsLink: false })
+  return markdown({
+    base: markdownLanguage,
+    codeLanguages: codeLanguage,
+    pasteURLAsLink: false,
+    extensions: [reportProgress],
+  })
+}
+
+/** One extension of the Markdown parser, as `markdown()` takes it. */
+type MarkdownExtension = NonNullable<NonNullable<Parameters<typeof markdown>[0]>['extensions']>
+
+/**
+ * Tells how far a parse is, for the progress bar. A block rule that reads nothing: the parser asks
+ * it at every block it starts. The parse itself says nothing of its place until it ends, because
+ * the parsing of code blocks is wrapped around it.
+ */
+const reportProgress: MarkdownExtension = {
+  parseBlock: [
+    {
+      name: 'ReportProgress',
+      before: 'IndentedCode',
+      parse(context) {
+        noteParsed(context.lineStart)
+        return false
+      },
+    },
+  ],
 }

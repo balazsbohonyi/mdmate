@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The sidebar tree (P6-T1): ISC-97 (several roots), ISC-99 (a big folder draws few rows), ISC-105
- * (other files dimmed), ISC-132 (a file made elsewhere shows up) and ISC-192 and ISC-193 from the
+ * The sidebar tree (P6-T1): ISC-97 (several roots), ISC-99 (a big folder draws few rows), ISC-580
+ * (no file dimmed), ISC-132 (a file made elsewhere shows up) and ISC-192 and ISC-193 from the
  * page's side. The files live in the mock host, which keeps what Rust keeps: the roots, and the
  * rule that only a folder inside a root can be listed.
  */
@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick, type App } from 'vue'
 import { tooltipApp } from '../helpers/tooltips'
 import { resetDocuments } from '@/documents/store'
+import { BUILT_IN_HIDDEN_NAMES, cloneSettings, DEFAULT_SETTINGS, settings } from '@/lib/settings'
 import {
+  FALLBACK_VIEWPORT_HEIGHT,
   flatten,
   isMarkdownName,
   joinPath,
@@ -26,12 +28,17 @@ import FileTree from '@/features/tree/FileTree.vue'
 import {
   cancelNaming,
   expandedFolderPaths,
+  isHiddenByName,
   expandedPlaces,
   loadFolder,
   openFolderDialog,
   removeRootFolder,
   resetTree,
   restoreWorkspace,
+  revealFolder,
+  revealPath,
+  scrollRequest,
+  select,
   selectedPath,
   toggleFolder,
   treeRows,
@@ -92,6 +99,7 @@ beforeEach(() => {
   resetTree()
   resetDocuments()
   resetWorkbench()
+  Object.assign(settings.workspace, cloneSettings(DEFAULT_SETTINGS).workspace)
 })
 
 afterEach(() => {
@@ -189,6 +197,193 @@ describe('the rows of the tree', () => {
     expect(middle.end - middle.start).toBeLessThan(40)
     expect(visibleWindow(0, 240, 3)).toEqual({ start: 0, end: 3 })
     expect(visibleWindow(-50, 240, 100).start).toBe(0)
+  })
+})
+
+describe('names the tree hides (ISC-646, ISC-647)', () => {
+  const PROJECT: Record<string, string> = {
+    '/p/.git/config': 'c',
+    '/p/.git/hooks/pre-commit': 'h',
+    '/p/.idea/workspace.xml': 'x',
+    '/p/.idea/todo-notes.md': '# todo\n',
+    '/p/.vscode/settings.json': '{}',
+    '/p/.github/workflows/ci.yml': 'y',
+    '/p/.gitignore': 'dist\n',
+    '/p/.env': 'A=1\n',
+    '/p/Thumbs.db': 'db',
+    '/p/node_modules/dep/index.js': 'j',
+    '/p/src/.git/inner': 'nested',
+    '/p/src/main.md': '# m\n',
+    '/p/src/Thumbs.DB': 'db',
+    '/p/readme.md': '# r\n',
+  }
+
+  async function open(roots: string[] = ['/p'], deep = ['/p', '/p/src']): Promise<void> {
+    start({ files: PROJECT, roots })
+    await restoreWorkspace([])
+    for (const folder of deep)
+      if (!expandedFolderPaths.value.includes(folder)) await toggleFolder(folder)
+    await flush()
+  }
+
+  it('hides the default names at the top and at depth, files and folders alike, case aside', async () => {
+    await open()
+    expect(names()).toEqual([
+      'p',
+      '  .github',
+      '  node_modules',
+      '  src',
+      '    main.md',
+      '  .env',
+      '  .gitignore',
+      '  readme.md',
+    ])
+  })
+
+  it('keeps what the list does not name: other dotfiles, node_modules, the files inside', async () => {
+    await open()
+    const shown = names().map((line) => line.trim())
+    for (const name of ['.github', '.gitignore', '.env', 'node_modules', 'readme.md'])
+      expect(shown, name).toContain(name)
+    for (const name of ['.git', '.idea', '.vscode', 'Thumbs.db', 'Thumbs.DB'])
+      expect(shown, name).not.toContain(name)
+  })
+
+  it('follows the setting live: a name added goes at once, a name taken out comes back', async () => {
+    await open()
+    settings.workspace.hiddenNames = [...settings.workspace.hiddenNames, 'README.MD']
+    await nextTick()
+    expect(names().map((line) => line.trim())).not.toContain('readme.md')
+    settings.workspace.hiddenNames = settings.workspace.hiddenNames.filter(
+      (name) => name !== '.git' && name !== 'README.MD',
+    )
+    await nextTick()
+    const shown = names().map((line) => line.trim())
+    expect(shown).toContain('.git')
+    expect(shown).toContain('readme.md')
+    expect(shown).not.toContain('.idea')
+  })
+
+  it('never hides a root, whatever its name, and still hides the names inside it', async () => {
+    await open(['/p/.git', '/p'], ['/p/.git', '/p/.git/hooks'])
+    const lines = names()
+    expect(lines[0]).toBe('.git')
+    expect(lines).toContain('  config')
+    expect(lines).toContain('  hooks')
+    expect(lines).toContain('    pre-commit')
+    // The other root, /p, is open and lists its children, and its own child named .git is hidden there.
+    expect(lines).toContain('p')
+    expect(lines).toContain('  .github')
+    expect(lines).toContain('  readme.md')
+    expect(lines.filter((line) => line.trim() === '.git')).toEqual(['.git'])
+  })
+
+  it('lets go of a selected row that becomes hidden, and of one inside a hidden folder', async () => {
+    await open()
+    select('/p/src', '/p')
+    expect(selectedPath.value).toBe('/p/src')
+    settings.workspace.hiddenNames = [...settings.workspace.hiddenNames, 'SRC']
+    await nextTick()
+    expect(selectedPath.value).toBeNull()
+    // A file inside the hidden folder goes with it.
+    settings.workspace.hiddenNames = [...BUILT_IN_HIDDEN_NAMES]
+    await nextTick()
+    select('/p/src/main.md', '/p')
+    settings.workspace.hiddenNames = [...settings.workspace.hiddenNames, 'src']
+    await nextTick()
+    expect(selectedPath.value).toBeNull()
+  })
+
+  it('keeps a selected row that stays visible when another name is hidden', async () => {
+    await open()
+    select('/p/readme.md', '/p')
+    settings.workspace.hiddenNames = [...settings.workspace.hiddenNames, 'src']
+    await nextTick()
+    expect(selectedPath.value).toBe('/p/readme.md')
+  })
+
+  it('does not reveal a file inside a hidden folder: nothing is opened, selected or scrolled to', async () => {
+    await open()
+    const before = scrollRequest.value
+    await revealPath('/p/.idea/todo-notes.md')
+    await flush()
+    expect(selectedPath.value).toBeNull()
+    expect(scrollRequest.value).toBe(before)
+    expect(expandedFolderPaths.value).not.toContain('/p/.idea')
+    expect(toasts.last).toBeNull()
+    // The same call on a file that is shown still reveals it.
+    await revealPath('/p/src/main.md')
+    expect(selectedPath.value).toBe('/p/src/main.md')
+  })
+
+  it('tells a hidden path from a shown one under a Windows root, with either slash, and never counts the root', () => {
+    expect(isHiddenByName('C:\\p\\.git\\config', 'C:\\p')).toBe(true)
+    expect(isHiddenByName('C:\\p\\src\\.IDEA\\x.md', 'C:\\p\\')).toBe(true)
+    expect(isHiddenByName('C:/p/Thumbs.db', 'C:\\p')).toBe(true)
+    expect(isHiddenByName('C:\\p\\src\\a.md', 'C:\\p')).toBe(false)
+    expect(isHiddenByName('C:\\p\\.github\\ci.yml', 'C:\\p')).toBe(false)
+    // The root's own name is never tested, only what is below it.
+    expect(isHiddenByName('C:\\w\\.git', 'C:\\w\\.git')).toBe(false)
+    expect(isHiddenByName('C:\\w\\.git\\a.md', 'C:\\w\\.git')).toBe(false)
+    // A path outside the root is not this root's to hide.
+    expect(isHiddenByName('C:\\other\\.git', 'C:\\p')).toBe(false)
+  })
+
+  it('hides by *.ext at any depth, files and folders alike, case aside, and live (ISC-816)', async () => {
+    await open()
+    settings.workspace.hiddenNames = [...BUILT_IN_HIDDEN_NAMES, '*.MD', '*.github']
+    await nextTick()
+    const shown = names().map((line) => line.trim())
+    // `.github` ends in `.github`, so the pattern takes the folder with it.
+    for (const name of ['readme.md', 'main.md', '.github']) expect(shown, name).not.toContain(name)
+    for (const name of ['src', 'node_modules', '.env', '.gitignore'])
+      expect(shown, name).toContain(name)
+    expect(isHiddenByName('/p/src/main.md', '/p')).toBe(true)
+    expect(isHiddenByName('/p/notes.md/a.txt', '/p')).toBe(true)
+    expect(isHiddenByName('/p/mdx', '/p')).toBe(false)
+
+    settings.workspace.hiddenNames = [...BUILT_IN_HIDDEN_NAMES]
+    await nextTick()
+    const back = names().map((line) => line.trim())
+    for (const name of ['readme.md', 'main.md', '.github']) expect(back, name).toContain(name)
+  })
+
+  it('never hides a root by a pattern, and lets go of a row a pattern hides (ISC-816)', async () => {
+    await open(['/p/.idea'], ['/p/.idea'])
+    settings.workspace.hiddenNames = ['*.idea', '*.xml']
+    await nextTick()
+    expect(names()).toEqual(['.idea', '  todo-notes.md'])
+    select('/p/.idea/todo-notes.md', '/p/.idea')
+    settings.workspace.hiddenNames = ['*.md']
+    await nextTick()
+    expect(selectedPath.value).toBeNull()
+    expect(isHiddenByName('/p/.idea', '/p/.idea')).toBe(false)
+  })
+
+  it('shows everything when the list is empty', async () => {
+    settings.workspace.hiddenNames = []
+    await open()
+    const shown = names().map((line) => line.trim())
+    for (const name of ['.git', '.idea', '.vscode', 'Thumbs.db'])
+      expect(shown, name).toContain(name)
+  })
+
+  it('leaves the listing whole: the page asked for and got every entry, and so does the host', async () => {
+    await open()
+    const listed = (await host.listDir('/p')).map((entry) => entry.name)
+    for (const name of ['.git', '.idea', '.vscode', '.github', 'Thumbs.db'])
+      expect(listed, name).toContain(name)
+    // Quick Open and the file index see a file inside a folder the tree hides.
+    const found = await host.quickOpenQuery('todo-notes', 10)
+    expect(JSON.stringify(found)).toContain('todo-notes')
+  })
+
+  it('does not change how many rows a hidden folder costs: a hidden folder is not opened or drawn', async () => {
+    await open()
+    const inside = (name: string): boolean =>
+      treeRows.value.some((row) => row.path.split('/').includes(name))
+    expect(inside('.git')).toBe(false)
+    expect(inside('.idea')).toBe(false)
   })
 })
 
@@ -529,7 +724,7 @@ describe('open folders and changes (ISC-132)', () => {
   })
 })
 
-describe('the drawn tree (ISC-99, ISC-105)', () => {
+describe('the drawn tree (ISC-99, ISC-580)', () => {
   it('draws fewer than 200 rows for a folder of 10,000 files, and other rows as you scroll', async () => {
     const many: Record<string, string> = {}
     for (let index = 0; index < 10_000; index++)
@@ -553,6 +748,33 @@ describe('the drawn tree (ISC-99, ISC-105)', () => {
     expect(rows().length).toBeLessThan(200)
     expect(rows().some((row) => row.textContent?.includes('note-07000.md'))).toBe(true)
     expect(rows().some((row) => row.textContent?.includes('note-00001.md'))).toBe(false)
+  })
+
+  it.each([
+    // The folder's row and its five files fit, so the last of them ends at the bottom edge.
+    ['all of what it holds', 5, 1006 * ROW_HEIGHT - FALLBACK_VIEWPORT_HEIGHT],
+    // Too many to fit: the folder's row goes to the top.
+    ['its row at the top', 100, 1000 * ROW_HEIGHT],
+  ])('scrolls to a revealed folder showing %s (ISC-920)', async (_name, held, wanted) => {
+    const files: Record<string, string> = {}
+    for (let index = 0; index < 999; index++)
+      files[`/big/a${String(index).padStart(4, '0')}/x`] = ''
+    for (let index = 0; index < held; index++)
+      files[`/big/m/note-${String(index).padStart(3, '0')}.md`] = ''
+    for (let index = 0; index < 50; index++)
+      files[`/big/z-${String(index).padStart(2, '0')}.md`] = ''
+    start({ files, roots: ['/big'] })
+    await restoreWorkspace([])
+    await flush()
+    const root = mountTree()
+    await flush()
+    const scroller = root.querySelector<HTMLElement>('[data-file-tree]')
+    if (scroller === null) throw new Error('no tree')
+    await revealFolder('/big/m')
+    await flush()
+    expect(selectedPath.value).toBe('/big/m')
+    expect(expandedFolderPaths.value).toContain('/big/m')
+    expect(scroller.scrollTop).toBe(wanted)
   })
 
   it('draws a row per entry for a small folder, in the listing order', async () => {
@@ -585,7 +807,7 @@ describe('the drawn tree (ISC-99, ISC-105)', () => {
     expect(hint()).toContain('/work/readme.md')
   }, 10_000)
 
-  it('draws files that are not Markdown dimmed, and Markdown not', async () => {
+  it('draws every file the same, Markdown or not: none is dimmed (ISC-580)', async () => {
     start({ roots: ['/work'] })
     await restoreWorkspace([])
     await toggleFolder('/work/notes')
@@ -599,10 +821,13 @@ describe('the drawn tree (ISC-99, ISC-105)', () => {
       if (found === undefined) throw new Error(`no row ${text}`)
       return found
     }
-    expect(rowFor('a.md').className).not.toContain('text-muted-foreground')
-    expect(rowFor('pic.png').className).toContain('text-muted-foreground')
-    expect(rowFor('Zeta.txt').className).toContain('text-muted-foreground')
-    // Folders are never dimmed like a stray file.
+    const before = rowFor('a.md').className
+    for (const name of ['a.md', 'pic.png', 'Zeta.txt']) {
+      expect(rowFor(name).className, name).not.toContain('text-muted-foreground')
+      expect(rowFor(name).className, name).not.toContain('opacity')
+      // Same classes apart from what makes the row itself (selection, position).
+      expect(rowFor(name).className, name).toBe(before)
+    }
     expect(rowFor('notes').className).not.toContain('opacity')
   })
 

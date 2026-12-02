@@ -11,7 +11,7 @@
 use super::scan::{Link, scan};
 use crate::fs::encoding::{self, Decoded, Encoding, Format};
 use crate::fs::exclude::is_excluded_dir;
-use crate::fs::kind::{FileKind, is_known_binary, kind_of};
+use crate::fs::kind::{FileKind, SNIFF, has_utf16_mark, is_known_binary, kind_of, looks_binary};
 use crate::workspace::index::WorkspaceIndex;
 use std::fs::{DirEntry, File};
 use std::io::Read;
@@ -44,9 +44,6 @@ impl Scope {
         }
     }
 }
-
-/// How much of a file is read before it is called binary.
-const SNIFF: usize = 8192;
 
 /// What reading one file found.
 #[derive(Debug, PartialEq, Eq)]
@@ -228,15 +225,6 @@ pub(crate) fn scan_bytes(bytes: &[u8]) -> Scan {
         Decoded::Unsupported { .. } if bytes.contains(&0) => Scan::Binary,
         Decoded::Unsupported { .. } => Scan::Encoding,
     }
-}
-
-fn has_utf16_mark(bytes: &[u8]) -> bool {
-    bytes.starts_with(b"\xFF\xFE") || bytes.starts_with(b"\xFE\xFF")
-}
-
-/// A NUL in the start of a file that carries no UTF-16 mark.
-fn looks_binary(head: &[u8]) -> bool {
-    head.contains(&0) && !has_utf16_mark(head)
 }
 
 #[cfg(test)]

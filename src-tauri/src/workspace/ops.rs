@@ -10,10 +10,13 @@ use crate::documents::AppState;
 use crate::error::{AppError, friendly_io, plain_text};
 use crate::links::guard::is_device_name;
 use crate::platform::Platform;
+use crate::platform::bin::{self, End, Kept, Progress, Report};
+use crate::platform::purge;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// Windows and most file systems stop at this many characters in one name.
 const NAME_LIMIT: usize = 255;
@@ -34,6 +37,38 @@ pub(crate) struct Moved {
     pub(crate) documents: Vec<MovedDocument>,
 }
 
+/// An item a delete left where it is, and why.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct KeptEntry {
+    pub(crate) path: String,
+    pub(crate) reason: String,
+    /// A Cancel is why it stayed, which the page does not report as a failure.
+    pub(crate) cancelled: bool,
+}
+
+impl KeptEntry {
+    fn of(path: String, why: &Kept) -> Self {
+        Self {
+            path,
+            reason: why.words(),
+            cancelled: *why == Kept::Cancelled,
+        }
+    }
+}
+
+/// What a delete of several items did, by path as people read it.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+pub(crate) struct Deleted {
+    /// Now in the Recycle Bin.
+    pub(crate) deleted: Vec<String>,
+    /// Still where they were.
+    pub(crate) kept: Vec<KeptEntry>,
+    /// Gone, and not into the bin.
+    pub(crate) destroyed: Vec<String>,
+    /// A Cancel stopped something.
+    pub(crate) cancelled: bool,
+}
+
 /// What to do with a copy whose name is taken.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -48,6 +83,44 @@ pub(crate) enum Answer {
 pub(crate) struct ClashAnswer {
     pub(crate) name: String,
     pub(crate) answer: Answer,
+}
+
+/// Why a Replace of a taken name is refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ReplaceRefusal {
+    FileOntoFolder,
+    FolderOntoFile,
+    /// A folder onto a link: a copy never follows a link, so the link is not a folder to it.
+    FolderOntoLink,
+    WorkspaceFolder,
+    HoldsWorkspaceFolder,
+}
+
+impl ReplaceRefusal {
+    /// What an action told to go ahead with `target` reports.
+    fn message(self, target: &Path) -> String {
+        let how = match self {
+            Self::WorkspaceFolder => "is",
+            Self::HoldsWorkspaceFolder => "holds",
+            Self::FileOntoFolder | Self::FolderOntoFile | Self::FolderOntoLink => {
+                return "a file and a folder cannot replace each other".into();
+            }
+        };
+        format!(
+            "{} {how} a workspace folder: remove that from the workspace first",
+            display_path(target)
+        )
+    }
+}
+
+/// A name a copy would find taken.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct Clash {
+    pub(crate) name: String,
+    /// Why Replace would be refused for it, or none when it would go ahead.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) refusal: Option<ReplaceRefusal>,
 }
 
 /// An item that could not be copied, with the reason.
@@ -219,6 +292,7 @@ pub(crate) fn rename_target(
     if target == source.path {
         return Ok(None);
     }
+    refuse_holder(state, &source.path)?;
     if is_taken(&target) && !same_file(&source.path, &target) {
         return Err(AppError::Exists(new_name.to_owned()));
     }
@@ -248,6 +322,7 @@ pub(crate) fn move_target(
     if target == source.path {
         return Ok(None);
     }
+    refuse_holder(state, &source.path)?;
     if is_taken(&target) {
         return Err(AppError::Exists(name.to_string_lossy().into_owned()));
     }
@@ -304,17 +379,161 @@ pub(crate) fn move_entry(state: &AppState, path: &Path, into: &Path) -> Result<M
     }
 }
 
-/// Sends a file or folder to the Recycle Bin. Open tabs keep their text; a later save brings the
-/// file back, like any file that vanishes under an open document.
-pub(crate) fn delete_entry(
+/// The entry a delete acts on. A link is the entry itself, never what it leads to, so its path is
+/// not resolved past the folder that holds it.
+fn deletable(state: &AppState, path: &Path) -> Result<PathBuf, AppError> {
+    // Without a trailing separator, which would look through a link.
+    let path: PathBuf = path.components().collect();
+    if !fs::symlink_metadata(&path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Ok(entry_in_root(state, &path)?.path);
+    }
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+        return Err(AppError::Invalid("that is not an entry of a folder".into()));
+    };
+    let folder = state.access().check_in_root(folder)?;
+    Ok(folder.path.join(name))
+}
+
+/// Sends files and folders to the Recycle Bin as one operation, with one total and one Cancel
+/// ([`AppState::cancel_delete`]). A path outside the workspace, a workspace folder or a folder that
+/// holds one refuses all of them before anything moves. An item that is already gone, or that stays, is reported with the reason. Rust keeps an
+/// open document of a deleted file, so a later save brings the file back.
+pub(crate) fn delete_entries(
     state: &AppState,
     platform: &dyn Platform,
-    path: &Path,
-) -> Result<(), AppError> {
-    let source = entry_in_root(state, path)?;
-    platform.move_to_trash(&source.path)?;
-    state.index().removed(&source.path);
-    Ok(())
+    paths: &[PathBuf],
+    owner: Option<isize>,
+    progress: Box<dyn Fn(Progress) + Send + Sync>,
+) -> Result<Deleted, AppError> {
+    let Some(turn) = state.begin_delete() else {
+        return Err(AppError::Invalid("another delete is still running".into()));
+    };
+    let (targets, mut done) = delete_targets(state, paths)?;
+    let report = bin::run(
+        platform,
+        &targets,
+        owner,
+        Arc::clone(&turn.cancel),
+        progress,
+    );
+    record(state, &targets, report, &mut done);
+    Ok(done)
+}
+
+/// Removes files and folders for good, without the Recycle Bin. It takes the same turn and Cancel
+/// as [`delete_entries`], and refuses what that refuses. `deleted` in the answer is what is gone.
+pub(crate) fn delete_permanently(
+    state: &AppState,
+    platform: &dyn Platform,
+    paths: &[PathBuf],
+    progress: &dyn Fn(Progress),
+) -> Result<Deleted, AppError> {
+    let Some(turn) = state.begin_delete() else {
+        return Err(AppError::Invalid("another delete is still running".into()));
+    };
+    let (targets, mut done) = delete_targets(state, paths)?;
+    let report = purge::run(platform, &targets, &turn.cancel, progress);
+    // A folder that stayed may have lost some of its files.
+    for target in targets.iter().filter(|target| is_taken(target)) {
+        state.index().changed(target);
+    }
+    record(state, &targets, report, &mut done);
+    Ok(done)
+}
+
+/// Whether a folder is a workspace folder or has one below it, which a rename, a move, a delete
+/// or a replacing copy would take along. A link takes only itself, wherever it leads.
+fn workspace_holder(state: &AppState, target: &Path) -> Result<Option<ReplaceRefusal>, AppError> {
+    if !fs::symlink_metadata(target).is_ok_and(|meta| meta.is_dir()) {
+        return Ok(None);
+    }
+    let access = state.access();
+    let folder = access.resolve(target)?;
+    Ok(if access.is_root(&folder) {
+        Some(ReplaceRefusal::WorkspaceFolder)
+    } else if access.holds_a_root(&folder) {
+        Some(ReplaceRefusal::HoldsWorkspaceFolder)
+    } else {
+        None
+    })
+}
+
+/// Refuses a folder that is a workspace folder or has one below it.
+fn refuse_holder(state: &AppState, target: &Path) -> Result<(), AppError> {
+    match workspace_holder(state, target)? {
+        Some(why) => Err(AppError::Invalid(why.message(target))),
+        None => Ok(()),
+    }
+}
+
+/// Why the taken `target` cannot be replaced by a file, or by a folder when `is_folder`. The
+/// question about a taken name and the copy that follows it both ask here.
+fn replace_refusal(
+    state: &AppState,
+    target: &Path,
+    is_folder: bool,
+) -> Result<Option<ReplaceRefusal>, AppError> {
+    let existing = fs::symlink_metadata(target)?;
+    if existing.is_dir() == is_folder {
+        return workspace_holder(state, target);
+    }
+    Ok(Some(if existing.is_dir() {
+        ReplaceRefusal::FileOntoFolder
+    } else if existing.file_type().is_symlink() {
+        ReplaceRefusal::FolderOntoLink
+    } else {
+        ReplaceRefusal::FolderOntoFile
+    }))
+}
+
+/// What a delete acts on, with the items that are already gone reported as kept. Any other refusal
+/// rejects all of them, before anything is removed.
+fn delete_targets(
+    state: &AppState,
+    paths: &[PathBuf],
+) -> Result<(Vec<PathBuf>, Deleted), AppError> {
+    let mut done = Deleted::default();
+    let mut targets = Vec::new();
+    for path in paths {
+        match deletable(state, path) {
+            Ok(target) => {
+                refuse_holder(state, &target)?;
+                targets.push(target);
+            }
+            Err(AppError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
+                done.kept.push(KeptEntry {
+                    path: display_path(path),
+                    reason: friendly_io(&error),
+                    cancelled: false,
+                });
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok((targets, done))
+}
+
+/// Takes what is gone out of the index and writes what each target ended as into `done`. A target
+/// removed for good on request counts as deleted, not as destroyed.
+fn record(state: &AppState, targets: &[PathBuf], report: Report, done: &mut Deleted) {
+    for (target, end) in targets.iter().zip(report.ends) {
+        if !is_taken(target) {
+            state.index().removed(target);
+        }
+        let path = display_path(target);
+        match end {
+            End::InBin | End::Removed => done.deleted.push(path),
+            End::Destroyed => done.destroyed.push(path),
+            End::Kept(why) => done.kept.push(KeptEntry::of(path, &why)),
+        }
+    }
+    done.destroyed.extend(
+        report
+            .destroyed_inside
+            .iter()
+            .map(|path| display_path(path)),
+    );
+    done.cancelled = report.cancelled;
 }
 
 /// Shows an entry of the workspace in the system's file manager.
@@ -346,6 +565,42 @@ pub(crate) fn show_folder(
     Ok(())
 }
 
+/// The paths a drag out of the window may carry, as Rust spells them: every one inside a workspace
+/// root and present on disk, each once, and none inside another one that is also there (the
+/// folder takes it along). A workspace folder itself is allowed: its copy is the whole folder.
+/// Anything else is a refusal, and the whole drag is refused with it.
+pub(crate) fn drag_out_paths(state: &AppState, paths: &[String]) -> Result<Vec<PathBuf>, AppError> {
+    if paths.is_empty() {
+        return Err(AppError::Invalid("nothing to drag".into()));
+    }
+    let mut found: Vec<Resolved> = Vec::new();
+    {
+        let access = state.access();
+        for path in paths {
+            let resolved = access.check_in_root(Path::new(path))?;
+            if !resolved.path.exists() {
+                return Err(AppError::Invalid(format!(
+                    "{} does not exist",
+                    display_path(&resolved.path)
+                )));
+            }
+            if !found.iter().any(|one| one.key == resolved.key) {
+                found.push(resolved);
+            }
+        }
+    }
+    let outer: Vec<PathBuf> = found
+        .iter()
+        .filter(|one| {
+            !found
+                .iter()
+                .any(|other| other.key != one.key && is_inside(&one.key, &other.key))
+        })
+        .map(|one| one.path.clone())
+        .collect();
+    Ok(outer)
+}
+
 /// The paths a native drop delivered, or a refusal for any other.
 fn dropped_sources(state: &AppState, paths: &[String]) -> Result<Vec<PathBuf>, AppError> {
     paths
@@ -354,18 +609,32 @@ fn dropped_sources(state: &AppState, paths: &[String]) -> Result<Vec<PathBuf>, A
         .collect()
 }
 
-/// Which names a copy of `paths` into `into` would find taken. Nothing is changed.
+/// Which names a copy of `paths` into `into` would find taken, and for which of them Replace would
+/// be refused. Nothing is changed.
 pub(crate) fn copy_clashes(
     state: &AppState,
     into: &Path,
     paths: &[String],
-) -> Result<Vec<String>, AppError> {
+) -> Result<Vec<Clash>, AppError> {
     let folder = folder_in_root(state, into)?;
-    Ok(dropped_sources(state, paths)?
-        .iter()
-        .map(|source| name_of(source))
-        .filter(|name| is_taken(&folder.path.join(name)))
-        .collect())
+    let mut clashes = Vec::new();
+    for source in dropped_sources(state, paths)? {
+        let name = name_of(&source);
+        let target = folder.path.join(&name);
+        if !is_taken(&target) {
+            continue;
+        }
+        let refusal = match fs::symlink_metadata(&source) {
+            // A link or a source that is gone is not copied whatever the answer, and a copy onto
+            // itself keeps both.
+            Ok(meta) if !meta.file_type().is_symlink() && !same_file(&source, &target) => {
+                replace_refusal(state, &target, meta.is_dir())?
+            }
+            _ => None,
+        };
+        clashes.push(Clash { name, refusal });
+    }
+    Ok(clashes)
 }
 
 /// Copies what a native drop delivered into a folder of the workspace. Each name that is already
@@ -384,7 +653,7 @@ pub(crate) fn copy_into(
     let mut report = CopyReport::default();
     for source in sources {
         let before = report.copied.len();
-        copy_one(platform, &folder, &source, answers, &mut report);
+        copy_one(state, platform, &folder, &source, answers, &mut report);
         // What was made is in the index at once; a copy that stopped partway is left to the watcher.
         for copied in &report.copied[before..] {
             state.index().changed(Path::new(copied));
@@ -394,6 +663,7 @@ pub(crate) fn copy_into(
 }
 
 fn copy_one(
+    state: &AppState,
     platform: &dyn Platform,
     folder: &Resolved,
     source: &Path,
@@ -440,10 +710,10 @@ fn copy_one(
             }
             Answer::KeepBoth => target = free_name(&folder.path, &name, is_folder),
             Answer::Replace => {
-                let existing_is_folder =
-                    fs::symlink_metadata(&target).is_ok_and(|meta| meta.is_dir());
-                if existing_is_folder != is_folder {
-                    return fail("a file and a folder cannot replace each other".into());
+                match replace_refusal(state, &target, is_folder) {
+                    Ok(None) => {}
+                    Ok(Some(why)) => return fail(why.message(&target)),
+                    Err(error) => return fail(error.to_string()),
                 }
                 if let Err(error) = platform.move_to_trash(&target) {
                     return fail(format!(
@@ -626,6 +896,100 @@ mod tests {
 
     fn edit_frame(text: &str) -> Vec<u8> {
         frame::encode(Map::new(), &Endings::uniform(Ending::Lf), text)
+    }
+
+    // ---- dragging out of the window ----
+
+    fn texts(paths: &[&Path]) -> Vec<String> {
+        paths.iter().map(|path| as_text(path)).collect()
+    }
+
+    #[test]
+    fn a_drag_out_carries_files_and_folders_of_the_workspace() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        write(&w.root.join("docs/b.md"), "b");
+        let got = drag_out_paths(
+            &w.state,
+            &texts(&[&w.root.join("a.md"), &w.root.join("docs")]),
+        )
+        .expect("allowed");
+        assert_eq!(got, vec![w.root.join("a.md"), w.root.join("docs")]);
+    }
+
+    #[test]
+    fn a_drag_out_names_each_path_once_and_leaves_out_what_a_folder_takes_along() {
+        let w = workspace();
+        write(&w.root.join("docs/b.md"), "b");
+        write(&w.root.join("docsx.md"), "x");
+        let got = drag_out_paths(
+            &w.state,
+            &texts(&[
+                &w.root.join("docs/b.md"),
+                &w.root.join("docs"),
+                &w.root.join("docs"),
+                &w.root.join("docsx.md"),
+            ]),
+        )
+        .expect("allowed");
+        // `docsx.md` only starts like `docs`: it is not inside it.
+        assert_eq!(got, vec![w.root.join("docs"), w.root.join("docsx.md")]);
+    }
+
+    #[test]
+    fn a_drag_out_of_a_workspace_folder_carries_the_folder() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        let got = drag_out_paths(&w.state, &texts(&[&w.root])).expect("allowed");
+        assert_eq!(got, vec![w.root.clone()]);
+    }
+
+    #[test]
+    fn a_drag_out_is_refused_whole_for_one_path_outside_the_workspace() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        write(&w.outside.join("o.md"), "o");
+        let error = drag_out_paths(
+            &w.state,
+            &texts(&[&w.root.join("a.md"), &w.outside.join("o.md")]),
+        )
+        .expect_err("outside");
+        assert_eq!(error.kind(), "not-allowed");
+    }
+
+    #[test]
+    fn a_drag_out_is_refused_for_a_file_opened_by_hand_that_is_not_in_a_root() {
+        let w = workspace();
+        let loose = w.outside.join("loose.md");
+        write(&loose, "l");
+        w.state.access().grant_file(&loose).expect("granted");
+        let error = drag_out_paths(&w.state, &texts(&[&loose])).expect_err("not in a root");
+        assert_eq!(error.kind(), "not-allowed");
+    }
+
+    #[test]
+    fn a_drag_out_is_refused_for_nothing_and_for_a_path_that_is_gone() {
+        let w = workspace();
+        assert_eq!(
+            drag_out_paths(&w.state, &[]).expect_err("empty").kind(),
+            "invalid"
+        );
+        let error =
+            drag_out_paths(&w.state, &texts(&[&w.root.join("gone.md")])).expect_err("missing");
+        assert!(
+            matches!(error.kind(), "invalid" | "not-found"),
+            "{}",
+            error.kind()
+        );
+    }
+
+    #[test]
+    fn a_drag_out_is_refused_for_a_path_that_climbs_out_with_dots() {
+        let w = workspace();
+        write(&w.outside.join("o.md"), "o");
+        let sneaky = format!("{}/../outside/o.md", as_text(&w.root));
+        let error = drag_out_paths(&w.state, &[sneaky]).expect_err("outside");
+        assert_eq!(error.kind(), "not-allowed");
     }
 
     // ---- names ----
@@ -869,12 +1233,18 @@ mod tests {
 
     // ---- delete and reveal ----
 
+    /// Runs a delete, with nothing listening to the progress.
+    fn delete_all(w: &Workspace, paths: &[PathBuf]) -> Result<Deleted, AppError> {
+        delete_entries(&w.state, &w.os, paths, None, Box::new(|_| {}))
+    }
+
     #[test]
-    fn delete_entry_hands_the_item_to_the_recycle_bin_and_nothing_else() {
+    fn delete_hands_the_item_to_the_recycle_bin_and_nothing_else() {
         let w = workspace();
         write(&w.root.join("a.md"), "keep me");
         write(&w.root.join("b.md"), "other");
-        delete_entry(&w.state, &w.os, &w.root.join("a.md")).expect("deleted");
+        let done = delete_all(&w, &[w.root.join("a.md")]).expect("ran");
+        assert_eq!(done.deleted, [as_text(&w.root.join("a.md"))]);
         assert!(!w.root.join("a.md").exists());
         assert_eq!(w.os.trashed(), [w.root.join("a.md")]);
         assert!(w.root.join("b.md").exists());
@@ -883,24 +1253,336 @@ mod tests {
     }
 
     #[test]
-    fn delete_entry_keeps_the_item_when_there_is_no_bin() {
+    fn delete_keeps_the_item_when_there_is_no_bin() {
         let mut w = workspace();
         w.os.full = true;
         write(&w.root.join("a.md"), "keep me");
-        assert!(delete_entry(&w.state, &w.os, &w.root.join("a.md")).is_err());
+        let done = delete_all(&w, &[w.root.join("a.md")]).expect("ran");
+        assert!(done.deleted.is_empty());
+        assert!(
+            done.kept[0].reason.contains("no Recycle Bin"),
+            "{:?}",
+            done.kept
+        );
         assert_eq!(read(&w.root.join("a.md")), "keep me");
     }
 
     #[test]
-    fn delete_entry_refuses_a_root_and_a_path_outside_the_roots() {
+    fn delete_refuses_a_root_and_a_path_outside_the_roots() {
         let w = workspace();
         write(&w.outside.join("o.md"), "x");
-        let refused = delete_entry(&w.state, &w.os, &w.root).expect_err("root");
+        let refused = delete_all(&w, std::slice::from_ref(&w.root)).expect_err("root");
         assert_eq!(refused.kind(), "invalid");
-        let refused = delete_entry(&w.state, &w.os, &w.outside.join("o.md")).expect_err("outside");
+        let refused = delete_all(&w, &[w.outside.join("o.md")]).expect_err("outside");
         assert_eq!(refused.kind(), "not-allowed");
         assert!(w.os.trashed().is_empty());
         assert!(w.root.exists() && w.outside.join("o.md").exists());
+    }
+
+    #[test]
+    fn delete_refuses_a_folder_that_holds_a_workspace_folder() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        write(&w.root.join("holder/inner/in.md"), "in");
+        w.state
+            .access()
+            .grant_root(&w.root.join("holder/inner"))
+            .expect("granted");
+        let refused = delete_all(&w, &[w.root.join("a.md"), w.root.join("holder")])
+            .expect_err("holds a root");
+        assert_eq!(refused.kind(), "invalid");
+        assert!(w.os.trashed().is_empty());
+        assert!(w.root.join("a.md").exists() && w.root.join("holder/inner/in.md").exists());
+        // A link to such a folder takes only itself.
+        platform::make_folder_link(&w.root.join("holder"), &w.root.join("near-link"))
+            .expect("link");
+        delete_all(&w, &[w.root.join("near-link")]).expect("ran");
+        assert_eq!(w.os.trashed(), [w.root.join("near-link")]);
+        assert!(w.root.join("holder/inner/in.md").exists());
+    }
+
+    /// A workspace of the test with a second workspace folder at `inside`, holding one file.
+    fn nested(inside: &str) -> Workspace {
+        let w = workspace();
+        write(&w.root.join(inside).join("in.md"), "in");
+        w.state
+            .access()
+            .grant_root(&w.root.join(inside))
+            .expect("granted");
+        w
+    }
+
+    #[test]
+    fn rename_and_move_refuse_a_folder_that_holds_a_workspace_folder() {
+        let w = nested("holder/inner");
+        write(&w.root.join("dest/x.md"), "x");
+        let holder = w.root.join("holder");
+        let renamed = rename_entry(&w.state, &holder, "kept").expect_err("holds a root");
+        assert_eq!(renamed.kind(), "invalid");
+        let moved = move_entry(&w.state, &holder, &w.root.join("dest")).expect_err("holds a root");
+        assert_eq!(moved.kind(), "invalid");
+        assert!(w.root.join("holder/inner/in.md").exists());
+        // Its own name changes nothing, so it is not refused.
+        rename_entry(&w.state, &holder, "holder").expect("unchanged");
+    }
+
+    #[test]
+    fn copy_replace_refuses_a_folder_that_holds_or_is_a_workspace_folder() {
+        for (inside, replaced) in [("holder/inner", "holder"), ("holder", "holder")] {
+            let w = nested(inside);
+            write(&w.outside.join(replaced).join("new.md"), "new");
+            let paths = dropped(&w, &[&w.outside.join(replaced)]);
+            let answers = [ClashAnswer {
+                name: replaced.into(),
+                answer: Answer::Replace,
+            }];
+            let report = copy_into(&w.state, &w.os, &w.root, &paths, &answers).expect("report");
+            assert_eq!(report.failed.len(), 1, "{inside}");
+            assert!(report.failed[0].message.contains("workspace folder"));
+            assert!(report.copied.is_empty() && w.os.trashed().is_empty());
+            assert!(w.root.join(inside).join("in.md").exists());
+        }
+    }
+
+    /// What `copy_clashes` says about one dropped item, and whether a Replace of it then fails.
+    fn offered_and_done(w: &Workspace, source: &Path) -> (Option<ReplaceRefusal>, bool) {
+        let paths = dropped(w, &[source]);
+        let clashes = copy_clashes(&w.state, &w.root, &paths).expect("planned");
+        assert_eq!(clashes.len(), 1);
+        let answers = [ClashAnswer {
+            name: clashes[0].name.clone(),
+            answer: Answer::Replace,
+        }];
+        let report = copy_into(&w.state, &w.os, &w.root, &paths, &answers).expect("report");
+        (clashes[0].refusal, !report.failed.is_empty())
+    }
+
+    #[test]
+    fn copy_clashes_say_why_replace_is_refused_exactly_when_the_copy_refuses_it() {
+        use ReplaceRefusal::{FileOntoFolder, FolderOntoFile, FolderOntoLink};
+        // (what holds the name, whether a folder is dropped, what is said)
+        for (held, is_folder, expected) in [
+            ("file", false, None),
+            ("file", true, Some(FolderOntoFile)),
+            ("folder", false, Some(FileOntoFolder)),
+            ("folder", true, None),
+            ("link", false, None),
+            ("link", true, Some(FolderOntoLink)),
+        ] {
+            let w = workspace();
+            write(&w.outside.join("far/keep.md"), "far");
+            let target = w.root.join("taken");
+            match held {
+                "file" => write(&target, "old"),
+                "folder" => write(&target.join("old.md"), "old"),
+                _ => platform::make_folder_link(&w.outside.join("far"), &target).expect("link"),
+            }
+            let source = w.outside.join("taken");
+            if is_folder {
+                write(&source.join("new.md"), "new");
+            } else {
+                write(&source, "new");
+            }
+            let (said, failed) = offered_and_done(&w, &source);
+            assert_eq!(said, expected, "{held}, folder {is_folder}");
+            assert_eq!(failed, expected.is_some(), "{held}, folder {is_folder}");
+            assert_eq!(read(&w.outside.join("far/keep.md")), "far");
+        }
+    }
+
+    #[test]
+    fn copy_clashes_name_a_workspace_folder_and_one_that_holds_it() {
+        for (inside, expected) in [
+            ("holder/inner", ReplaceRefusal::HoldsWorkspaceFolder),
+            ("holder", ReplaceRefusal::WorkspaceFolder),
+        ] {
+            let w = nested(inside);
+            write(&w.outside.join("holder/new.md"), "new");
+            let (said, failed) = offered_and_done(&w, &w.outside.join("holder"));
+            assert_eq!(said, Some(expected), "{inside}");
+            assert!(failed, "{inside}");
+        }
+    }
+
+    #[test]
+    fn copy_clashes_reach_the_page_in_the_shape_it_reads() {
+        let sent = [
+            Clash {
+                name: "a.md".into(),
+                refusal: None,
+            },
+            Clash {
+                name: "taken".into(),
+                refusal: Some(ReplaceRefusal::FolderOntoLink),
+            },
+        ];
+        let kinds = [
+            ReplaceRefusal::FileOntoFolder,
+            ReplaceRefusal::FolderOntoFile,
+            ReplaceRefusal::FolderOntoLink,
+            ReplaceRefusal::WorkspaceFolder,
+            ReplaceRefusal::HoldsWorkspaceFolder,
+        ];
+        assert_eq!(
+            serde_json::to_string(&sent).expect("json"),
+            r#"[{"name":"a.md"},{"name":"taken","refusal":"folder-onto-link"}]"#
+        );
+        assert_eq!(
+            serde_json::to_string(&kinds).expect("json"),
+            r#"["file-onto-folder","folder-onto-file","folder-onto-link","workspace-folder","holds-workspace-folder"]"#
+        );
+    }
+
+    #[test]
+    fn delete_entry_removes_a_link_and_leaves_what_it_leads_to() {
+        let w = workspace();
+        write(&w.root.join("real/keep.md"), "keep me");
+        write(&w.outside.join("far/keep.md"), "me too");
+        platform::make_folder_link(&w.root.join("real"), &w.root.join("near-link")).expect("link");
+        platform::make_folder_link(&w.outside.join("far"), &w.root.join("far-link")).expect("link");
+        delete_all(&w, &[w.root.join("near-link")]).expect("ran");
+        delete_all(&w, &[w.root.join("far-link")]).expect("ran");
+        assert_eq!(
+            w.os.trashed(),
+            [w.root.join("near-link"), w.root.join("far-link")]
+        );
+        assert_eq!(read(&w.root.join("real/keep.md")), "keep me");
+        assert_eq!(read(&w.outside.join("far/keep.md")), "me too");
+    }
+
+    #[test]
+    fn delete_many_marks_only_what_a_cancel_kept() {
+        assert!(KeptEntry::of("a".into(), &Kept::Cancelled).cancelled);
+        assert!(!KeptEntry::of("a".into(), &Kept::TooBig).cancelled);
+    }
+
+    #[test]
+    fn delete_many_moves_files_and_folders_and_names_what_each_became() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        write(&w.root.join("dir/b.md"), "b");
+        let gone = w.root.join("gone.md");
+        let done =
+            delete_all(&w, &[w.root.join("a.md"), w.root.join("dir"), gone.clone()]).expect("ran");
+        assert_eq!(
+            done.deleted,
+            [as_text(&w.root.join("a.md")), as_text(&w.root.join("dir"))]
+        );
+        assert_eq!(done.kept.len(), 1);
+        assert_eq!(done.kept[0].path, as_text(&gone));
+        assert!(done.destroyed.is_empty() && !done.cancelled);
+        assert!(!w.root.join("a.md").exists() && !w.root.join("dir").exists());
+    }
+
+    #[test]
+    fn delete_many_refuses_all_of_them_for_one_path_outside_the_roots() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        write(&w.outside.join("o.md"), "o");
+        for stranger in [w.outside.join("o.md"), w.root.clone()] {
+            assert!(delete_all(&w, &[w.root.join("a.md"), stranger]).is_err());
+        }
+        assert!(w.os.trashed().is_empty() && w.root.join("a.md").exists());
+    }
+
+    #[test]
+    fn delete_many_runs_one_at_a_time_and_frees_the_turn_afterwards() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        let turn = w.state.begin_delete().expect("the turn");
+        let refused = delete_all(&w, &[w.root.join("a.md")]).expect_err("busy");
+        assert_eq!(refused.kind(), "invalid");
+        w.state.cancel_delete();
+        assert!(turn.cancel.load(std::sync::atomic::Ordering::SeqCst));
+        drop(turn);
+        // A Cancel that came for the last delete does not stop the next one.
+        let done = delete_all(&w, &[w.root.join("a.md")]).expect("ran");
+        assert_eq!(done.deleted.len(), 1);
+    }
+
+    #[test]
+    fn delete_cancel_on_close_waits_for_the_delete_to_end() {
+        use std::sync::atomic::Ordering;
+        use std::time::Duration;
+        let w = workspace();
+        // With no delete there is nothing to wait for.
+        w.state.stop_delete_and_wait();
+        let turn = w.state.begin_delete().expect("the turn");
+        std::thread::scope(|scope| {
+            let closing = scope.spawn(|| w.state.stop_delete_and_wait());
+            for _ in 0..500 {
+                if turn.cancel.load(Ordering::SeqCst) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!(turn.cancel.load(Ordering::SeqCst), "asked to stop");
+            std::thread::sleep(Duration::from_millis(150));
+            assert!(!closing.is_finished(), "the delete is still running");
+            drop(turn);
+        });
+    }
+
+    /// Runs a permanent delete, with nothing listening to the progress.
+    fn destroy(w: &Workspace, paths: &[PathBuf]) -> Result<Deleted, AppError> {
+        delete_permanently(&w.state, &w.os, paths, &|_| {})
+    }
+
+    #[test]
+    fn delete_permanent_removes_without_the_bin_and_reports_it_as_deleted() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        write(&w.root.join("dir/b.md"), "b");
+        let done = destroy(&w, &[w.root.join("a.md"), w.root.join("dir")]).expect("ran");
+        assert_eq!(
+            done.deleted,
+            [as_text(&w.root.join("a.md")), as_text(&w.root.join("dir"))]
+        );
+        assert!(done.kept.is_empty() && done.destroyed.is_empty() && !done.cancelled);
+        assert!(!w.root.join("a.md").exists() && !w.root.join("dir").exists());
+        assert!(w.os.trashed().is_empty(), "nothing went to the bin");
+    }
+
+    #[test]
+    fn delete_permanent_takes_the_same_turn_as_a_delete_to_the_bin() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        let turn = w.state.begin_delete().expect("the turn");
+        assert!(destroy(&w, &[w.root.join("a.md")]).is_err());
+        assert!(w.root.join("a.md").exists());
+        drop(turn);
+        destroy(&w, &[w.root.join("a.md")]).expect("ran");
+    }
+
+    #[test]
+    fn permanent_refuses_roots_and_whatever_lies_outside_them() {
+        let w = workspace();
+        write(&w.root.join("a.md"), "a");
+        write(&w.root.join("holder/inner/in.md"), "in");
+        write(&w.outside.join("o.md"), "o");
+        w.state
+            .access()
+            .grant_root(&w.root.join("holder/inner"))
+            .expect("granted");
+        platform::make_folder_link(&w.outside, &w.root.join("way-out")).expect("link");
+        for stranger in [
+            w.root.clone(),
+            w.root.join("holder/inner"),
+            w.root.join("holder"),
+            w.outside.join("o.md"),
+            w.outside.clone(),
+            w.root.join("way-out/o.md"),
+        ] {
+            let refused = destroy(&w, &[w.root.join("a.md"), stranger.clone()]);
+            assert!(refused.is_err(), "{} was not refused", stranger.display());
+        }
+        assert!(w.root.join("a.md").exists());
+        assert!(w.root.join("holder/inner/in.md").exists());
+        assert_eq!(read(&w.outside.join("o.md")), "o");
+        // The link itself is an entry of the workspace: it goes, and what it leads to stays.
+        destroy(&w, &[w.root.join("way-out")]).expect("ran");
+        assert!(!is_taken(&w.root.join("way-out")));
+        assert_eq!(read(&w.outside.join("o.md")), "o");
     }
 
     #[test]
@@ -1045,7 +1727,7 @@ mod tests {
         write(&w.root.join("a.md"), "one\n");
         open_document(&w.state, &w.root.join("a.md")).expect("opened");
         let id = w.state.documents().entries().next().expect("open").0;
-        delete_entry(&w.state, &w.os, &w.root.join("a.md")).expect("deleted");
+        delete_all(&w, &[w.root.join("a.md")]).expect("deleted");
         save_document(&w.state, id, &edit_frame("again\n")).expect("saved");
         assert_eq!(read(&w.root.join("a.md")), "again\n");
     }
@@ -1104,9 +1786,13 @@ mod tests {
         write(&w.outside.join("b.md"), "new b");
         write(&w.root.join("a.md"), "old a");
         let paths = dropped(&w, &[&w.outside.join("a.md"), &w.outside.join("b.md")]);
+        let clash = Clash {
+            name: "a.md".into(),
+            refusal: None,
+        };
         assert_eq!(
             copy_clashes(&w.state, &w.root, &paths).expect("planned"),
-            ["a.md"]
+            [clash]
         );
         assert_eq!(read(&w.root.join("a.md")), "old a");
         assert!(!w.root.join("b.md").exists());

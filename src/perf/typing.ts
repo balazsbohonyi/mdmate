@@ -1,6 +1,8 @@
 import { EditorView } from '@codemirror/view'
-import type { Text } from '@codemirror/state'
+import { StateEffect, type Text } from '@codemirror/state'
 import { createState, createView } from '@/editor/create'
+import { minimap } from '@/editor/minimap'
+import { headingSource, stickyHeadings } from '@/editor/stickyHeadings'
 import type { ScenarioContext, ScenarioOutput } from './params'
 import {
   type FrameMarks,
@@ -56,7 +58,14 @@ export async function typing(
   mode: TypingMode,
   fixture = 'realistic-1mb.md',
   /** Runs once the editor has its document and caret, before the keys: a scenario's own load. */
-  setup?: (view: EditorView) => void,
+  setup?: (view: EditorView) => void | Promise<void>,
+  /** What the app adds that a scenario has to ask for, so the others keep their measured load. */
+  load: {
+    readonly stickyHeadings?: boolean
+    readonly minimap?: boolean
+    /** An editor already showing the fixture, to type in instead of one made here. */
+    readonly view?: EditorView
+  } = {},
 ): Promise<ScenarioOutput> {
   const { warmupKeys, keys, keyIntervalMs } = ctx.params
   const total = warmupKeys + keys
@@ -82,24 +91,40 @@ export async function typing(
     })
   })
 
-  const view = createView(
-    mountEditorHost(),
-    createState(text, [watchKeys], {
-      parser: ctx.params.parser !== 0,
-      preview: ctx.params.preview !== 0,
-    }),
-  )
+  // Sticky headings as in the app, with Rust's scan of the text as their source.
+  let scans = 0
+  const headings = headingSource.of(async () => {
+    const asked = { id: ++scans, text: view.state.doc.toString() }
+    return (await ctx.host.outlineScan(asked)).headings
+  })
+  const sticky = load.stickyHeadings === true ? [stickyHeadings, headings] : []
+  const map = load.minimap === true ? minimap() : []
+  const view: EditorView =
+    load.view ??
+    createView(
+      mountEditorHost(),
+      createState(text, [watchKeys, sticky, map], {
+        parser: ctx.params.parser !== 0,
+        preview: ctx.params.preview !== 0,
+      }),
+    )
+  if (load.view !== undefined) view.dispatch({ effects: StateEffect.appendConfig.of(watchKeys) })
   const caret = pickCaret(view.state.doc)
   view.dispatch({
     selection: { anchor: caret },
     effects: EditorView.scrollIntoView(caret, { y: 'center' }),
   })
   view.focus()
-  setup?.(view)
+  await setup?.(view)
   await framePresented()
   await sleep(300)
 
-  const values = { caret, docBytes: text.length, warmupKeys }
+  // The rows over the editor as the keys begin: 0 would mean the stack was not measured.
+  const stickyRows = view.dom.querySelectorAll('.cm-md-sticky-row:not(.cm-md-sticky-probe)').length
+  const minimaps = view.dom.querySelectorAll('[data-minimap]').length
+  // How many of them paint the page of a live preview, and not the text.
+  const pageMinimaps = view.dom.querySelectorAll('[data-minimap-kind="page"]').length
+  const values = { caret, docBytes: text.length, warmupKeys, stickyRows, minimaps, pageMinimaps }
 
   if (mode === 'dispatch') {
     for (let i = 0; i < total; i++) {

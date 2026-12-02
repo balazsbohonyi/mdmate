@@ -1,6 +1,17 @@
 import { EditorView, ViewPlugin } from '@codemirror/view'
+import {
+  cssFamilyList,
+  DEFAULT_FONT_PRESET,
+  FONT_PRESETS,
+  inlineCodeScaleFor,
+  presetOf,
+  resolveFontMetrics,
+  type FontPreset,
+} from '@/lib/fontPresets'
 import type { Settings } from '@/lib/settings'
 import { settings } from '@/lib/settings'
+
+export { cssFamilyList }
 
 /**
  * The fonts of the document text, from `fonts.*` in settings.json. They reach the editor as CSS
@@ -9,15 +20,16 @@ import { settings } from '@/lib/settings'
  * takes effect with no restart: the properties are set again, and each open view is asked to
  * measure its text again.
  *
- * A family is written the way CSS does, one name or a list, and always followed by the built-in
- * stack, so an empty field, a name that is not installed and a name the browser cannot read each
- * fall back to the built-in look. Headings fall back to the body family.
+ * An empty family field uses the active preset's bundled stack (`fonts.preset`, defaulting to
+ * Editorial). A written family or list is quoted (expanding bundled display names to their bundled
+ * variable faces) and followed by the preset's stack, so an uninstalled or invalid name always
+ * falls back cleanly.
  */
 
-/** The family the editor's text has always had, which the built-in body stack is. */
-export const BUILT_IN_BODY_FAMILY = 'monospace'
-/** The family of code, as the theme tokens have it. */
-export const BUILT_IN_CODE_FAMILY = 'var(--font-mono)'
+/** The default preset's heading, body and code stacks, used as theme `var()` fallbacks. */
+export const BUILT_IN_HEADING_FAMILY = FONT_PRESETS[DEFAULT_FONT_PRESET].heading.stack
+export const BUILT_IN_BODY_FAMILY = FONT_PRESETS[DEFAULT_FONT_PRESET].body.stack
+export const BUILT_IN_CODE_FAMILY = FONT_PRESETS[DEFAULT_FONT_PRESET].code.stack
 
 /** Which kind of text a family is for. */
 export type FontKind = 'heading' | 'body' | 'code'
@@ -29,83 +41,74 @@ export const FONT_VARIABLES = {
   code: '--doc-font-code',
   size: '--doc-size',
   /**
-   * The code size as a multiple of the text size (`codeSize / size`), not as px. Code takes it as
-   * `calc(ratio * 1em)`, so code in body text is exactly `fonts.codeSize` and code in a heading
-   * grows with the heading, as inline code always did (it was 0.92em).
+   * The code size as a multiple of the text size (`codeSize / size`), not as px. Code blocks and
+   * plain-source / Raw Mode take it as `calc(ratio * 1em)` or `calc(ratio * var(--doc-size))`, so
+   * they render at `fonts.codeSize`. Inline code never reads it (P9.1-T5).
    */
   codeRatio: '--doc-code-ratio',
+  /**
+   * Optical `em` multiplier for inline code (`0.82` for System/monospace, `0.9` for Lora, Open
+   * Sans, Merriweather and custom body fonts) so monospace x-height aligns visually with
+   * surrounding text while still scaling inside headings (P9.1-T38).
+   */
+  inlineCodeScale: '--doc-inline-code-scale',
+  /**
+   * The line heights, unitless so each line takes them times its own size: a heading and a list
+   * item follow the body value, and code blocks / source mode read the code one (P9.1-T20, T38).
+   */
+  lineHeight: '--doc-line-height',
+  codeLineHeight: '--doc-code-line-height',
+  /**
+   * The fill of every second body row of a table: the theme token when `editor.stripedTables` is
+   * on, transparent when it is off (P9.1-T29). It rides with the fonts because the editor's theme
+   * reads the same root properties and the views are asked to measure again together.
+   */
+  tableStripe: '--doc-table-stripe',
   headingScale: (level: number): string => `--doc-heading-${String(level)}`,
 } as const
 
-/** The family names CSS reads as keywords: they are never quoted. */
-const GENERIC_FAMILIES: ReadonlySet<string> = new Set([
-  'serif',
-  'sans-serif',
-  'monospace',
-  'cursive',
-  'fantasy',
-  'system-ui',
-  'ui-serif',
-  'ui-sans-serif',
-  'ui-monospace',
-  'ui-rounded',
-  'math',
-  'emoji',
-  'fangsong',
-])
+/** Resolver for looking up the active preset by id (overridden by custom preset store in T40). */
+let resolvePresetById: (id: string) => FontPreset = presetOf
 
-/**
- * What was written in a family field, as a list CSS always accepts. A name that is not a valid CSS
- * identifier (it starts with a digit, holds a symbol) would make the whole declaration invalid, and
- * the text would lose its font and not fall back to the built-in one; each name is quoted, except
- * the generic keywords, so that cannot happen. Empty gives empty.
- */
-export function cssFamilyList(written: string): string {
-  const names: string[] = []
-  for (const part of written.split(',')) {
-    const bare = part
-      .trim()
-      .replace(/^(["'])(.*)\1$/, '$2')
-      .replace(/^["']|["']$/g, '')
-      .trim()
-    if (bare === '') continue
-    names.push(
-      GENERIC_FAMILIES.has(bare.toLowerCase())
-        ? bare.toLowerCase()
-        : `"${bare.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`,
-    )
-  }
-  return names.join(', ')
+/** Installs a custom preset lookup so `src/editor/` stays Vue-free while reading user presets. */
+export function setFontPresetResolver(resolver: (id: string) => FontPreset): void {
+  resolvePresetById = resolver
 }
 
 /**
- * The font stack for a kind of text, given what was written for it (empty for the built-in).
- * `bodyWritten` is what the body field holds: headings fall back to the body family, so they
- * follow a body family that was set.
+ * The font stack for a kind of text, given what was written for it (empty for the active preset's
+ * stack).
  */
-export function familyStack(kind: FontKind, written: string, bodyWritten = ''): string {
+export function familyStack(
+  kind: FontKind,
+  written: string,
+  presetOrId: FontPreset | string = DEFAULT_FONT_PRESET,
+): string {
   const own = cssFamilyList(written)
-  const fallback =
-    kind === 'code'
-      ? BUILT_IN_CODE_FAMILY
-      : kind === 'heading'
-        ? familyStack('body', bodyWritten)
-        : BUILT_IN_BODY_FAMILY
+  const preset = typeof presetOrId === 'string' ? resolvePresetById(presetOrId) : presetOrId
+  const fallback = preset[kind].stack
   return own === '' ? fallback : `${own}, ${fallback}`
 }
 
 /** Every custom property and its value, for the fonts in force. */
 export function documentFontVariables(
   fonts: Readonly<Settings['fonts']> = settings.fonts,
+  editor: Readonly<Settings['editor']> = settings.editor,
+  preset: FontPreset = resolvePresetById(fonts.preset),
 ): Record<string, string> {
+  const { effective } = resolveFontMetrics(fonts, preset)
   const variables: Record<string, string> = {
-    [FONT_VARIABLES.body]: familyStack('body', fonts.body),
-    [FONT_VARIABLES.heading]: familyStack('heading', fonts.heading, fonts.body),
-    [FONT_VARIABLES.code]: familyStack('code', fonts.code),
-    [FONT_VARIABLES.size]: `${String(fonts.size)}px`,
-    [FONT_VARIABLES.codeRatio]: String(fonts.codeSize / fonts.size),
+    [FONT_VARIABLES.body]: familyStack('body', fonts.body, preset),
+    [FONT_VARIABLES.heading]: familyStack('heading', fonts.heading, preset),
+    [FONT_VARIABLES.code]: familyStack('code', fonts.code, preset),
+    [FONT_VARIABLES.size]: `${String(effective.size)}px`,
+    [FONT_VARIABLES.codeRatio]: String(effective.codeSize / effective.size),
+    [FONT_VARIABLES.inlineCodeScale]: String(inlineCodeScaleFor(preset, fonts.body)),
+    [FONT_VARIABLES.lineHeight]: String(effective.lineHeight),
+    [FONT_VARIABLES.codeLineHeight]: String(effective.codeLineHeight),
+    [FONT_VARIABLES.tableStripe]: editor.stripedTables ? 'var(--table-stripe)' : 'transparent',
   }
-  fonts.headingScale.forEach((multiplier, index) => {
+  effective.headingScale.forEach((multiplier, index) => {
     variables[FONT_VARIABLES.headingScale(index + 1)] = String(multiplier)
   })
   return variables

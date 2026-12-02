@@ -4,6 +4,7 @@ import { assetScope } from './assetScope'
 import { dragAuto, dragByHand } from './dragLab'
 import { crashRestore } from './crashRestore'
 import { decorationScale } from './decorationScale'
+import { findCount } from './findCount'
 import { indexTimes } from './indexTimes'
 import { journalCost } from './journalCost'
 import { quickOpenQuery } from './quickOpenQuery'
@@ -19,6 +20,7 @@ import {
   type ScenarioOutput,
 } from './params'
 import { startup } from './startup'
+import { startupLargeSession } from './startupSession'
 import { framePresented, measureFrameCadence, snapshotEnv } from './support'
 import { tabSwitch } from './tabSwitch'
 import { probePreview } from './previewProbe'
@@ -28,8 +30,10 @@ import { typing } from './typing'
 import { typingDuringIndexing } from './typingDuringIndexing'
 import { typingDuringScan } from './typingDuringScan'
 import { typingDuringSearch } from './typingDuringSearch'
+import { typingFindLarge } from './typingFindLarge'
 import { typingFindOpen } from './typingFindOpen'
 import { typingOutlineOpen } from './typingOutlineOpen'
+import { typingStatus } from './typingStatus'
 
 /** The size-cutoff scenarios: open and type in a generated document of each size, in MB. */
 function sizedScenarios(): Record<string, (ctx: ScenarioContext) => Promise<ScenarioOutput>> {
@@ -44,10 +48,13 @@ function sizedScenarios(): Record<string, (ctx: ScenarioContext) => Promise<Scen
 
 const scenarios: Record<string, (ctx: ScenarioContext) => Promise<ScenarioOutput>> = {
   startup,
+  'startup-large-session': startupLargeSession,
   'open-1mb': open,
   'tab-switch': tabSwitch,
-  'typing-1mb': (ctx) => typing(ctx, 'dispatch'),
-  'typing-1mb-trusted': (ctx) => typing(ctx, 'trusted'),
+  'typing-1mb': (ctx) =>
+    typing(ctx, 'dispatch', undefined, undefined, { stickyHeadings: true, minimap: true }),
+  'typing-1mb-trusted': (ctx) =>
+    typing(ctx, 'trusted', undefined, undefined, { stickyHeadings: true, minimap: true }),
   'typing-during-scan': typingDuringScan,
   'typing-during-indexing': (ctx) => typingDuringIndexing(ctx, 'dispatch'),
   'typing-during-indexing-trusted': (ctx) => typingDuringIndexing(ctx, 'trusted'),
@@ -55,6 +62,10 @@ const scenarios: Record<string, (ctx: ScenarioContext) => Promise<ScenarioOutput
   'typing-during-search-trusted': (ctx) => typingDuringSearch(ctx, 'trusted'),
   'typing-find-open': (ctx) => typingFindOpen(ctx, 'dispatch'),
   'typing-find-open-trusted': (ctx) => typingFindOpen(ctx, 'trusted'),
+  'typing-find-3mb': (ctx) => typingFindLarge(ctx, 'dispatch'),
+  'find-count': findCount,
+  'typing-status': (ctx) => typingStatus(ctx, 'dispatch'),
+  'typing-status-trusted': (ctx) => typingStatus(ctx, 'trusted'),
   'typing-outline-open': (ctx) => typingOutlineOpen(ctx, 'dispatch'),
   'typing-outline-open-trusted': (ctx) => typingOutlineOpen(ctx, 'trusted'),
   ...sizedScenarios(),
@@ -114,8 +125,8 @@ export async function runPerf(): Promise<void> {
         return overrides.bigWorkspace
       },
     }
-    // Startup times the wait for the window itself, so it is measured before any check.
-    const env = config.scenario === 'startup' ? undefined : await checkWindow()
+    // The startups time the wait for the window itself, so they are measured before any check.
+    const env = config.scenario.startsWith('startup') ? undefined : await checkWindow()
     // crash-restore phase 1 never returns here: it reports through `ready` and waits to be killed.
     const output = await run(ctx)
     if (ctx.params.preview === 1) Object.assign(output.values, probePreview())

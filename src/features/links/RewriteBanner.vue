@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { focusAnswer, moveButtonFocus } from '@/components/questionKeys'
 import { baseName } from '@/features/tree/model'
 import { answerRewrite, cancelRewriteScan, dismissRewriteReport, rewriteState } from './rewrite'
 import RewriteFileList from './RewriteFileList.vue'
@@ -8,6 +9,7 @@ const box = ref<HTMLElement | null>(null)
 
 const state = computed(() => rewriteState.value)
 const asking = computed(() => (state.value?.phase === 'asking' ? state.value.path : null))
+const askingMore = computed(() => (state.value?.phase === 'asking' ? state.value.more : 0))
 
 const updatedLine = computed(() => {
   const report = state.value
@@ -37,7 +39,7 @@ watch(
   async (asks) => {
     if (asks === null) return
     await nextTick()
-    box.value?.querySelector<HTMLElement>('[data-answer]')?.focus()
+    focusAnswer(box.value?.querySelector<HTMLElement>('[data-answer]'))
   },
   { flush: 'post' },
 )
@@ -52,6 +54,7 @@ watch(
     data-rewrite-banner
     :data-phase="state.phase"
     class="flex shrink-0 flex-col gap-2 border-b border-sidebar-border bg-sidebar-accent/40 p-3 text-chrome"
+    @keydown="moveButtonFocus"
     @keydown.esc.stop="state.phase === 'asking' ? answerRewrite('cancel') : dismissRewriteReport()"
   >
     <template v-if="state.phase === 'scanning'">
@@ -80,7 +83,7 @@ watch(
           class="font-medium"
           data-name
           >{{ baseName(asking) }}</span
-        >?
+        ><template v-if="askingMore > 0"> and {{ askingMore }} more</template>?
       </p>
       <p
         class="text-muted-foreground"

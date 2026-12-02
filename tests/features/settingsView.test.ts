@@ -17,7 +17,14 @@ import {
   resolvePendingClose,
   watchDisk,
 } from '@/documents/store'
-import { resetDocumentFonts } from '@/editor/documentFonts'
+import {
+  BUILT_IN_BODY_FAMILY,
+  BUILT_IN_CODE_FAMILY,
+  BUILT_IN_HEADING_FAMILY,
+  resetDocumentFonts,
+} from '@/editor/documentFonts'
+import { FONT_PRESETS } from '@/lib/fontPresets'
+import { mergeBundledFonts, resetFontFamilies } from '@/features/settings/fontList'
 import { SETTING_ROWS } from '@/features/settings/rows'
 import SettingsView from '@/features/settings/SettingsView.vue'
 import {
@@ -26,11 +33,13 @@ import {
   pendingSettingChange,
   resetSetting,
   resetSettingsState,
+  settledRuntime,
   settingsFileState,
   watchSettingsFile,
 } from '@/features/settings/store'
 import {
   BUILT_IN_EXCLUDED_FOLDERS,
+  BUILT_IN_HIDDEN_NAMES,
   DEFAULT_HIGHLIGHT_EXTENSIONS,
   resetSettings,
   settings,
@@ -39,7 +48,12 @@ import {
 import { SETTINGS_CATEGORIES, type SettingsCategory } from '@/lib/settingsCategories'
 import { SETTING_KEYS } from '@/lib/settingsFile'
 import { setHost } from '@/platform'
-import { createMockHost, MOCK_SETTINGS_FILE, type MockHost } from '@/platform/mock'
+import {
+  createMockHost,
+  MOCK_FONT_FAMILIES,
+  MOCK_SETTINGS_FILE,
+  type MockHost,
+} from '@/platform/mock'
 import { openSettingsTab, resetWorkbench, setSettingsCategory } from '@/workbench/store'
 import { tooltipApp } from '../helpers/tooltips'
 import { parseJsonc } from '../helpers/jsonc'
@@ -152,7 +166,7 @@ describe('ISC-350: the default takes the key out', () => {
     await start(HAND_WRITTEN)
     await changeSetting('fonts.size', 20)
     expect(isModified('fonts.size')).toBe(true)
-    await changeSetting('fonts.size', 15)
+    await changeSetting('fonts.size', 16)
     expect(fileObject()).toEqual({
       theme: 'light',
       fonts: { body: 'Georgia', futureKey: [1, 2] },
@@ -160,7 +174,7 @@ describe('ISC-350: the default takes the key out', () => {
       note: 'written by hand',
     })
     expect(isModified('fonts.size')).toBe(false)
-    expect(settings.fonts.size).toBe(15)
+    expect(settings.fonts.size).toBeNull()
   })
 
   it('leaves an empty object when every setting is back to its default, and keeps unknown keys', async () => {
@@ -180,7 +194,7 @@ describe('ISC-350: the default takes the key out', () => {
 
   it('does not write a file when a default is set on a file that is not there', async () => {
     await start()
-    await changeSetting('fonts.size', 15)
+    await changeSetting('fonts.size', 16)
     expect(host.files.has(MOCK_SETTINGS_FILE)).toBe(false)
   })
 
@@ -189,7 +203,7 @@ describe('ISC-350: the default takes the key out', () => {
     expect(isModified('fonts.size')).toBe(true)
     await resetSetting('fonts.size')
     expect(fileObject()).toEqual({ fonts: { body: 'Georgia' } })
-    expect(settings.fonts.size).toBe(15)
+    expect(settings.fonts.size).toBeNull()
   })
 })
 
@@ -297,13 +311,137 @@ const buttonNamed = (name: string): HTMLButtonElement | undefined =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (button) => button.textContent.trim() === name || button.getAttribute('aria-label') === name,
   )
+describe('ISC-641 to ISC-643: the font pickers on the screen', () => {
+  const rootVar = (name: string): string => document.documentElement.style.getPropertyValue(name)
+  const optionsOf = (key: string): HTMLElement[] => [
+    ...rowOf(key).querySelectorAll<HTMLElement>('[data-font-option]'),
+  ]
+  const sampleFamily = (key: string): string =>
+    rowOf(key).querySelector<HTMLElement>('[data-font-sample]')?.style.fontFamily ?? ''
+  const open = async (key: string): Promise<void> => {
+    inputOf(key).dispatchEvent(new FocusEvent('focus'))
+    await flush()
+  }
+
+  beforeEach(() => {
+    resetDocumentFonts()
+    resetFontFamilies()
+  })
+
+  it('reads the families only when a font field first opens, and lists them with Preset default first', async () => {
+    await mountScreen('appearance')
+    const ask = vi.spyOn(host, 'listFontFamilies')
+    expect(ask).not.toHaveBeenCalled()
+    expect(rowOf('fonts.body').querySelector('[data-font-list]')).toBeNull()
+    await open('fonts.body')
+    expect(ask).toHaveBeenCalledTimes(1)
+    const expected = mergeBundledFonts(MOCK_FONT_FAMILIES)
+    expect(optionsOf('fonts.body').map((option) => option.textContent.trim())).toEqual([
+      'Preset default (System Monospace)',
+      ...expected,
+    ])
+    // A second field uses the answer it already has.
+    await open('fonts.code')
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(optionsOf('fonts.code')).toHaveLength(expected.length + 1)
+  })
+
+  it('narrows the list of the field typed in, and not the others', async () => {
+    await mountScreen('appearance')
+    await open('fonts.body')
+    await open('fonts.heading')
+    const field = inputOf('fonts.heading')
+    field.value = 'seg'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await flush()
+    expect(optionsOf('fonts.heading').map((option) => option.textContent.trim())).toEqual([
+      'Preset default (System Monospace)',
+      'Segoe UI',
+    ])
+    expect(sampleFamily('fonts.heading')).toContain('seg')
+  })
+
+  it('picks a family: it is written, reaches the document, and is in the sample', async () => {
+    await mountScreen('appearance', '{"note": "mine"}')
+    await open('fonts.heading')
+    await click(
+      optionsOf('fonts.heading').find((option) => option.dataset.fontName === 'Georgia') ?? null,
+    )
+    expect(fileObject()).toEqual({ note: 'mine', fonts: { heading: 'Georgia' } })
+    expect(rootVar('--doc-font-heading')).toBe(`"Georgia", ${BUILT_IN_HEADING_FAMILY}`)
+    expect(inputOf('fonts.heading').value).toBe('Georgia')
+    expect(rowOf('fonts.heading').querySelector('[data-font-list]')).toBeNull()
+  })
+
+  it('picks Preset default: the key leaves the file and the active preset stack is back', async () => {
+    await mountScreen('appearance', '{"fonts": {"code": "Consolas"}}')
+    expect(rootVar('--doc-font-code')).toBe(`"Consolas", ${BUILT_IN_CODE_FAMILY}`)
+    await open('fonts.code')
+    await click(optionsOf('fonts.code')[0] ?? null)
+    expect(fileObject()).toEqual({})
+    expect(rootVar('--doc-font-code')).toBe(BUILT_IN_CODE_FAMILY)
+    expect(inputOf('fonts.code').value).toBe('')
+  })
+
+  it('accepts a family that is not in the list, and a stack, as typed', async () => {
+    await mountScreen('appearance')
+    await typeAndLeave(inputOf('fonts.body'), 'Not In The List')
+    expect(fileObject()).toEqual({ fonts: { body: 'Not In The List' } })
+    await typeAndLeave(inputOf('fonts.heading'), 'Inter, sans-serif')
+    expect(fileObject()).toEqual({
+      fonts: { body: 'Not In The List', heading: 'Inter, sans-serif' },
+    })
+  })
+
+  it('shows a saved stack and a family that is not installed as saved, and keeps them', async () => {
+    const saved = '{"fonts": {"body": "Inter, sans-serif", "heading": "Not Installed Anywhere"}}'
+    await mountScreen('appearance', saved)
+    expect(inputOf('fonts.body').value).toBe('Inter, sans-serif')
+    expect(inputOf('fonts.heading').value).toBe('Not Installed Anywhere')
+    const before = host.files.read(MOCK_SETTINGS_FILE)
+    for (const key of ['fonts.body', 'fonts.heading']) {
+      await open(key)
+      inputOf(key).dispatchEvent(new FocusEvent('blur'))
+      await flush()
+    }
+    expect(inputOf('fonts.body').value).toBe('Inter, sans-serif')
+    expect(inputOf('fonts.heading').value).toBe('Not Installed Anywhere')
+    expect(host.files.read(MOCK_SETTINGS_FILE)).toBe(before)
+    expect(settings.fonts.body).toBe('Inter, sans-serif')
+    expect(settings.fonts.heading).toBe('Not Installed Anywhere')
+  })
+
+  it('opens the screen again with the same values (closed and opened)', async () => {
+    const saved = '{"fonts": {"body": "Inter, sans-serif", "code": "Not Installed Anywhere"}}'
+    await mountScreen('appearance', saved)
+    screen?.app.unmount()
+    screen?.root.remove()
+    screen = undefined
+    resetFontFamilies()
+    const root = document.createElement('div')
+    document.body.append(root)
+    const reopened = tooltipApp(SettingsView, { tabId })
+    reopened.mount(root)
+    screen = { app: reopened, root }
+    await flush()
+    expect(inputOf('fonts.body').value).toBe('Inter, sans-serif')
+    expect(inputOf('fonts.code').value).toBe('Not Installed Anywhere')
+    expect(fileObject()).toEqual({
+      fonts: { body: 'Inter, sans-serif', code: 'Not Installed Anywhere' },
+    })
+  })
+})
+
 describe('ISC-355: every row is the same row', () => {
   it('shows the label, the one-line description and the JSON key of every setting, in its group', async () => {
     await mountScreen()
     for (const { id } of SETTINGS_CATEGORIES) {
       setSettingsCategory(tabId, id)
       await flush()
-      const expected = SETTING_ROWS.filter((row) => row.category === id && row.inEditor !== true)
+      // A key drawn inside another row (a line height beside its size) has no row of its own.
+      const expected = SETTING_ROWS.filter(
+        (row) => row.category === id && row.inEditor !== true && row.drawnIn === undefined,
+      )
       expect(rowKeys()).toEqual(expected.map((row) => row.key))
       for (const spec of expected) {
         const row = rowOf(spec.key)
@@ -408,6 +546,16 @@ describe('ISC-351: a hand edit shows on the open screen', () => {
   })
 })
 
+describe('ISC-872: no plain-source size limit is offered', () => {
+  it('has no row for it among the file settings, also for a file that still names it', async () => {
+    const screen = await mountScreen('files', '{"files": {"largeFileMB": 11}}')
+    expect(screen.querySelector('[data-setting-row="recent.files"]')).not.toBeNull()
+    expect(screen.querySelector('[data-setting-row="files.largeFileMB"]')).toBeNull()
+    expect(screen.textContent).not.toMatch(/large file/i)
+    expect(document.querySelector('[data-settings-banner]')).toBeNull()
+  })
+})
+
 describe('ISC-352: a file that is not JSON puts a banner on the screen', () => {
   it('names the line, keeps the values, and clears when the file is fixed', async () => {
     await mountScreen('editor', '{"editor": {"wordWrap": false}}')
@@ -434,16 +582,16 @@ describe('ISC-352: a file that is not JSON puts a banner on the screen', () => {
 
 describe('ISC-353: a value of the wrong type or range is flagged on its row', () => {
   it('flags the row, names why, and keeps the last good value in use', async () => {
-    await mountScreen('files', '{"files": {"largeFileMB": 20}}')
-    expect(inputOf('files.largeFileMB').value).toBe('20')
-    host.files.write(MOCK_SETTINGS_FILE, '{"files": {"largeFileMB": "big"}}')
+    await mountScreen('files', '{"recent": {"folders": 12}}')
+    expect(inputOf('recent.folders').value).toBe('12')
+    host.files.write(MOCK_SETTINGS_FILE, '{"recent": {"folders": "big"}}')
     await flush()
-    expect(settings.files.largeFileMB).toBe(20)
-    expect(inputOf('files.largeFileMB').value).toBe('20')
-    expect(errorOf('files.largeFileMB')).toContain('Use a number')
+    expect(settings.recent.folders).toBe(12)
+    expect(inputOf('recent.folders').value).toBe('12')
+    expect(errorOf('recent.folders')).toContain('Use a number')
     host.files.write(MOCK_SETTINGS_FILE, '{"recent": {"files": 400}}')
     await flush()
-    expect(errorOf('files.largeFileMB')).toBeNull()
+    expect(errorOf('recent.folders')).toBeNull()
     expect(errorOf('recent.files')).toContain('0 to 50')
     expect(settings.recent.files).toBe(10)
   })
@@ -505,6 +653,7 @@ describe('ISC-368: an absolute or escaping image folder is refused on its row', 
 
 describe('ISC-360 to ISC-363, ISC-393: the font rows', () => {
   const FONT_KEYS = [
+    'fonts.preset',
     'fonts.body',
     'fonts.heading',
     'fonts.code',
@@ -543,9 +692,9 @@ describe('ISC-360 to ISC-363, ISC-393: the font rows', () => {
     expect(settings.fonts.body).toBe('')
   })
 
-  it('ISC-393: a heading sample falls back to the body family, and code to the code font', async () => {
+  it('ISC-393: a heading sample uses the preset heading family, and code uses the preset code font', async () => {
     await mountScreen('appearance', '{"fonts": {"body": "Segoe UI"}}')
-    expect(sampleOf('fonts.heading').style.fontFamily).toContain('Segoe UI')
+    expect(sampleOf('fonts.heading').style.fontFamily).toContain('monospace')
     expect(sampleOf('fonts.code').style.fontFamily).toContain('--font-mono')
   })
 
@@ -553,17 +702,17 @@ describe('ISC-360 to ISC-363, ISC-393: the font rows', () => {
     await mountScreen('appearance', '{"note": "mine"}')
     await typeAndLeave(inputOf('fonts.heading'), 'Georgia')
     expect(fileObject()).toEqual({ note: 'mine', fonts: { heading: 'Georgia' } })
-    expect(rootVar('--doc-font-heading')).toBe('"Georgia", monospace')
-    expect(rootVar('--doc-font-body')).toBe('monospace')
-    expect(rootVar('--doc-font-code')).toBe('var(--font-mono)')
+    expect(rootVar('--doc-font-heading')).toBe(`"Georgia", ${BUILT_IN_HEADING_FAMILY}`)
+    expect(rootVar('--doc-font-body')).toBe(BUILT_IN_BODY_FAMILY)
+    expect(rootVar('--doc-font-code')).toBe(BUILT_IN_CODE_FAMILY)
   })
 
-  it('ISC-361: emptying a family takes its key out and the built-in stack is back', async () => {
+  it('ISC-361: emptying a family takes its key out and the active preset stack is back', async () => {
     await mountScreen('appearance', '{"fonts": {"code": "Consolas"}}')
-    expect(rootVar('--doc-font-code')).toBe('"Consolas", var(--font-mono)')
+    expect(rootVar('--doc-font-code')).toBe(`"Consolas", ${BUILT_IN_CODE_FAMILY}`)
     await typeAndLeave(inputOf('fonts.code'), '')
     expect(fileObject()).toEqual({})
-    expect(rootVar('--doc-font-code')).toBe('var(--font-mono)')
+    expect(rootVar('--doc-font-code')).toBe(BUILT_IN_CODE_FAMILY)
   })
 
   it('ISC-362: the text size is checked, written, and sets the body size', async () => {
@@ -585,8 +734,8 @@ describe('ISC-360 to ISC-363, ISC-393: the font rows', () => {
     await mountScreen('appearance')
     await typeAndLeave(inputOf('fonts.codeSize'), '18')
     expect(fileObject()).toEqual({ fonts: { codeSize: 18 } })
-    expect(Number(rootVar('--doc-code-ratio')) * 15).toBeCloseTo(18, 10)
-    expect(rootVar('--doc-size')).toBe('15px')
+    expect(Number(rootVar('--doc-code-ratio')) * 16).toBeCloseTo(18, 10)
+    expect(rootVar('--doc-size')).toBe('16px')
   })
 
   it('ISC-362: six boxes write the heading scale as one value, and reset takes it out', async () => {
@@ -626,6 +775,320 @@ describe('ISC-360 to ISC-363, ISC-393: the font rows', () => {
     host.files.write(MOCK_SETTINGS_FILE, '{"fonts": {"headingScale": [3, 2, 1.5, 1.2, 1, 0.8]}}')
     await flush()
     expect(scaleBoxes().map((box) => box.value)).toEqual(['3', '2', '1.5', '1.2', '1', '0.8'])
+  })
+
+  it('ISC-719 & ISC-720: shows four live preset cards, updates state on override, and clears overrides on click', async () => {
+    await mountScreen('appearance')
+    const card = (id: string): HTMLButtonElement => {
+      const el = document.querySelector<HTMLButtonElement>(`[data-font-preset-card="${id}"]`)
+      if (el === null) throw new Error(`no preset card ${id}`)
+      return el
+    }
+    for (const id of ['system', 'editorial', 'modern', 'journal'] as const) {
+      const c = card(id)
+      const heading = c.querySelector<HTMLElement>('[data-font-preset-heading]')
+      const body = c.querySelector<HTMLElement>('[data-font-preset-body]')
+      const inline = c.querySelector<HTMLElement>('[data-font-preset-inline-code]')
+      const block = c.querySelector<HTMLElement>('[data-font-preset-code-block]')
+      expect(heading?.style.fontFamily).toContain(
+        id === 'system' ? 'monospace' : FONT_PRESETS[id].heading.name,
+      )
+      expect(body?.style.fontFamily).toContain(
+        id === 'system' ? 'monospace' : FONT_PRESETS[id].body.name,
+      )
+      expect(inline?.style.fontFamily).toContain(
+        id === 'system' ? '--font-mono' : FONT_PRESETS[id].code.name,
+      )
+      expect(inline?.style.fontSize).toBe(`${String(FONT_PRESETS[id].inlineCodeScale)}em`)
+      expect(block?.style.fontFamily).toContain(
+        id === 'system' ? '--font-mono' : FONT_PRESETS[id].code.name,
+      )
+    }
+
+    // System is active by default, with Preset default (<name>) placeholders on pickers.
+    expect(card('system').getAttribute('aria-checked')).toBe('true')
+    expect(card('system').querySelector('[data-font-preset-state="in-use"]')).not.toBeNull()
+    expect(inputOf('fonts.heading').placeholder).toBe('Preset default (System Monospace)')
+    expect(inputOf('fonts.body').placeholder).toBe('Preset default (System Monospace)')
+    expect(inputOf('fonts.code').placeholder).toBe('Preset default (System Code)')
+
+    // Overriding body marks System as Customized.
+    await typeAndLeave(inputOf('fonts.body'), 'Georgia')
+    expect(card('system').querySelector('[data-font-preset-state="customized"]')).not.toBeNull()
+    expect(card('system').querySelector('[data-font-preset-state="in-use"]')).toBeNull()
+
+    // Clicking Editorial sets fonts.preset and clears individual overrides atomically.
+    await click(card('editorial'))
+    expect(fileObject()).toEqual({ fonts: { preset: 'editorial' } })
+    expect(settings.fonts.preset).toBe('editorial')
+    expect(settings.fonts.body).toBe('')
+    expect(card('editorial').querySelector('[data-font-preset-state="in-use"]')).not.toBeNull()
+    expect(inputOf('fonts.body').placeholder).toBe('Preset default (Lora)')
+    expect(rootVar('--doc-font-heading')).toBe(FONT_PRESETS.editorial.heading.stack)
+    expect(rootVar('--doc-inline-code-scale')).toBe('0.9')
+
+    // Overriding code then clicking Editorial again resets the override back to pure Editorial.
+    await typeAndLeave(inputOf('fonts.code'), 'Consolas')
+    expect(card('editorial').querySelector('[data-font-preset-state="customized"]')).not.toBeNull()
+    await click(card('editorial'))
+    expect(fileObject()).toEqual({ fonts: { preset: 'editorial' } })
+    expect(settings.fonts.code).toBe('')
+    expect(card('editorial').querySelector('[data-font-preset-state="in-use"]')).not.toBeNull()
+
+    // Clicking System (the default) clears fonts.preset from the file too.
+    await click(card('system'))
+    expect(fileObject()).toEqual({})
+    expect(settings.fonts.preset).toBe('system')
+    expect(rootVar('--doc-inline-code-scale')).toBe('0.82')
+  })
+
+  it('ISC-723 & ISC-726: presets set tuned sizes, Comfort/Compact toggles live, and picking a preset clears all 8 overrides', async () => {
+    await mountScreen('appearance')
+    const card = (id: string): HTMLButtonElement => {
+      const el = document.querySelector<HTMLButtonElement>(`[data-font-preset-card="${id}"]`)
+      if (el === null) throw new Error(`no preset card ${id}`)
+      return el
+    }
+    const densityButton = (value: 'comfort' | 'compact'): HTMLButtonElement => {
+      const el = document.querySelector<HTMLButtonElement>(`[data-font-density-choice="${value}"]`)
+      if (el === null) throw new Error(`no density choice ${value}`)
+      return el
+    }
+    const sizeField = (): HTMLInputElement => {
+      const el = document.querySelector<HTMLInputElement>('[data-pair-field="fonts.size"] input')
+      if (el === null) throw new Error('no fonts.size input')
+      return el
+    }
+    const lineHeightField = (): HTMLInputElement => {
+      const el = document.querySelector<HTMLInputElement>(
+        '[data-pair-field="fonts.lineHeight"] input',
+      )
+      if (el === null) throw new Error('no fonts.lineHeight input')
+      return el
+    }
+
+    // Comfort is active by default; card footers display each preset's Comfort text size / lh.
+    expect(document.querySelector('[data-font-density-effective]')).toBeNull()
+    expect(card('system').querySelector('[data-font-preset-meta]')?.textContent).toContain(
+      '16px / 1.5',
+    )
+    expect(card('editorial').querySelector('[data-font-preset-meta]')?.textContent).toContain(
+      '18px / 1.6',
+    )
+    expect(card('modern').querySelector('[data-font-preset-meta]')?.textContent).toContain(
+      '17px / 1.6',
+    )
+
+    // Selecting Editorial inherits 18 / 1.6 cleanly with no modified dots on size fields.
+    await click(card('editorial'))
+    expect(sizeField().value).toBe('18')
+    expect(lineHeightField().value).toBe('1.6')
+    expect(rowOf('fonts.size').querySelector('[data-setting-modified]')).toBeNull()
+    expect(rootVar('--doc-size')).toBe('18px')
+    expect(rootVar('--doc-line-height')).toBe('1.6')
+
+    // Switching to Compact keeps base Comfort numbers in inputs, shows effective readout, and scales CSS vars & card footers.
+    await click(densityButton('compact'))
+    expect(fileObject()).toEqual({ fonts: { preset: 'editorial', density: 'compact' } })
+    expect(sizeField().value).toBe('18')
+    expect(lineHeightField().value).toBe('1.6')
+    expect(rootVar('--doc-size')).toBe('15px')
+    expect(rootVar('--doc-line-height')).toBe('1.5')
+    expect(rootVar('--doc-code-line-height')).toBe('1.4')
+    expect(document.querySelector('[data-font-density-effective]')?.textContent).toContain(
+      'Effective: 15px / 1.5 · Code 12px / 1.4',
+    )
+    expect(card('editorial').querySelector('[data-font-preset-meta]')?.textContent).toContain(
+      '15px / 1.5',
+    )
+    expect(card('modern').querySelector('[data-font-preset-meta]')?.textContent).toContain(
+      '15px / 1.5',
+    )
+
+    // Overriding text size marks Editorial Customized; switching to Modern clears all font & size overrides atomically while preserving Compact.
+    await typeAndLeave(sizeField(), '20')
+    expect(card('editorial').querySelector('[data-font-preset-state="customized"]')).not.toBeNull()
+    expect(rootVar('--doc-size')).toBe('17px')
+    await click(card('modern'))
+    expect(fileObject()).toEqual({ fonts: { preset: 'modern', density: 'compact' } })
+    expect(settings.fonts.size).toBeNull()
+    expect(sizeField().value).toBe('17')
+    expect(rootVar('--doc-size')).toBe('15px')
+    expect(card('modern').querySelector('[data-font-preset-state="in-use"]')).not.toBeNull()
+  })
+})
+
+describe('ISC-628: the sizes and their line heights share a row', () => {
+  const PAIRS = [
+    { host: 'fonts.size', second: 'fonts.lineHeight', word: 'Text', size: 16, lineHeight: '1.5' },
+    {
+      host: 'fonts.codeSize',
+      second: 'fonts.codeLineHeight',
+      word: 'Code',
+      size: 14,
+      lineHeight: '1.5',
+    },
+  ] as const
+  const rootVar = (name: string): string => document.documentElement.style.getPropertyValue(name)
+
+  const fieldOf = (key: string): HTMLInputElement => {
+    const field = document.querySelector<HTMLInputElement>(`[data-pair-field="${key}"] input`)
+    if (field === null) throw new Error(`no field ${key}`)
+    return field
+  }
+  const resetOf = (key: string): Element | null =>
+    document.querySelector(`[data-setting-reset="${key}"]`)
+  const pairError = (key: string): string | null =>
+    document.querySelector(`[data-setting-error="${key}"]`)?.textContent.trim() ?? null
+
+  beforeEach(() => {
+    resetDocumentFonts()
+  })
+
+  it.each(PAIRS)('puts $second in the row of $host, as a second short field', async (pair) => {
+    await mountScreen('appearance')
+    const row = rowOf(pair.host)
+    expect(row.querySelectorAll('input')).toHaveLength(2)
+    expect(row.querySelector(`[data-pair-field="${pair.host}"] input`)).not.toBeNull()
+    expect(row.querySelector(`[data-pair-field="${pair.second}"] input`)).not.toBeNull()
+    expect(document.querySelector(`[data-setting-row="${pair.second}"]`)).toBeNull()
+    expect(row.textContent.toLowerCase()).toContain('line height')
+    expect(row.textContent).toContain(pair.word)
+    expect(fieldOf(pair.host).value).toBe(String(pair.size))
+    expect(fieldOf(pair.second).value).toBe(pair.lineHeight)
+  })
+
+  it('names each field for a screen reader', async () => {
+    await mountScreen('appearance')
+    expect(fieldOf('fonts.size').getAttribute('aria-label')).toBe('Text size')
+    expect(fieldOf('fonts.lineHeight').getAttribute('aria-label')).toBe('Text line height')
+    expect(fieldOf('fonts.codeSize').getAttribute('aria-label')).toBe('Code size')
+    expect(fieldOf('fonts.codeLineHeight').getAttribute('aria-label')).toBe('Code line height')
+  })
+
+  it.each(PAIRS)(
+    'lays the two fields of $host side by side, each at most half the column',
+    async (pair) => {
+      await mountScreen('appearance')
+      const grid = rowOf(pair.host).querySelector<HTMLElement>('[data-setting-pair]')
+      if (grid === null) throw new Error('no pair')
+      const classes = [...grid.classList]
+      expect(classes).toContain('grid')
+      expect(classes).toContain('gap-2')
+      // Two equal columns that stop at two digits and a little room, and no field wider than a half.
+      const columns = classes.find((name) => name.startsWith('grid-cols-')) ?? ''
+      const floor = /minmax\((\d+(?:\.\d+)?)rem,1fr\)/.exec(columns)
+      expect(columns).toContain('repeat(2,')
+      expect(Number(floor?.[1])).toBeGreaterThanOrEqual(3)
+      for (const key of [pair.host, pair.second]) {
+        expect(fieldOf(key).closest('[data-pair-field]')?.parentElement).toBe(grid)
+      }
+    },
+  )
+
+  it('keeps the heading sizes row as it was: six boxes, one reset', async () => {
+    await mountScreen('appearance')
+    const row = rowOf('fonts.headingScale')
+    expect(row.querySelectorAll('[data-heading-scale] input')).toHaveLength(6)
+    expect(row.querySelector('[data-setting-pair]')).toBeNull()
+    expect(row.querySelectorAll('[data-pair-field]')).toHaveLength(0)
+  })
+
+  it('writes a line height as its own key and applies it at once', async () => {
+    await mountScreen('appearance', '{"note": "mine"}')
+    await typeAndLeave(fieldOf('fonts.lineHeight'), '1.8')
+    expect(fileObject()).toEqual({ note: 'mine', fonts: { lineHeight: 1.8 } })
+    expect(settings.fonts.lineHeight).toBe(1.8)
+    expect(rootVar('--doc-line-height')).toBe('1.8')
+    expect(rootVar('--doc-code-line-height')).toBe('1.5')
+    await typeAndLeave(fieldOf('fonts.codeLineHeight'), '1.6')
+    expect(fileObject()).toEqual({ note: 'mine', fonts: { lineHeight: 1.8, codeLineHeight: 1.6 } })
+    expect(rootVar('--doc-code-line-height')).toBe('1.6')
+    expect(fieldOf('fonts.size').value).toBe('16')
+  })
+
+  it('writes the size beside it with no change to the line height', async () => {
+    await mountScreen('appearance')
+    await typeAndLeave(fieldOf('fonts.size'), '18')
+    expect(fileObject()).toEqual({ fonts: { size: 18 } })
+    expect(rootVar('--doc-size')).toBe('18px')
+    expect(rootVar('--doc-line-height')).toBe('1.5')
+  })
+
+  it('refuses a line height under its own field, and leaves the size field and the file alone', async () => {
+    await mountScreen('appearance')
+    await typeAndLeave(fieldOf('fonts.lineHeight'), '3.5')
+    expect(pairError('fonts.lineHeight')).toBe('Use a number from 1 to 3 in steps of 0.05.')
+    expect(pairError('fonts.size')).toBeNull()
+    expect(fieldOf('fonts.lineHeight').getAttribute('aria-invalid')).toBe('true')
+    expect(fieldOf('fonts.size').getAttribute('aria-invalid')).toBeNull()
+    expect(host.files.read(MOCK_SETTINGS_FILE)).toBeUndefined()
+    await typeAndLeave(fieldOf('fonts.lineHeight'), '1.42')
+    expect(pairError('fonts.lineHeight')).toBe('Use a number from 1 to 3 in steps of 0.05.')
+    await typeAndLeave(fieldOf('fonts.lineHeight'), 'tall')
+    expect(pairError('fonts.lineHeight')).toBe('Use a number.')
+    fieldOf('fonts.lineHeight').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    )
+    await flush()
+    expect(pairError('fonts.lineHeight')).toBeNull()
+    expect(fieldOf('fonts.lineHeight').value).toBe('1.5')
+  })
+
+  it('refuses a size under the size field, and not under the line height', async () => {
+    await mountScreen('appearance')
+    await typeAndLeave(fieldOf('fonts.codeSize'), '4')
+    expect(pairError('fonts.codeSize')).toContain('8 to 40')
+    expect(pairError('fonts.codeLineHeight')).toBeNull()
+  })
+
+  it('gives each field its own reset, shown only while that field differs from its default', async () => {
+    await mountScreen('appearance')
+    expect(resetOf('fonts.size')).toBeNull()
+    expect(resetOf('fonts.lineHeight')).toBeNull()
+    await typeAndLeave(fieldOf('fonts.lineHeight'), '2')
+    expect(resetOf('fonts.lineHeight')).not.toBeNull()
+    expect(resetOf('fonts.size')).toBeNull()
+    expect(resetOf('fonts.codeLineHeight')).toBeNull()
+    await typeAndLeave(fieldOf('fonts.size'), '17')
+    expect(resetOf('fonts.size')).not.toBeNull()
+    await click(resetOf('fonts.lineHeight'))
+    expect(fileObject()).toEqual({ fonts: { size: 17 } })
+    expect(fieldOf('fonts.lineHeight').value).toBe('1.5')
+    expect(resetOf('fonts.lineHeight')).toBeNull()
+    expect(resetOf('fonts.size')).not.toBeNull()
+    expect(rootVar('--doc-line-height')).toBe('1.5')
+    await click(resetOf('fonts.size'))
+    expect(fileObject()).toEqual({})
+  })
+
+  it('marks the row as changed while either of its fields is', async () => {
+    await mountScreen('appearance')
+    expect(rowOf('fonts.codeSize').querySelector('[data-setting-modified]')).toBeNull()
+    await typeAndLeave(fieldOf('fonts.codeLineHeight'), '1.2')
+    expect(rowOf('fonts.codeSize').querySelector('[data-setting-modified]')).not.toBeNull()
+    expect(rowOf('fonts.size').querySelector('[data-setting-modified]')).toBeNull()
+  })
+
+  it('shows a hand edit of either field, and flags a bad one under its own field', async () => {
+    await mountScreen('appearance')
+    host.files.write(MOCK_SETTINGS_FILE, '{"fonts": {"lineHeight": 1.75, "codeLineHeight": 9}}')
+    await flush()
+    expect(fieldOf('fonts.lineHeight').value).toBe('1.75')
+    expect(pairError('fonts.codeLineHeight')).toBe('Use a number from 1 to 3 in steps of 0.05.')
+    expect(pairError('fonts.lineHeight')).toBeNull()
+    expect(settings.fonts.codeLineHeight).toBeNull()
+  })
+
+  it('is found by a search for line height, once for each row', async () => {
+    await mountScreen('appearance')
+    const search = document.querySelector<HTMLInputElement>('input[type="search"]')
+    if (search === null) throw new Error('no search box')
+    search.value = 'line height'
+    search.dispatchEvent(new Event('input', { bubbles: true }))
+    await flush()
+    expect(rowKeys()).toEqual(['fonts.size', 'fonts.codeSize'])
+    expect(document.querySelectorAll('[data-pair-field]')).toHaveLength(4)
   })
 })
 
@@ -747,6 +1210,21 @@ describe('ISC-354: unsaved edits in the settings.json tab are asked about first'
     expect(fileObject()).toEqual({ editor: { wordWrap: false } })
   })
 
+  it('asks before applying a font preset when settings.json has unsaved edits (ISC-719)', async () => {
+    await mountScreen('appearance', '{"fonts": {"body": "Georgia"}}')
+    await dirtyTab()
+    const card = document.querySelector<HTMLButtonElement>('[data-font-preset-card="journal"]')
+    await click(card)
+    expect(prompt()?.textContent).toContain('Font preset')
+    expect(settings.fonts.preset).toBe('system')
+    expect(settings.fonts.body).toBe('Georgia')
+    await click(buttonNamed("Don't save") ?? null)
+    expect(prompt()).toBeNull()
+    expect(fileObject()).toEqual({ fonts: { preset: 'journal' } })
+    expect(settings.fonts.preset).toBe('journal')
+    expect(settings.fonts.body).toBe('')
+  })
+
   it('asks nothing when the tab holds no unsaved edits, or the file is not open', async () => {
     await mountScreen('editor', '{}')
     await click(switchOf('editor.wordWrap'))
@@ -805,6 +1283,10 @@ describe('ISC-357: the search box filters the rows of every group', () => {
     await find('')
     expect(rowKeys()).toEqual([
       'editor.wordWrap',
+      'editor.lineNumbers',
+      'editor.minimap',
+      'editor.stickyHeadings',
+      'editor.stripedTables',
       'editor.limitContentWidth',
       'editor.contentMaxWidth',
       'editor.highlightExtensions',
@@ -817,9 +1299,9 @@ describe('ISC-357: the search box filters the rows of every group', () => {
 
   it('does not search the settings.json button row, which is not a setting', async () => {
     await mountScreen('advanced')
-    // One button row for each file or folder behind the screen: settings.json, keybindings.json
-    // and the themes folder.
-    expect(document.querySelectorAll('[data-setting-action]')).toHaveLength(3)
+    // One button row for each file or folder behind the screen: settings.json, keybindings.json,
+    // themes folder, and font-presets folder.
+    expect(document.querySelectorAll('[data-setting-action]')).toHaveLength(4)
     await find('settings')
     expect(document.querySelectorAll('[data-setting-action]')).toHaveLength(0)
   })
@@ -827,7 +1309,9 @@ describe('ISC-357: the search box filters the rows of every group', () => {
 
 describe('ISC-367: the excluded folders are chips with an add field and a reset', () => {
   const chips = (): string[] =>
-    [...document.querySelectorAll('[data-excluded-chip]')].map((chip) => chip.textContent.trim())
+    [...rowOf('workspace.excludedFolders').querySelectorAll('[data-name-chip]')].map((chip) =>
+      chip.textContent.trim(),
+    )
 
   it('starts on the built-in list, which is 21 names', async () => {
     await mountScreen('files')
@@ -837,7 +1321,7 @@ describe('ISC-367: the excluded folders are chips with an add field and a reset'
         a.localeCompare(b, undefined, { sensitivity: 'base' }),
       ),
     )
-    expect(document.querySelector('[data-excluded-reset]')).toBeNull()
+    expect(rowOf('workspace.excludedFolders').querySelector('[data-name-reset]')).toBeNull()
   })
 
   it('adds a name, removes a name, and Reset to built-in list takes the key out', async () => {
@@ -854,7 +1338,7 @@ describe('ISC-367: the excluded folders are chips with an add field and a reset'
     expect(
       rowOf('workspace.excludedFolders').querySelector('[data-setting-modified]'),
     ).not.toBeNull()
-    await click(document.querySelector('[data-excluded-reset]'))
+    await click(rowOf('workspace.excludedFolders').querySelector('[data-name-reset]'))
     expect(fileObject()).toEqual({})
     expect([...chips()].sort()).toEqual([...BUILT_IN_EXCLUDED_FOLDERS].sort())
     expect(settings.workspace.excludedFolders).toEqual([...BUILT_IN_EXCLUDED_FOLDERS])
@@ -870,6 +1354,167 @@ describe('ISC-367: the excluded folders are chips with an add field and a reset'
     }
     expect(host.files.read(MOCK_SETTINGS_FILE)).toBe(before)
     expect([...chips()].sort()).toEqual([...BUILT_IN_EXCLUDED_FOLDERS].sort())
+  })
+})
+
+describe('ISC-645: the hidden names are chips with an add field and a reset', () => {
+  const KEY = 'workspace.hiddenNames'
+  const chips = (): string[] =>
+    [...rowOf(KEY).querySelectorAll('[data-name-chip]')].map((chip) => chip.textContent.trim())
+  const sorted = (names: readonly string[]): string[] =>
+    [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
+
+  it('is a row of Files and workspace, after the excluded folders, on the eight default names', async () => {
+    await mountScreen('files')
+    expect(rowKeys()).toContain(KEY)
+    expect(rowKeys().indexOf(KEY)).toBe(rowKeys().indexOf('workspace.excludedFolders') + 1)
+    expect(chips()).toEqual(sorted(BUILT_IN_HIDDEN_NAMES))
+    expect(chips()).toHaveLength(8)
+    expect(rowOf(KEY).querySelector('[data-name-reset]')).toBeNull()
+    // The two lists have chips of their own.
+    expect(rowOf('workspace.excludedFolders').querySelectorAll('[data-name-chip]')).toHaveLength(21)
+  })
+
+  it('says in its description that search and the index still see the names', async () => {
+    await mountScreen('files')
+    expect(rowOf(KEY).textContent).toMatch(/still/i)
+  })
+
+  it('adds a name, removes a name, and the reset takes the key out', async () => {
+    await mountScreen('files')
+    await typeAndLeave(inputOf(KEY), 'drafts')
+    await click(rowOf(KEY).querySelector<HTMLElement>('[data-name-add]'))
+    expect(chips()).toContain('drafts')
+    expect(fileObject()).toMatchObject({
+      workspace: { hiddenNames: expect.arrayContaining(['drafts']) as unknown },
+    })
+    expect(settings.workspace.hiddenNames).toContain('drafts')
+    // The other list is untouched.
+    expect(settings.workspace.excludedFolders).toEqual([...BUILT_IN_EXCLUDED_FOLDERS])
+    await click(buttonNamed('Remove Thumbs.db') ?? null)
+    expect(chips()).not.toContain('Thumbs.db')
+    expect(rowOf(KEY).querySelector('[data-setting-modified]')).not.toBeNull()
+    await click(rowOf(KEY).querySelector('[data-name-reset]'))
+    expect(fileObject()).toEqual({})
+    expect(chips()).toEqual(sorted(BUILT_IN_HIDDEN_NAMES))
+    expect(settings.workspace.hiddenNames).toEqual([...BUILT_IN_HIDDEN_NAMES])
+  })
+
+  it('takes a file name as well as a folder name, and refuses a path and a name already in the list', async () => {
+    await mountScreen('files')
+    await typeAndLeave(inputOf(KEY), 'desktop.ini')
+    await click(rowOf(KEY).querySelector<HTMLElement>('[data-name-add]'))
+    expect(chips()).toContain('desktop.ini')
+    const before = host.files.read(MOCK_SETTINGS_FILE)
+    for (const bad of ['a/b', 'a' + String.fromCharCode(92) + 'b', 'THUMBS.DB', '..']) {
+      await typeAndLeave(inputOf(KEY), bad)
+      await click(rowOf(KEY).querySelector<HTMLElement>('[data-name-add]'))
+      expect(errorOf(KEY), bad).not.toBeNull()
+    }
+    expect(host.files.read(MOCK_SETTINGS_FILE)).toBe(before)
+    expect(chips()).toHaveLength(9)
+  })
+
+  it('refuses a value in the file that is not a list, and keeps the last good list', async () => {
+    await mountScreen('files', '{"workspace": {"hiddenNames": "nope"}}')
+    expect(errorOf(KEY)).not.toBeNull()
+    expect(settings.workspace.hiddenNames).toEqual([...BUILT_IN_HIDDEN_NAMES])
+  })
+})
+
+describe('ISC-653: the Git rows on Files and workspace', () => {
+  it('sit under a Git sub-group, after the hidden names, with the defaults shown', async () => {
+    await mountScreen('files')
+    const keys = rowKeys()
+    expect(keys.slice(-2)).toEqual(['git.enabled', 'git.path'])
+    expect(keys.indexOf('git.enabled')).toBe(keys.indexOf('workspace.hiddenNames') + 1)
+    const heading = document.querySelector('[data-sub-group-heading]')
+    expect(heading?.textContent.trim()).toBe('Git')
+    expect(switchOf('git.enabled').getAttribute('aria-checked')).toBe('true')
+    expect(inputOf('git.path').value).toBe('')
+  })
+
+  it('turning git off writes the key and tells the host', async () => {
+    await mountScreen('files')
+    await click(switchOf('git.enabled'))
+    expect(fileObject()).toEqual({ git: { enabled: false } })
+    expect(settings.git.enabled).toBe(false)
+    await settledRuntime()
+    expect(host.runtime.values).toMatchObject({ gitEnabled: false })
+  })
+
+  it('accepts a full path, refuses a bare name, and says why on the row', async () => {
+    await mountScreen('files')
+    await typeAndLeave(inputOf('git.path'), 'git')
+    expect(errorOf('git.path')).not.toBeNull()
+    expect(host.files.read(MOCK_SETTINGS_FILE)).toBeUndefined()
+    await typeAndLeave(inputOf('git.path'), '/usr/bin/git')
+    expect(errorOf('git.path')).toBeNull()
+    expect(fileObject()).toEqual({ git: { path: '/usr/bin/git' } })
+    await settledRuntime()
+    expect(host.runtime.values).toMatchObject({ gitPath: '/usr/bin/git' })
+    await typeAndLeave(inputOf('git.path'), '')
+    expect(fileObject()).toEqual({})
+  })
+})
+
+describe('ISC-667: Browse on the Git program row', () => {
+  const GIT = 'C:/Program Files/Git/cmd/git.exe'
+  const browseOf = (key: string): HTMLButtonElement | null =>
+    rowOf(key).querySelector<HTMLButtonElement>('[data-browse]')
+
+  it('puts the picked program in the field and writes it through the same check', async () => {
+    await mountScreen('files')
+    vi.spyOn(host, 'pickExecutable').mockResolvedValue(GIT)
+    await click(browseOf('git.path'))
+    expect(inputOf('git.path').value).toBe(GIT)
+    expect(errorOf('git.path')).toBeNull()
+    expect(fileObject()).toEqual({ git: { path: GIT } })
+    await settledRuntime()
+    expect(host.runtime.values).toMatchObject({ gitPath: GIT })
+  })
+
+  it('changes nothing when the dialog is cancelled', async () => {
+    await mountScreen('files')
+    const pick = vi.spyOn(host, 'pickExecutable').mockResolvedValue(null)
+    await click(browseOf('git.path'))
+    expect(pick).toHaveBeenCalledTimes(1)
+    expect(inputOf('git.path').value).toBe('')
+    expect(errorOf('git.path')).toBeNull()
+    expect(host.files.read(MOCK_SETTINGS_FILE)).toBeUndefined()
+  })
+
+  it('shows the usual error for a picked path that fails the check, and writes nothing', async () => {
+    await mountScreen('files')
+    vi.spyOn(host, 'pickExecutable').mockResolvedValue('git.exe')
+    await click(browseOf('git.path'))
+    expect(errorOf('git.path')).not.toBeNull()
+    expect(host.files.read(MOCK_SETTINGS_FILE)).toBeUndefined()
+  })
+
+  it('shows the end of a long path: the text is right-aligned and the field is scrolled to its end', async () => {
+    await mountScreen('files')
+    const input = inputOf('git.path')
+    expect(input.classList.contains('text-right')).toBe(true)
+    // jsdom has no layout: give the field a width of text wider than itself, then let it take a value.
+    let left = 0
+    Object.defineProperty(input, 'scrollWidth', { configurable: true, value: 640 })
+    Object.defineProperty(input, 'scrollLeft', {
+      configurable: true,
+      get: () => left,
+      set: (value: number) => {
+        left = value
+      },
+    })
+    vi.spyOn(host, 'pickExecutable').mockResolvedValue(GIT)
+    await click(browseOf('git.path'))
+    expect(left).toBe(640)
+  })
+
+  it('is on the Git program row and no other text row', async () => {
+    await mountScreen('files')
+    const rows = rowKeys().filter((key) => browseOf(key) !== null)
+    expect(rows).toEqual(['git.path'])
   })
 })
 
@@ -1179,5 +1824,52 @@ describe('ISC-552: turning the content width limit on turns word wrap on', () =>
     expect(settings.editor.limitContentWidth).toBe(true)
     expect(settings.editor.wordWrap).toBe(false)
     expect(host.files.read(MOCK_SETTINGS_FILE)).toBe('{}')
+  })
+})
+
+describe('ISC-734: Open font presets folder on Advanced', () => {
+  it('renders aligned with Open themes folder and calls host.fontPresetsFolderOpen()', async () => {
+    await mountScreen('advanced')
+    const themesBtn = document.querySelector<HTMLButtonElement>('[data-open-themes-folder]')
+    const presetsBtn = document.querySelector<HTMLButtonElement>('[data-open-font-presets-folder]')
+    expect(themesBtn).not.toBeNull()
+    expect(presetsBtn).not.toBeNull()
+    expect(presetsBtn?.className).toContain('w-[10.25rem]')
+    await click(presetsBtn)
+    expect(host.openedFolders).toContain('/mock-data/font-presets')
+  })
+})
+
+describe('ISC-736: custom thin clear button on Search settings and Search shortcuts', () => {
+  it('shows the clear button when non-empty and clears the search box on click', async () => {
+    await mountScreen('appearance')
+    const settingsSearch = document.querySelector<HTMLInputElement>('[data-settings-search]')
+    expect(settingsSearch).not.toBeNull()
+    expect(document.querySelector('[data-settings-search-clear]')).toBeNull()
+    if (settingsSearch !== null) {
+      settingsSearch.value = 'wrap'
+      settingsSearch.dispatchEvent(new Event('input', { bubbles: true }))
+      await flush()
+    }
+    const clearSettings = document.querySelector<HTMLButtonElement>('[data-settings-search-clear]')
+    expect(clearSettings).not.toBeNull()
+    await click(clearSettings)
+    expect(settingsSearch?.value).toBe('')
+    expect(document.querySelector('[data-settings-search-clear]')).toBeNull()
+
+    await mountScreen('keyboard')
+    const kbSearch = document.querySelector<HTMLInputElement>('[data-keyboard-search]')
+    expect(kbSearch).not.toBeNull()
+    expect(document.querySelector('[data-keyboard-search-clear]')).toBeNull()
+    if (kbSearch !== null) {
+      kbSearch.value = 'save'
+      kbSearch.dispatchEvent(new Event('input', { bubbles: true }))
+      await flush()
+    }
+    const clearKb = document.querySelector<HTMLButtonElement>('[data-keyboard-search-clear]')
+    expect(clearKb).not.toBeNull()
+    await click(clearKb)
+    expect(kbSearch?.value).toBe('')
+    expect(document.querySelector('[data-keyboard-search-clear]')).toBeNull()
   })
 })

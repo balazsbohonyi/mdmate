@@ -11,7 +11,7 @@ use crate::documents::{self, AppState};
 use crate::drafts::{self, take_back};
 use crate::error::AppError;
 use crate::fs::encoding::{Encoding, Format};
-use crate::fs::kind::kind_of;
+use crate::fs::kind::{is_known_binary, kind_of};
 use crate::fs::{self, atomic, eol, frame};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -206,6 +206,15 @@ pub(crate) fn save_as(
         let saved = documents::save_document(state, id, body)?;
         return Ok(Some(described(&entry.path, saved.hash, saved.size, format)));
     }
+    // A file with one of these endings is refused on open, which would strand the text.
+    if is_known_binary(&target) {
+        return Err(AppError::Invalid(format!(
+            "mdmate could not open {} again; choose another file ending",
+            target
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+        )));
+    }
     if state.documents().path_is_open_elsewhere(&key, id) {
         return Err(AppError::Invalid(format!(
             "{} is open in another tab; close it or choose another name",
@@ -359,6 +368,24 @@ mod tests {
         let bytes = documents::open_document(state, path).expect("opens");
         let frame = frame::decode(&bytes).expect("frame");
         u32::try_from(frame.header["id"].as_u64().expect("id")).expect("small id")
+    }
+
+    #[test]
+    fn save_as_refuses_an_ending_that_is_not_opened() {
+        let dir = temp();
+        let state = state_in(&dir.path);
+        let id = state.documents().register_untitled();
+        for name in ["notes.pdf", "notes.OBJ", "notes.png"] {
+            let target = dir.path.join(name);
+            let error = save_as(&state, id, &frame_for("text\n", &lf(), "x.md"), &|_| {
+                Some(target.clone())
+            })
+            .expect_err(name);
+            assert_eq!(error.kind(), "invalid", "{name}");
+            assert!(error.to_string().contains(name), "{error}");
+            assert!(!target.exists(), "{name}: nothing is written");
+        }
+        assert!(state.documents().is_untitled(id));
     }
 
     #[test]

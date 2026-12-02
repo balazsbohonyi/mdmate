@@ -2,14 +2,19 @@ import type { Endings } from '@/lib/endings'
 import type { LinksOnRename } from '@/lib/settings'
 import type { FollowedLink, LinkInfo } from './links'
 import type { IndexStatus } from './indexStatus'
+import type { FileBranch, GitReport } from './git'
 import type { QuickOpenAnswer } from './quickOpen'
 import type { ReferencesFound } from './references'
 import type { RewriteBuffer, RewriteChange, RewriteDone, RewritePlanned } from './rewrite'
 import type { OutlineAnswer, OutlineRequest } from './outline'
 import type { SearchBatch, SearchRequest, SearchSummary } from './search'
+import type { WindowGeometry } from './windowGeometry'
 import type {
   ClashAnswer,
+  CopyClash,
   CopyReport,
+  DeleteProgress,
+  DeleteReport,
   DroppedItem,
   FileDragEvent,
   FileKind,
@@ -81,10 +86,21 @@ export interface WindowControls {
   isMaximized(): Promise<boolean>
   /** Tells the handler each time the window is maximized or restored. Returns the stop function. */
   onMaximizedChange(handler: (maximized: boolean) => void): Promise<() => void>
+  /** Tells the handler each time the window is moved or resized. Returns the stop function. */
+  onGeometryChange(handler: () => void): Promise<() => void>
 }
 
 /** Why a document cannot be saved. Mirrors the Rust `ReadOnlyReason`. */
 export type ReadOnlyReason = 'unsupported-encoding' | 'not-round-trippable'
+
+/** An open document as Rust sees its file now, without loading it. */
+export interface HeldDocument {
+  readonly id: number
+  /** Hash of the bytes now on disk. */
+  readonly hash: string
+  /** Why that content cannot be loaded, or null when it can. */
+  readonly refused: string | null
+}
 
 /** A file as Rust opened it: decoded text with a plain newline as its only break, and the ending of every break. */
 export interface OpenedFile {
@@ -160,6 +176,10 @@ export interface AppliedSettings {
   readonly recentFolders: number
   /** The folder names the workspace index skips, in place of the built-in list. */
   readonly excludedFolders: readonly string[]
+  /** Whether Rust may run git to read the status of the files under a workspace folder. */
+  readonly gitEnabled: boolean
+  /** The full path of the git program, or empty to find it. */
+  readonly gitPath: string
   /** Whether F12 may open the developer tools. */
   readonly devtools: boolean
 }
@@ -170,6 +190,9 @@ export interface ThemeFileEntry {
   readonly text: string | null
   readonly error: string | null
 }
+
+/** One file of the font-presets folder: its name without `.json`, and its text or why it has none. */
+export type FontPresetFileEntry = ThemeFileEntry
 
 /** What the page suggests the save dialog shows. */
 export interface SaveAsHint {
@@ -219,6 +242,22 @@ export interface Host {
   platformName(): Promise<string>
   /** Shows the window. It starts hidden so launch never flashes a blank frame. */
   showWindow(): Promise<void>
+  /**
+   * The window's normal bounds and whether it is maximised now, or null before the window has
+   * reported any. A maximised window gives the bounds it returns to, not the whole screen.
+   */
+  windowGeometry(): Promise<WindowGeometry | null>
+  /**
+   * Puts the window where a saved geometry says, fitted to the monitors there are now (one that
+   * lies on none is centred on a monitor, one too big is reduced, none goes below the minimum
+   * size). Call it before `showWindow`.
+   */
+  restoreWindow(geometry: WindowGeometry): Promise<void>
+  /**
+   * Scales the whole window to `percent` (100 is the normal size). The web view does it, so text
+   * measuring and pointer positions stay right at any level.
+   */
+  setZoom(percent: number): Promise<void>
   readonly windowControls: WindowControls
   /** A file's bytes, untouched. They cross as raw binary, never as JSON. */
   readFile(path: string): Promise<ArrayBuffer>
@@ -228,11 +267,22 @@ export interface Host {
    */
   pickFiles(): Promise<string[]>
   /**
+   * Shows the open dialog for a program (the Git program in Settings) and returns the path chosen,
+   * or null when the user cancels. It grants no access to the file: the path is only text.
+   */
+  pickExecutable(): Promise<string | null>
+  /**
    * Opens a file the user chose. Opening the same file again returns the same document id.
    * `remember` puts the file on the Open Recent list, for a file the user chose to open; a
-   * restored session does not pass it.
+   * restored session does not pass it. Rejects with `binary-file` or `too-large` for a file that is
+   * not opened as text.
    */
   openFile(path: string, remember?: boolean): Promise<OpenedFile>
+  /**
+   * The open document that has this file, or null when none has: for a file `openFile` refused, which
+   * may be open from before it grew or turned binary. Records nothing.
+   */
+  heldDocument(path: string): Promise<HeldDocument | null>
   /**
    * Gives a new untitled tab its document id and its draft folder. The document has no file until
    * `saveAs`. `number` is the one in its name (`Untitled-3`), which keys the folder: a restored tab
@@ -275,8 +325,14 @@ export interface Host {
   /**
    * Reads an open document's file again. Rust then counts the document as in step with what it
    * read, so the page decides what to do with it: show it, or only remember it as the disk's.
+   * Rejects as `openFile` does for a file that can no longer be loaded.
    */
   reloadDocument(id: number): Promise<OpenedFile>
+  /**
+   * Counts a file that cannot be loaded as the one an open document is in step with, so that the
+   * next save replaces it. Resolves to its hash; rejects with `invalid` for a file that can be loaded.
+   */
+  keepOverDisk(id: number): Promise<string>
   /**
    * Calls `onChange` for each change another program makes to the file of an open document.
    * Returns the function that stops listening. Only one listener is live at a time.
@@ -398,10 +454,14 @@ export interface Host {
   createFolder(parent: string, name: string): Promise<string>
   /**
    * Renames a file or folder of the workspace. Open documents under it follow the file: the answer
-   * lists them, and a later save by id writes the new path. Never touches a workspace root.
+   * lists them, and a later save by id writes the new path. Never touches a workspace root, and
+   * rejects for a folder that holds one.
    */
   renameEntry(path: string, newName: string): Promise<Moved>
-  /** Moves a file or folder into another folder of the workspace; a folder never into itself. */
+  /**
+   * Moves a file or folder into another folder of the workspace; a folder never into itself, and
+   * not one that holds a workspace folder.
+   */
   moveEntry(path: string, into: string): Promise<Moved>
   /**
    * Checks a rename or move the way the move itself will, without reading any file for links:
@@ -475,8 +535,29 @@ export interface Host {
   watchThemes(onChange: () => void): Promise<() => void>
   /** Makes the themes folder when it is missing and shows it in the file manager. */
   themesFolderOpen(): Promise<void>
-  /** Opens the developer tools. Rejects with `not-allowed` while the `devtools` setting is off. */
+  /** Every user font preset file in `font-presets/<name>.json` of the app data folder. */
+  fontPresetsRead(): Promise<FontPresetFileEntry[]>
+  /** The text of one font preset file, or null when missing. */
+  fontPresetRead(name: string): Promise<string | null>
+  /** Writes one font preset file atomically (`create` refuses to overwrite). */
+  fontPresetWrite(name: string, text: string, create: boolean): Promise<void>
+  /** Renames a font preset file without replacing another file. */
+  fontPresetRename(from: string, to: string): Promise<void>
+  /** Moves a font preset file to the Recycle Bin. */
+  fontPresetDelete(name: string): Promise<void>
+  /** Calls `onChange` each time a font preset file is added, changed or removed. */
+  watchFontPresets(onChange: () => void): Promise<() => void>
+  /** Makes the font-presets folder when missing and shows it in the file manager. */
+  fontPresetsFolderOpen(): Promise<void>
+  /**
+   * Opens the developer tools. Rejects with `not-allowed` while the `devtools` setting is off.
+   * Turning the setting off through `settingsApply` closes them.
+   */
   devtoolsOpen(): Promise<void>
+  /** Closes the developer tools window of this app, if there is one. */
+  devtoolsClose(): Promise<void>
+  /** Whether the developer tools window is open now, however it was opened or closed. */
+  devtoolsShown(): Promise<boolean>
   /**
    * Checks a rename or move and reads the workspace for the links it would change, without
    * changing anything. `onProgress` hears how many files were read so far. `buffers` are the open
@@ -505,12 +586,57 @@ export interface Host {
    * index Rust keeps up to date. Nothing is read from the disk to answer.
    */
   quickOpenQuery(query: string, limit: number): Promise<QuickOpenAnswer>
-  /** Sends a file or folder of the workspace to the Recycle Bin. */
-  deleteEntry(path: string): Promise<void>
+  /**
+   * Sends several files and folders of the workspace to the Recycle Bin as one operation.
+   * `onProgress` hears each phase. What stayed, and anything removed for good, is in the answer.
+   * Rejects with nothing deleted for a path outside the workspace, a workspace folder or a folder
+   * that holds one, or while another delete runs.
+   */
+  deleteEntries(
+    paths: readonly string[],
+    onProgress: (progress: DeleteProgress) => void,
+  ): Promise<DeleteReport>
+  /**
+   * Removes files and folders of the workspace for good, without the Recycle Bin. A link goes
+   * itself and what it leads to stays. `deleted` in the answer is what is gone. Rejects as
+   * `deleteEntries` does.
+   */
+  deletePermanently(
+    paths: readonly string[],
+    onProgress: (progress: DeleteProgress) => void,
+  ): Promise<DeleteReport>
+  /** Stops the delete that is running, if it has not started to move anything. */
+  deleteCancel(): Promise<void>
   /** Shows a file or folder in the system's file manager, selected. */
   revealEntry(path: string): Promise<void>
+  /**
+   * The installed font families, each once and sorted, for the font fields in Settings. Reading the
+   * system's font folders takes a moment, so ask when a field first opens and keep the answer.
+   */
+  listFontFamilies(): Promise<readonly string[]>
+  /**
+   * What git says about the files under a workspace root, for the colors of the tree: the
+   * repositories found and one entry per new, changed or ignored path. `folders` are the folders the
+   * tree has open, whose children are also checked for a repository. Resolves to an empty report
+   * when git is off, missing or fails, or the root is in no repository; rejects only for a path
+   * that is not an open root.
+   */
+  gitStatus(root: string, folders: readonly string[]): Promise<GitReport>
+  /**
+   * The repository that holds the file of an open document, with its branch (the short commit id
+   * for a detached HEAD) read from HEAD alone. A repository in `known`, whose status the page has,
+   * is only named, and nothing is started for it. Null for a document with no file, a file in no
+   * repository, and while git is off or missing. Gives no access to anything.
+   */
+  gitBranch(id: number, known: readonly string[]): Promise<FileBranch | null>
   /** Opens a folder itself in the system's file manager. A file is refused. */
   showFolder(path: string): Promise<void>
+  /**
+   * Starts a native drag of files and folders of the workspace out of the window, as copies, and
+   * answers when it ends: true when they were dropped somewhere, false when it was cancelled. The
+   * paths must all lie inside a workspace folder, or nothing starts.
+   */
+  dragOut(paths: readonly string[]): Promise<boolean>
   /**
    * Every link in the open folders that leads to `path`, by file and line, read with the rule a
    * rename uses. `buffers` are the open documents with unsaved edits: their text is read instead of
@@ -539,13 +665,15 @@ export interface Host {
   /** Puts text on the system clipboard. */
   writeClipboard(text: string): Promise<void>
   /**
-   * Which names of a drop already exist in a folder, so the page can ask what to do about them.
-   * Changes nothing. Rejects with `not-allowed` unless a native drop delivered every path.
+   * Which names of a drop already exist in a folder, so the page can ask what to do about them,
+   * each with why Replace would be refused where it would. Changes nothing. Rejects with
+   * `not-allowed` unless a native drop delivered every path.
    */
-  copyClashes(into: string, paths: readonly string[]): Promise<string[]>
+  copyClashes(into: string, paths: readonly string[]): Promise<CopyClash[]>
   /**
    * Copies the paths of a native drop into a folder of the workspace. A name that is taken is
-   * handled by its answer, and skipped when there is none: nothing is replaced unasked.
+   * handled by its answer, and skipped when there is none: nothing is replaced unasked. A folder
+   * that is or holds a workspace folder is not replaced, and is listed as failed.
    */
   copyDropped(
     into: string,

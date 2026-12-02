@@ -86,12 +86,56 @@ export interface ClashAnswer {
   readonly answer: ClashChoice
 }
 
+const REPLACE_REFUSALS = [
+  'file-onto-folder',
+  'folder-onto-file',
+  'folder-onto-link',
+  'workspace-folder',
+  'holds-workspace-folder',
+] as const
+
+/** Why a Replace of a taken name is refused. Mirrors `workspace::ops::ReplaceRefusal`. */
+export type ReplaceRefusal = (typeof REPLACE_REFUSALS)[number]
+
+/** A name a copy would find taken. Mirrors `workspace::ops::Clash`. */
+export interface CopyClash {
+  readonly name: string
+  /** Absent where Replace would go ahead. */
+  readonly refusal?: ReplaceRefusal
+}
+
 /** What a copy from a drop did. Mirrors `workspace::ops::CopyReport`. */
 export interface CopyReport {
   readonly copied: readonly string[]
   readonly skipped: readonly string[]
   readonly failed: readonly { readonly name: string; readonly message: string }[]
   readonly linksLeft: number
+}
+
+/**
+ * What a running delete tells: counting, with a percent while the system counts, then moving,
+ * when there is no figure and Cancel no longer acts. Mirrors `platform::bin::Progress`.
+ */
+export type DeleteProgress =
+  | { readonly phase: 'counting'; readonly percent: number | null }
+  | { readonly phase: 'moving' }
+  /** A permanent delete only: how much of it is gone. A Cancel still stops the rest. */
+  | { readonly phase: 'removing'; readonly percent: number }
+
+/** What a delete of several items did. Mirrors `workspace::ops::Deleted`. */
+export interface DeleteReport {
+  /** Now in the Recycle Bin. */
+  readonly deleted: readonly string[]
+  /** Still where they were, each with the reason, and whether the reason is a Cancel. */
+  readonly kept: readonly {
+    readonly path: string
+    readonly reason: string
+    readonly cancelled: boolean
+  }[]
+  /** Gone, and not into the bin. */
+  readonly destroyed: readonly string[]
+  /** A Cancel stopped something. */
+  readonly cancelled: boolean
 }
 
 /** A point in the page's own pixels, the ones CSS and `elementFromPoint` use. */
@@ -175,6 +219,58 @@ export function parseMoved(value: unknown): Moved {
       return { id, path: textField(entry, 'path') }
     }),
   }
+}
+
+/** Checks one step a delete reports. */
+export function parseDeleteProgress(value: unknown): DeleteProgress {
+  const step = record(value)
+  if (step.phase === 'moving') return { phase: 'moving' }
+  if (step.phase === 'removing') {
+    if (typeof step.percent !== 'number') throw new Error('percent is not a number')
+    return { phase: 'removing', percent: step.percent }
+  }
+  if (step.phase !== 'counting') throw new Error(`unknown delete phase ${String(step.phase)}`)
+  const percent = step.percent
+  if (percent !== null && typeof percent !== 'number') throw new Error('percent is not a number')
+  return { phase: 'counting', percent }
+}
+
+/** Checks the answer of `delete_entries`. */
+export function parseDeleteReport(value: unknown): DeleteReport {
+  const report = record(value)
+  const kept = report.kept
+  const cancelled = report.cancelled
+  if (!Array.isArray(kept)) throw new Error('kept is not a list')
+  if (typeof cancelled !== 'boolean') throw new Error('cancelled is not a flag')
+  return {
+    deleted: parsePaths(report.deleted),
+    kept: (kept as unknown[]).map((item) => {
+      const entry = record(item)
+      if (typeof entry.cancelled !== 'boolean') throw new Error('cancelled is not a flag')
+      return {
+        path: textField(entry, 'path'),
+        reason: textField(entry, 'reason'),
+        cancelled: entry.cancelled,
+      }
+    }),
+    destroyed: parsePaths(report.destroyed),
+    cancelled,
+  }
+}
+
+/** Checks the answer of `copy_clashes`. */
+export function parseClashes(value: unknown): CopyClash[] {
+  if (!Array.isArray(value)) throw new Error('the clashes are not a list')
+  return (value as unknown[]).map((item) => {
+    const entry = record(item)
+    const name = textField(entry, 'name')
+    if (entry.refusal === undefined) return { name }
+    const refusal = REPLACE_REFUSALS.find((known) => known === entry.refusal)
+    if (refusal === undefined) {
+      throw new Error(`unknown refusal ${JSON.stringify(entry.refusal)}`)
+    }
+    return { name, refusal }
+  })
 }
 
 /** Checks the answer of `copy_dropped`. */

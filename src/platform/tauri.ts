@@ -4,6 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { decodeFrame, encodeFrame, openedFromFrame } from './frame'
 import type {
   DiskChange,
+  HeldDocument,
   Host,
   NewUntitled,
   PerfConfig,
@@ -12,6 +13,7 @@ import type {
   SavedFile,
 } from './host'
 import { parseFollowedLink, parseLinkInfo } from './links'
+import { parseFileBranch, parseGitReport } from './git'
 import { parseIndexStatus } from './indexStatus'
 import { parseQuickOpenAnswer } from './quickOpen'
 import { parseReferencesFound } from './references'
@@ -19,8 +21,12 @@ import { parseLinksOnRename, parseRewriteDone, parseRewritePlanned } from './rew
 import { parseOutlineAnswer } from './outline'
 import { parseSearchBatch, parseSearchSummary } from './search'
 import { parseThemeEntries } from './themes'
+import { parseWindowGeometry } from './windowGeometry'
 import {
+  parseClashes,
   parseCopyReport,
+  parseDeleteProgress,
+  parseDeleteReport,
   parseDroppedItems,
   parseFileKind,
   parseImageInfo,
@@ -30,8 +36,23 @@ import {
   parseSavedImage,
   parseTreeEntries,
   toCssPosition,
+  type DeleteProgress,
   type FileDragEvent,
 } from './workspace'
+
+/** The channel Rust sends the steps of a delete on. */
+function deleteChannel(onProgress: (progress: DeleteProgress) => void): Channel<unknown> {
+  const channel = new Channel<unknown>()
+  channel.onmessage = (value) => {
+    try {
+      onProgress(parseDeleteProgress(value))
+    } catch (error) {
+      // A step that does not parse is dropped; the next one replaces it.
+      console.error('Bad delete progress', error)
+    }
+  }
+  return channel
+}
 
 /** The Rust commands behind this exist only in `--features perf` builds. */
 const perfBridge: PerfHost = {
@@ -100,7 +121,23 @@ export const tauriHost: Host = {
   async showWindow() {
     await getCurrentWindow().show()
   },
+  async windowGeometry() {
+    return parseWindowGeometry(await invoke<unknown>('window_geometry'))
+  },
+  async restoreWindow(geometry) {
+    await invoke('window_restore', { geometry })
+  },
+  async setZoom(percent) {
+    await getCurrentWebview().setZoom(percent / 100)
+  },
   windowControls: {
+    async onGeometryChange(handler) {
+      const current = getCurrentWindow()
+      const stops = await Promise.all([current.onResized(handler), current.onMoved(handler)])
+      return () => {
+        for (const stop of stops) stop()
+      }
+    },
     async minimize() {
       await getCurrentWindow().minimize()
     },
@@ -308,8 +345,41 @@ export const tauriHost: Host = {
   async themesFolderOpen() {
     await invoke('themes_folder_open')
   },
+  async fontPresetsRead() {
+    return parseThemeEntries(await invoke<unknown>('font_presets_read'))
+  },
+  async fontPresetRead(name) {
+    const text = await invoke<unknown>('font_preset_read', { name })
+    return typeof text === 'string' ? text : null
+  },
+  async fontPresetWrite(name, text, create) {
+    await invoke('font_preset_write', { name, text, create })
+  },
+  async fontPresetRename(from, to) {
+    await invoke('font_preset_rename', { from, to })
+  },
+  async fontPresetDelete(name) {
+    await invoke('font_preset_delete', { name })
+  },
+  async watchFontPresets(onChange) {
+    const channel = new Channel<null>()
+    channel.onmessage = onChange
+    await invoke('watch_font_presets', { onChange: channel })
+    return () => {
+      channel.onmessage = () => undefined
+    }
+  },
+  async fontPresetsFolderOpen() {
+    await invoke('font_presets_folder_open')
+  },
   async devtoolsOpen() {
     await invoke('devtools_open')
+  },
+  async devtoolsClose() {
+    await invoke('devtools_close')
+  },
+  async devtoolsShown() {
+    return invoke<boolean>('devtools_shown')
   },
   async rewritePlan(path, change, buffers, onProgress) {
     const channel = new Channel<number>()
@@ -330,11 +400,33 @@ export const tauriHost: Host = {
   async quickOpenQuery(query, limit) {
     return parseQuickOpenAnswer(await invoke<unknown>('quick_open_query', { query, limit }))
   },
-  async deleteEntry(path) {
-    await invoke('delete_entry', { path })
+  async deleteEntries(paths, onProgress) {
+    return parseDeleteReport(
+      await invoke<unknown>('delete_entries', { paths, onProgress: deleteChannel(onProgress) }),
+    )
+  },
+  async deletePermanently(paths, onProgress) {
+    return parseDeleteReport(
+      await invoke<unknown>('delete_permanently', { paths, onProgress: deleteChannel(onProgress) }),
+    )
+  },
+  async deleteCancel() {
+    await invoke('delete_cancel')
   },
   async revealEntry(path) {
     await invoke('reveal_entry', { path })
+  },
+  async listFontFamilies() {
+    return invoke<string[]>('list_font_families')
+  },
+  async gitStatus(root, folders) {
+    return parseGitReport(await invoke<unknown>('git_status', { root, folders }))
+  },
+  async gitBranch(id, known) {
+    return parseFileBranch(await invoke<unknown>('git_branch', { id, known }))
+  },
+  async dragOut(paths) {
+    return invoke<boolean>('drag_out', { paths })
   },
   async showFolder(path) {
     await invoke('show_folder', { path })
@@ -361,7 +453,7 @@ export const tauriHost: Host = {
     await navigator.clipboard.writeText(text)
   },
   async copyClashes(into, paths) {
-    return parsePaths(await invoke<unknown>('copy_clashes', { into, paths }))
+    return parseClashes(await invoke<unknown>('copy_clashes', { into, paths }))
   },
   async copyDropped(into, paths, answers) {
     return parseCopyReport(await invoke<unknown>('copy_dropped', { into, paths, answers }))
@@ -372,10 +464,16 @@ export const tauriHost: Host = {
   async pickFiles() {
     return invoke<string[]>('pick_files')
   },
+  async pickExecutable() {
+    return invoke<string | null>('pick_executable')
+  },
   async openFile(path, remember) {
     return openedFromFrame(
       decodeFrame(await invoke<ArrayBuffer>('open_file', { path, remember: remember === true })),
     )
+  },
+  async heldDocument(path) {
+    return invoke<HeldDocument | null>('held_document', { path })
   },
   async newUntitled(number) {
     return invoke<NewUntitled>('document_new_untitled', { number })
@@ -419,6 +517,9 @@ export const tauriHost: Host = {
   },
   async reloadDocument(id) {
     return openedFromFrame(decodeFrame(await invoke<ArrayBuffer>('reload_document', { id })))
+  },
+  async keepOverDisk(id) {
+    return invoke<string>('keep_over_disk', { id })
   },
   async loadSession() {
     return invoke<string | null>('session_load')

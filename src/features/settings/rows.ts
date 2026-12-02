@@ -13,11 +13,26 @@ import type { SettingsCategory } from '@/lib/settingsCategories'
 export type RowControl =
   | { readonly kind: 'switch' }
   | { readonly kind: 'number' }
-  | { readonly kind: 'text'; readonly placeholder: string }
+  /** A text field. With `browse`, a Browse button beside it picks a program from a file dialog. */
+  | { readonly kind: 'text'; readonly placeholder: string; readonly browse?: true }
+  /** Live specimen cards for the bundled font presets. */
+  | { readonly kind: 'fontPreset' }
+  /** Comfort / Compact density toggle for document font sizing. */
+  | { readonly kind: 'fontDensity' }
   /** A font family, with a sample line in the family typed. */
   | { readonly kind: 'font'; readonly family: FontKind }
   /** Six numbers, one for each heading level. */
   | { readonly kind: 'scale' }
+  /**
+   * A number that shares its row with a second one: this key's field, then `second`'s, side by
+   * side. `second` has a spec of its own (its words and place in the template) that says
+   * `drawnIn`. `labels` name the two fields for a screen reader.
+   */
+  | {
+      readonly kind: 'pair'
+      readonly second: SettingKey
+      readonly labels: readonly [string, string]
+    }
   | { readonly kind: 'choice'; readonly options: readonly { value: string; label: string }[] }
   | { readonly kind: 'folders' }
   /** File extensions as chips, added by picking a language from a searchable list. */
@@ -40,6 +55,12 @@ export interface SettingRowSpec {
    * being edited. It still has its key, default and place in the `settings.json` template.
    */
   readonly inEditor?: boolean
+  /**
+   * The key of the row this one is drawn inside (a line height beside its size). It has no row of
+   * its own on the screen, and a search finds the row that holds it. It keeps its own key, default
+   * and note in the `settings.json` template.
+   */
+  readonly drawnIn?: SettingKey
 }
 
 /** The environment variable that sets what a rename does about links for one run. */
@@ -55,11 +76,29 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     control: { kind: 'choice', options: BUILT_IN_CHOICES },
   },
   {
+    key: 'fonts.preset',
+    category: 'appearance',
+    group: 'Fonts',
+    label: 'Font preset',
+    description:
+      'Heading, body and code font pairing with tuned typography defaults. Picking a preset clears individual overrides.',
+    control: { kind: 'fontPreset' },
+  },
+  {
+    key: 'fonts.density',
+    category: 'appearance',
+    group: 'Fonts',
+    label: 'Density',
+    description:
+      'Comfort uses the preset sizing as defined. Compact tightens text and code sizing across the document.',
+    control: { kind: 'fontDensity' },
+  },
+  {
     key: 'fonts.heading',
     category: 'appearance',
     group: 'Fonts',
     label: 'Heading font',
-    description: 'The font of headings. Empty uses the body font.',
+    description: "The font of headings. Empty uses the active preset's heading font.",
     control: { kind: 'font', family: 'heading' },
   },
   {
@@ -67,7 +106,7 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     category: 'appearance',
     group: 'Fonts',
     label: 'Body font',
-    description: 'The font of the document text. Empty uses the built-in font.',
+    description: "The font of the document text. Empty uses the active preset's body font.",
     control: { kind: 'font', family: 'body' },
   },
   {
@@ -75,23 +114,54 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     category: 'appearance',
     group: 'Fonts',
     label: 'Code font',
-    description: 'The font of code, inline and in blocks. Empty uses the built-in code font.',
+    description:
+      "The font of code, inline, in blocks and in raw source. Empty uses the active preset's code font.",
     control: { kind: 'font', family: 'code' },
   },
   {
     key: 'fonts.size',
     category: 'appearance',
     group: 'Fonts',
-    label: 'Text size',
-    description: 'The size of the document text, in pixels.',
+    label: 'Text size and line height',
+    description:
+      'The size of the document text, in pixels, then its line height as a multiple of the size.',
+    control: {
+      kind: 'pair',
+      second: 'fonts.lineHeight',
+      labels: ['Text size', 'Text line height'],
+    },
+  },
+  {
+    key: 'fonts.lineHeight',
+    category: 'appearance',
+    group: 'Fonts',
+    drawnIn: 'fonts.size',
+    label: 'Text line height',
+    description:
+      'The line height of the text, headings included, as a multiple of the size. From 1 to 3 in steps of 0.05.',
     control: { kind: 'number' },
   },
   {
     key: 'fonts.codeSize',
     category: 'appearance',
     group: 'Fonts',
-    label: 'Code size',
-    description: 'The size of code, inline and in blocks, in pixels.',
+    label: 'Code size and line height',
+    description:
+      'The size of code blocks, in pixels, then their line height as a multiple of the size. Inline code follows the text.',
+    control: {
+      kind: 'pair',
+      second: 'fonts.codeLineHeight',
+      labels: ['Code size', 'Code line height'],
+    },
+  },
+  {
+    key: 'fonts.codeLineHeight',
+    category: 'appearance',
+    group: 'Fonts',
+    drawnIn: 'fonts.codeSize',
+    label: 'Code line height',
+    description:
+      'The line height of code blocks, as a multiple of the size. From 1 to 3 in steps of 0.05.',
     control: { kind: 'number' },
   },
   {
@@ -101,6 +171,15 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     label: 'Heading sizes',
     description: 'How big each heading level is, as a multiple of the text size, H1 to H6.',
     control: { kind: 'scale' },
+  },
+  {
+    key: 'view.zoom',
+    category: 'appearance',
+    label: 'Zoom',
+    group: 'Window',
+    description:
+      'How big the whole window is, in percent, from 50 to 300. Ctrl+plus, Ctrl+minus and Ctrl+wheel change it, Ctrl+0 goes back to 100.',
+    control: { kind: 'number' },
   },
   {
     key: 'themes.hideContrastWarnings',
@@ -134,6 +213,35 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     control: { kind: 'switch' },
   },
   {
+    key: 'editor.lineNumbers',
+    category: 'editor',
+    label: 'Line numbers',
+    description: 'Show the line number of each line in a gutter beside the text.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.minimap',
+    category: 'editor',
+    label: 'Minimap',
+    description: 'Show the whole file in small at the right of the editor.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.stickyHeadings',
+    category: 'editor',
+    label: 'Sticky headings',
+    description:
+      'Keep the headings that lead to the top line stacked at the top of a Markdown document.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.stripedTables',
+    category: 'editor',
+    label: 'Striped table rows',
+    description: 'Shade every second row of a table, so a long row is easier to follow across.',
+    control: { kind: 'switch' },
+  },
+  {
     key: 'editor.limitContentWidth',
     category: 'editor',
     label: 'Limit content width',
@@ -146,7 +254,7 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     category: 'editor',
     label: 'Maximum content width',
     description:
-      'The widest the text column gets, in pixels. 900 is about 110 characters at the default size. Used when the limit is on.',
+      'The widest the text column gets, in pixels. 1024 is about 120 characters at the default size. Used when the limit is on.',
     control: { kind: 'number' },
   },
   {
@@ -156,13 +264,6 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     description:
       'File types, by extension, that open with syntax colors. Pick a language to add its extensions.',
     control: { kind: 'extensions' },
-  },
-  {
-    key: 'files.largeFileMB',
-    category: 'files',
-    label: 'Large file size',
-    description: 'Files above this many megabytes open as plain text, with no live preview.',
-    control: { kind: 'number' },
   },
   {
     key: 'recent.files',
@@ -207,17 +308,43 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     control: { kind: 'folders' },
   },
   {
+    key: 'workspace.hiddenNames',
+    category: 'files',
+    label: 'Hidden names',
+    description:
+      'Files and folders the file tree does not show, by name or as *.ext, whatever the case. Search and the file index still see them.',
+    control: { kind: 'folders' },
+  },
+  {
+    key: 'git.enabled',
+    category: 'files',
+    label: 'Use git',
+    description: 'Read git to colour changed, new and ignored files in the tree.',
+    control: { kind: 'switch' },
+    group: 'Git',
+  },
+  {
+    key: 'git.path',
+    category: 'files',
+    label: 'Git program',
+    description:
+      'The full path of git. Empty finds it on the PATH and in the usual install folders. Browse picks the program from a file dialog.',
+    control: { kind: 'text', placeholder: 'Find automatically', browse: true },
+    group: 'Git',
+  },
+  {
     key: 'devtools',
     category: 'advanced',
     label: 'Developer tools',
-    description: 'Allow opening the web inspector (F12). Off by default.',
+    description:
+      'Allow the web inspector: F12 opens and closes it, and turning this off closes it. Off by default.',
     control: { kind: 'switch' },
   },
 ]
 
 /** The rows of one group, in the order they are shown. */
 export function rowsOf(category: SettingsCategory): readonly SettingRowSpec[] {
-  return SETTING_ROWS.filter((row) => row.category === category)
+  return SETTING_ROWS.filter((row) => row.category === category && row.drawnIn === undefined)
 }
 
 /** The rows whose label, description or key hold the text, whatever the case, across every group. */
@@ -225,7 +352,12 @@ export function rowsMatching(query: string): readonly SettingRowSpec[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (words.length === 0) return []
   return SETTING_ROWS.filter((row) => {
-    const hay = `${row.label} ${row.description} ${row.key}`.toLowerCase()
+    if (row.drawnIn !== undefined) return false
+    // A key drawn inside this row is searched for here too: its key and its words.
+    const inside = SETTING_ROWS.filter((other) => other.drawnIn === row.key)
+      .map((other) => `${other.label} ${other.description} ${other.key}`)
+      .join(' ')
+    const hay = `${row.label} ${row.description} ${row.key} ${inside}`.toLowerCase()
     return words.every((word) => hay.includes(word))
   })
 }

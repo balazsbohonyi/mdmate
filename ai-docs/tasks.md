@@ -119,6 +119,87 @@ Phase 9 runs before this phase (owner's decision, 2026-11-13): image paste ships
 - [x] P9-T4: Select, resize and delete images — closes ISC-157, ISC-158, ISC-159, ISC-322, ISC-325, ISC-326
 - [x] P9-T5: Images in untitled documents (a draft folder per document) — closes ISC-327, ISC-331, ISC-332, ISC-333
 
+## Phase 9.1: Polish ([plan](phases/phase-09.1/plan.md))
+
+Phase 9.1 collects the small fixes and rough edges found in daily use, between the last feature phase and the release (owner's decision, 2026-11-17). Each fix is one task with a claim in `ISA.md`. New tasks go above Phase 10.
+
+- [x] P9.1-T1: Empty table cells keep their column — closes ISC-554
+- [x] P9.1-T2: No browser shortcuts: Ctrl+R, F5, zoom keys and the other WebView2 defaults do nothing, F12 stays on the setting — closes the new claims (owner request)
+- [x] P9.1-T3: Zoom the whole window with Ctrl+plus, Ctrl+minus, Ctrl+0 and Ctrl+wheel, kept in a `view.zoom` setting — closes the new claims (owner request)
+- [x] P9.1-T4: Sidebar toggle button next to the menu in the title bar — closes the new claim
+- [x] P9.1-T5: Inline code uses the code font at the content size; the code size is for blocks — reopens ISC-363 and closes the new claims
+- [x] P9.1-T6: Tab strip look: no top edge, rounded tabs, lighter strip, inactive tab colour, separators that hide on hover — closes the new claims
+- [x] P9.1-T7: Pin and unpin tabs: pin icon with the dirty dot, pinned tabs first, skipped by the Close commands — closes the new claims
+- [x] P9.1-T8: File-type icons in the sidebar (Material Icon Theme subset) — closes the new claims
+- [x] P9.1-T9: Select several files in the sidebar; batch delete with one confirmation; move them together — closes the new claims
+- [x] P9.1-T10: Drag selected files and folders out to the desktop as copies (spike first; may move to Phase 10) — closes the new claims
+- [x] P9.1-T11: Tables inside list items are drawn as tables, at the item's indent — closes the new claims (owner request; independent of T9 and T10)
+- [x] P9.1-T12: Ctrl+Tab and Ctrl+Shift+Tab cycle the pane's tab-list menu, Ctrl+PageUp and Ctrl+PageDown switch tabs directly — closes ISC-601 to ISC-604
+- [x] P9.1-T13: Space on an outline heading jumps there and keeps focus in the outline — closes ISC-605
+- [x] P9.1-T14: Outline layout: taller rows, indent by rank, sizes, bold top level, muted deeper levels, current section marked — closes ISC-606 to ISC-610
+- [x] P9.1-T15: No `Failed to unregister class Chrome_WidgetWin_0` error when the window closes — closes ISC-611
+- [x] P9.1-T16: Line numbers (setting, off by default), frontmatter counted, collapsed pill unnumbered — closes ISC-612 to ISC-616
+- [x] P9.1-T17: Remember window size, position and maximised state — closes ISC-617, ISC-618
+- [x] P9.1-T18: Restore the sidebar as it was left: expanded folders, collapsed roots, visibility and active panel — closes ISC-619 to ISC-622
+- [x] P9.1-T19: List markers `-`, `*` and `+` are drawn as an en dash — closes ISC-623, ISC-624
+- [x] P9.1-T20: Line height settings for the body and for code blocks, beside the size fields — closes ISC-625 to ISC-629
+- [x] P9.1-T21: Line numbers: smaller, muted, on a subtle gutter background, in the code font, all themes — closes ISC-630 to ISC-633
+- [x] P9.1-T22: Line selections stop at the text edges, not in the padding — closes ISC-634, ISC-635
+- [x] P9.1-T23: The sidebar cannot be resized narrower than its tab strip — closes ISC-636 to ISC-638
+- [x] P9.1-T24: Outline: the lowest level is always bold, and the next one too when it occurs once — closes ISC-639, ISC-640 (ISC-607 gives up its bold clause)
+- [x] P9.1-T25: Searchable font comboboxes for heading, body and code fonts, from an installed-font list — closes ISC-641 to ISC-644
+- [x] P9.1-T26: Hide names in the tree (`.git`, `.idea`, `.vscode` and more) through a setting — closes ISC-645 to ISC-648
+- [x] P9.1-T27: Git status backend: find git and repositories, read status, `git.enabled` and `git.path` settings — closes ISC-649 to ISC-654
+- [x] P9.1-T28: Color tree rows by git status: added, changed, conflicted, ignored; tokens, refresh, many repositories — closes ISC-655 to ISC-660
+- [x] P9.1-T29: Tables: taller header, rounded corners, striped rows with a setting — closes ISC-672 to ISC-677
+- [x] P9.1-T30: A colour square before inline code that is a hex colour — closes ISC-678 to ISC-681
+- [x] P9.1-T31: Stop touchpad overscroll from shifting the whole window — closes ISC-691, ISC-692
+- [x] P9.1-T32: Colours: code background visible in all themes (one token for blocks and inline code), neutral inline code and heading text — closes ISC-693 to ISC-697 (owner request)
+- [x] P9.1-T33: Code blocks: language label top left, copy button top right that copies the code — closes ISC-698 to ISC-703 (owner request)
+- [x] P9.1-T34: The indexing bar in the status bar uses the primary colour — closes ISC-704, ISC-705 (owner request)
+- [x] P9.1-T35: Open All for a multi-selection of files in the sidebar (menu and Enter), into the active pane — closes ISC-706 to ISC-709 (owner request)
+- [x] P9.1-T36: Inline code and code blocks get a border in a token of their own, and inline code gets padding — closes ISC-710 to ISC-713 (owner request)
+- [x] P9.1-T37: Inline code padding 1px 2px, and 0.4em above and below in the body cells of a table — closes ISC-714 (owner request)
+- [x] P9.1-T38: Font presets (System default + bundled Editorial, Modern, Journal), live preview cards, optical inline code scale, source/raw code font, OFL-1.1 license notices — closes ISC-715 to ISC-721
+- [x] P9.1-T39: Per-preset typography sizes (text/code size & line height, heading scale), preset-inherited size overrides, and Comfort/Compact density toggle — closes ISC-722 to ISC-727
+- [x] P9.1-T40: Custom user font presets (`font-presets/*.json`), searchable scrollable preset grid, Built-in badges, card ellipsis menu, and Open font presets folder — closes ISC-728 to ISC-735
+- [x] P9.1-T41: Polish: hide native search cancel button + thin clear `X` on Settings searches, fix rename error flash, scroll active preset into view, scroll-only preset scrollbar, 3-col desktop grid at 6+ presets — closes ISC-736 to ISC-740 (owner request)
+- [x] P9.1-T42: A drawn checkbox from theme tokens in every theme, with a `checkbox-background` token — closes ISC-741 to ISC-743 (owner request)
+- [x] P9.1-T43: Nested list items at twice the indent, and a one-line gap below a list — closes ISC-744 to ISC-747 (owner request)
+- [x] P9.1-T44: Fenced code blocks inside list items drawn as code containers — closes ISC-748 to ISC-751
+- [x] P9.1-T45: Go to line (`Mod+G`) with live preview of the jump — closes ISC-752 to ISC-756 (owner request)
+- [x] P9.1-T46: Links with a line suffix (`file:548`, `#L548`) open at the line — closes ISC-757 to ISC-761
+- [x] P9.1-T47: Sticky headings at the top of a scrolled Markdown document — closes ISC-762 to ISC-768 (owner request)
+- [x] P9.1-T48: Status bar file info: line and column, selection, words, line ending, encoding, language — closes ISC-769 to ISC-775 (owner request)
+- [x] P9.1-T49: Git branch of the focused file in the status bar — closes ISC-776 to ISC-780 (owner request)
+- [x] P9.1-T50: Delete engine with progress and Cancel, spike first — closes ISC-781 to ISC-785 and ISC-803 (owner request)
+- [x] P9.1-T51: Delete progress dialog after 2 seconds — closes ISC-786 to ISC-792 (owner request)
+- [x] P9.1-T52: Permanent delete: `Shift+Delete` and Delete Permanently — closes ISC-793 to ISC-797 (owner request)
+- [x] P9.1-T53: Monochrome built-in theme with gray file icons — closes ISC-798 to ISC-802 (owner request)
+- [x] P9.1-T54: Refuse to open binary and oversized files — closes ISC-809 to ISC-815, ISC-822 to ISC-826 (owner request)
+- [x] P9.1-T55: Hide files by extension with `*.ext` in Hidden names — closes ISC-816, ISC-817 (owner request)
+- [x] P9.1-T56: No Delete when workspace folders are selected — closes ISC-818 to ISC-821 (owner request)
+- [x] P9.1-T57: No flash of Markdown source on a first tab show or a far jump — closes ISC-839 to ISC-847 (owner request)
+- P9.1-T58: Dropped on 2026-11-28 by the owner, replaced by P9.1-T62 (ISA Decisions)
+- [x] P9.1-T59: Toggle Developer Tools opens and closes the window, spike first — closes ISC-851 to ISC-858 (owner request)
+- [x] P9.1-T60: Arrow keys between the buttons of every question — closes ISC-859 to ISC-867 (owner request)
+- [x] P9.1-T61: Bundled fonts load in the built app, with no policy refusal — closes ISC-868 (owner request)
+- [x] P9.1-T62: Fixed 10 MB plain-source limit, no setting — closes ISC-869 to ISC-872 (owner request)
+- [x] P9.1-T63: Progress bar while a tab is drawn (after T62) — closes ISC-873 to ISC-875, ISC-909 (owner request)
+- [x] P9.1-T64: Ctrl+E renders a file above the limit (after T63) — closes ISC-876 to ISC-883 (owner request)
+- [x] P9.1-T65: A rendered large tab after a restart (after T64) — closes ISC-884 to ISC-889 (owner request)
+- [x] P9.1-T66: Amber strip for plain source (after T65) — closes ISC-890 to ISC-895, ISC-904 (owner request)
+- [x] P9.1-T67: Exact find count and complete scrollbar marks — closes ISC-896 to ISC-901, ISC-906 to ISC-908 (owner request)
+- [x] P9.1-T68: Scrollbar dragging in large files, time-boxed, last — closes ISC-902, ISC-903, ISC-905 (owner request)
+- [x] P9.1-T69: Ctrl+T opens and closes the theme list — closes ISC-912, ISC-913 (owner request)
+- [x] P9.1-T70: Folders in Ctrl+P, with folder and file icons (after T69) — closes ISC-914 to ISC-921 (owner request)
+- [x] P9.1-T71: Minimap drawing, setting and toggle (after T70) — closes ISC-922 to ISC-929 (owner request)
+- [x] P9.1-T72: Minimap shade, press, drag and wheel (after T71) — closes ISC-930 to ISC-934 (owner request)
+- [x] P9.1-T73: Minimap marks and speed gates (after T72) — closes ISC-935 to ISC-937 (owner request)
+- [x] P9.1-T74: Folder search marks can be dismissed — closes ISC-306, ISC-309, ISC-942 to ISC-945 (owner request)
+- [x] P9.1-T75: Measure a throwaway preview minimap against the 1 ms bar (after T74) — no claim closes
+- [x] P9.1-T76: Preview minimap in live preview (after T75) — closes ISC-924 to ISC-926, ISC-929, ISC-946 to ISC-959 (owner request)
+
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 
 - [ ] P10-T1: Single instance and launch arguments — closes ISC-161, ISC-162, ISC-163

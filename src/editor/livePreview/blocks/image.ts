@@ -172,6 +172,38 @@ export function resetImageSizes(): void {
   sizes.clear()
 }
 
+/** The pictures the editor has loaded, by the address they were asked under, oldest first. */
+const loaded = new Map<string, HTMLImageElement>()
+const LOADED_LIMIT = 200
+const loadWatchers = new Set<() => void>()
+
+/** A picture the editor has loaded, so another drawing of it asks nobody for it again. */
+export function loadedPicture(src: string): HTMLImageElement | undefined {
+  return loaded.get(src)
+}
+
+export function rememberLoadedPicture(src: string, image: HTMLImageElement): void {
+  loaded.delete(src)
+  loaded.set(src, image)
+  if (loaded.size > LOADED_LIMIT) {
+    const oldest = loaded.keys().next()
+    if (oldest.done !== true) loaded.delete(oldest.value)
+  }
+  for (const run of [...loadWatchers]) run()
+}
+
+/** Calls `run` whenever the editor loads a picture. Returns what stops it. */
+export function onPictureLoaded(run: () => void): () => void {
+  loadWatchers.add(run)
+  return () => loadWatchers.delete(run)
+}
+
+/** For tests. */
+export function resetLoadedPictures(): void {
+  loaded.clear()
+  loadWatchers.clear()
+}
+
 /**
  * Pictures from disk are read again when they are drawn again, not served from the webview's own
  * memory. The webview keeps every image it has loaded under its address for as long as the page

@@ -13,6 +13,7 @@
  * parser anywhere in `src/`, and no parser inside the entry bundle of a build.
  */
 import { LanguageDescription, LanguageSupport, StreamLanguage } from '@codemirror/language'
+import type { Text } from '@codemirror/state'
 
 /** Stands in for a word the language list does not know: it parses the block as plain text. */
 const plainText = new LanguageSupport(
@@ -64,6 +65,27 @@ export function codeLanguage(info: string): LanguageDescription | null {
   return description
 }
 
+/** A line that opens a fence, in a quote or a list too, and the word after it. */
+const FENCE = /^[\s>]*(?:(?:[-*+]|\d+[.)])\s+)*(?:`{3,}|~{3,})[ \t]*([^\s`]+)/
+
+/**
+ * Loads the languages of every fenced block of `text`, found without parsing it, so that a parse
+ * begun afterwards skips none of them and leaves nothing to parse again. A word that matches no
+ * fence costs one load; a language that cannot be loaded stays plain.
+ */
+export async function loadCodeLanguages(text: Text): Promise<void> {
+  const words = new Set<string>()
+  for (const line of text.iterLines()) {
+    const word = FENCE.exec(line)?.[1]
+    if (word !== undefined) words.add(word)
+  }
+  const loads = [...words].flatMap((word) => {
+    const description = codeLanguage(word)
+    return description === null ? [] : [description.load()]
+  })
+  await Promise.allSettled(loads)
+}
+
 const forFile = new Map<string, Promise<LanguageSupport | null>>()
 
 /**
@@ -86,6 +108,12 @@ export function languageForFile(name: string): Promise<LanguageSupport | null> {
     forFile.set(key, found)
   }
   return found
+}
+
+/** What the list calls the language of a file name (`TypeScript`), or null when it knows none. */
+export async function languageNameForFile(name: string): Promise<string | null> {
+  const { languages } = await import('@codemirror/language-data')
+  return LanguageDescription.matchFilename(languages, name.toLowerCase())?.name ?? null
 }
 
 /** A language the list knows, for a picker: its name and the file extensions that name it. */

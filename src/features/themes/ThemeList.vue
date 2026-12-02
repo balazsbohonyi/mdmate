@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { moveButtonFocus, showStartingCancel } from '@/components/questionKeys'
 import { Ellipsis } from '@lucide/vue'
 import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 import HoverHint from '@/components/HoverHint.vue'
@@ -33,7 +34,7 @@ import {
   suggestCopyName,
   type StartFrom,
 } from './customize'
-import ChoiceGroup from './ChoiceGroup.vue'
+import ChoiceGroup from '@/components/ChoiceGroup.vue'
 import { closeThemeForm, openThemeForm, themeForm, themeSlots } from './store'
 
 /**
@@ -118,25 +119,25 @@ const rows = computed<readonly Row[]>(() => {
 const inUse = (row: Row): boolean => slotKey(settings.theme) === slotKey(row.id)
 
 /**
- * True while an item that opens a field (Rename, Duplicate) is being handled: that field takes the
- * focus, so the menu must not hand it back to its button as it closes. Any other item leaves the
- * focus where a closing menu puts it, on the button.
+ * True while an item that opens a field or a popup (Rename, Duplicate, Delete) is being handled:
+ * what opens takes the focus, so the menu must not hand it back to its button as it closes. Any
+ * other item leaves the focus where a closing menu puts it, on the button.
  */
-let fieldTakesFocus = false
+let menuKeepsAway = false
 
 function renameFromMenu(row: Row): void {
-  fieldTakesFocus = true
+  menuKeepsAway = true
   void startRename(row)
 }
 
 function duplicateFromMenu(row: Row): void {
-  fieldTakesFocus = true
+  menuKeepsAway = true
   openThemeForm({ kind: 'copy', of: row.id })
 }
 
-function keepFocusInField(event: Event): void {
-  if (!fieldTakesFocus) return
-  fieldTakesFocus = false
+function keepMenuAway(event: Event): void {
+  if (!menuKeepsAway) return
+  menuKeepsAway = false
   event.preventDefault()
 }
 
@@ -242,6 +243,8 @@ const deleting = ref<Row | null>(null)
 const deleteOpen = ref(false)
 
 function askDelete(row: Row): void {
+  // The menu must not take the focus back from the popup, which starts on its Cancel (ISC-862).
+  menuKeepsAway = true
   deleting.value = row
   deleteOpen.value = true
 }
@@ -442,7 +445,7 @@ const select = (row: Row): void => {
           <DropdownMenuContent
             align="end"
             data-theme-menu-content
-            @close-auto-focus="keepFocusInField"
+            @close-auto-focus="keepMenuAway"
           >
             <DropdownMenuItem
               v-if="row.kind === 'user'"
@@ -482,6 +485,7 @@ const select = (row: Row): void => {
       <AlertDialogContent
         data-theme-delete-dialog
         class="sm:max-w-sm"
+        @open-auto-focus="showStartingCancel"
       >
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {{ deleting?.label }}?</AlertDialogTitle>
@@ -492,7 +496,7 @@ const select = (row: Row): void => {
             </template>
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
+        <AlertDialogFooter @keydown="moveButtonFocus">
           <AlertDialogCancel data-theme-delete-cancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"

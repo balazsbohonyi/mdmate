@@ -8,11 +8,9 @@
  */
 import { Text } from '@codemirror/state'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { largeFileNotice } from '@/documents/largeFile'
-import { docMeta } from '@/documents/meta'
-import { closeAllTabs, documentOfTab, openPath, resetDocuments } from '@/documents/store'
 import { createFollowerState, createView } from '@/editor/create'
 import {
+  applyFontPreset,
   applySettingsText,
   changeSetting,
   loadSettings,
@@ -28,7 +26,6 @@ import { setHost } from '@/platform'
 import { createMockHost, MOCK_SETTINGS_FILE, type MockHost } from '@/platform/mock'
 import { isCommandEnabled, runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
-import { resetWorkbench } from '@/workbench/store'
 import { toasts } from '../helpers/toasts'
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
@@ -56,7 +53,7 @@ afterEach(() => {
 describe('reading settings.json', () => {
   it('starts on the defaults when there is no file, and says nothing', async () => {
     await start()
-    expect(settings.fonts.size).toBe(15)
+    expect(settings.fonts.size).toBeNull()
     expect(settings.editor.wordWrap).toBe(true)
     expect(settingsFileState).toMatchObject({ loaded: true, broken: null, problems: {} })
     expect(toasts.all).toEqual([])
@@ -70,7 +67,7 @@ describe('reading settings.json', () => {
     expect(settings.fonts.size).toBe(19)
     expect(settings.editor.wordWrap).toBe(false)
     expect(settings.devtools).toBe(true)
-    expect(settings.fonts.codeSize).toBe(14)
+    expect(settings.fonts.codeSize).toBeNull()
   })
 
   it('ISC-147: a file saved while the app runs is applied with no restart, a key at a time', async () => {
@@ -89,10 +86,10 @@ describe('reading settings.json', () => {
       12,
       'ask',
     ])
-    // A key taken out of the file goes back to its default.
+    // A key taken out of the file goes back to its default (null = inherit active preset).
     host.files.write(MOCK_SETTINGS_FILE, '{"fonts": {"codeSize": 12}}')
     await settle()
-    expect([settings.fonts.size, settings.links.onRename]).toEqual([15, 'never'])
+    expect([settings.fonts.size, settings.links.onRename]).toEqual([null, 'never'])
   })
 
   it('ISC-148, ISC-352: a file with a missing comma keeps the last good values and names the line', async () => {
@@ -136,7 +133,7 @@ describe('reading settings.json', () => {
 
   it('a first load with a bad value starts on the default, since no good value was ever held', async () => {
     await start({ [MOCK_SETTINGS_FILE]: '{"fonts": {"size": "big"}}' })
-    expect(settings.fonts.size).toBe(15)
+    expect(settings.fonts.size).toBeNull()
     expect(settingsFileState.problems['fonts.size']).toBeDefined()
   })
 
@@ -175,7 +172,7 @@ describe('ISC-384: only the app data folder is read', () => {
     const { restoreWorkspace } = await import('@/features/tree/store')
     await restoreWorkspace([])
     await settle()
-    expect(settings.fonts.size).toBe(15)
+    expect(settings.fonts.size).toBeNull()
     expect(settings.devtools).toBe(false)
     await changeSetting('fonts.size', 20)
     expect(settings.fonts.size).toBe(20)
@@ -257,31 +254,6 @@ describe('the behaviour behind each key (P8-T1b)', () => {
     parent.remove()
   })
 
-  it('ISC-364: files.largeFileMB sets the size above which the next opened file is plain text', async () => {
-    const MIB = 1024 * 1024
-    host = createMockHost({
-      files: { '/f/two.md': '# two\n' + 'x'.repeat(2 * MIB), '/f/small.md': '# small\n' },
-    })
-    setHost(host)
-    resetWorkbench()
-    resetDocuments()
-    // The default is 3 MB, so a 2 MB file has the parser.
-    const first = await openPath('/f/two.md')
-    expect(docMeta(documentOfTab(first)?.id ?? -1)?.plainSource).toBe(false)
-    await closeAllTabs()
-    expect(await changeSetting('files.largeFileMB', 1)).toBe(true)
-    const second = await openPath('/f/two.md')
-    expect(docMeta(documentOfTab(second)?.id ?? -1)?.plainSource).toBe(true)
-    expect(largeFileNotice()).toContain('1 MB')
-    // A small file is not caught by the lower cutoff, and a file is judged when it opens.
-    const small = await openPath('/f/small.md')
-    expect(docMeta(documentOfTab(small)?.id ?? -1)?.plainSource).toBe(false)
-    expect(docMeta(documentOfTab(second)?.id ?? -1)?.plainSource).toBe(true)
-    await closeAllTabs()
-    resetWorkbench()
-    resetDocuments()
-  })
-
   it('ISC-365: recent.files and recent.folders reach the host, which cuts its two lists to them', async () => {
     await start({
       '/r/a.md': 'a',
@@ -319,6 +291,40 @@ describe('the behaviour behind each key (P8-T1b)', () => {
     await settledRuntime()
     expect(host.runtime.values.excludedFolders).toEqual([...BUILT_IN_EXCLUDED_FOLDERS])
     expect(sent()).toBe(base + 2)
+  })
+
+  it('ISC-647: workspace.hiddenNames belongs to the page alone: a change sends nothing to Rust', async () => {
+    await start()
+    const base = host.runtime.calls.length
+    expect(Object.keys(host.runtime.values)).not.toContain('hiddenNames')
+    expect(await changeSetting('workspace.hiddenNames', ['.git', 'drafts'])).toBe(true)
+    await settledRuntime()
+    expect(host.runtime.calls.length).toBe(base)
+    expect(host.runtime.values.excludedFolders).toEqual([...BUILT_IN_EXCLUDED_FOLDERS])
+    expect(await resetSetting('workspace.hiddenNames')).toBe(true)
+    await settledRuntime()
+    expect(host.runtime.calls.length).toBe(base)
+  })
+
+  it('ISC-653: git.enabled and git.path reach the host, and only a change sends them', async () => {
+    await start()
+    const base = host.runtime.calls.length
+    expect(host.runtime.values).toMatchObject({ gitEnabled: true, gitPath: '' })
+    expect(await changeSetting('git.enabled', false)).toBe(true)
+    await settledRuntime()
+    expect(host.runtime.calls.length).toBe(base + 1)
+    expect(host.runtime.values).toMatchObject({ gitEnabled: false, gitPath: '' })
+    expect(await changeSetting('git.path', '/usr/bin/git')).toBe(true)
+    await settledRuntime()
+    expect(host.runtime.calls.length).toBe(base + 2)
+    expect(host.runtime.values).toMatchObject({ gitEnabled: false, gitPath: '/usr/bin/git' })
+    expect(await changeSetting('git.path', '/usr/bin/git')).toBe(true)
+    await settledRuntime()
+    expect(host.runtime.calls.length).toBe(base + 2)
+    expect(await resetSetting('git.path')).toBe(true)
+    expect(await resetSetting('git.enabled')).toBe(true)
+    await settledRuntime()
+    expect(host.runtime.values).toMatchObject({ gitEnabled: true, gitPath: '' })
   })
 
   it('applies what the file holds to Rust at start, before anything is pasted or restored', async () => {
@@ -367,5 +373,40 @@ describe('the behaviour behind each key (P8-T1b)', () => {
     } finally {
       dispose()
     }
+  })
+
+  it('ISC-723: applyFontPreset clears all eight font and typography metric overrides atomically', async () => {
+    await start({
+      [MOCK_SETTINGS_FILE]: JSON.stringify({
+        fonts: {
+          preset: 'editorial',
+          density: 'compact',
+          heading: 'Georgia',
+          body: 'Verdana',
+          code: 'Consolas',
+          size: 20,
+          lineHeight: 1.8,
+          codeSize: 15,
+          codeLineHeight: 1.7,
+          headingScale: [2, 1.5, 1.25, 1.1, 1, 0.9],
+        },
+      }),
+    })
+    expect(await applyFontPreset('modern')).toBe(true)
+    expect(JSON.parse(host.files.read(MOCK_SETTINGS_FILE) ?? '{}')).toEqual({
+      fonts: { preset: 'modern', density: 'compact' },
+    })
+    expect(settings.fonts).toEqual({
+      preset: 'modern',
+      density: 'compact',
+      heading: '',
+      body: '',
+      code: '',
+      size: null,
+      codeSize: null,
+      lineHeight: null,
+      codeLineHeight: null,
+      headingScale: null,
+    })
   })
 })

@@ -2,6 +2,7 @@ import type { Host } from './host'
 
 export type {
   DiskChange,
+  HeldDocument,
   Host,
   NewUntitled,
   OpenedFile,
@@ -16,8 +17,11 @@ export type {
   SavedFile,
   WindowControls,
 } from './host'
+export type { WindowGeometry } from './windowGeometry'
 export type { FollowedLink, LinkInfo, LinkRefusal } from './links'
 export type { IndexStatus } from './indexStatus'
+export type { FileBranch, GitEntry, GitReport, GitStatusName } from './git'
+export { NO_GIT } from './git'
 export { IDLE_INDEX } from './indexStatus'
 export type { Reference, ReferenceProblem, ReferencesFound } from './references'
 export type { OutlineAnswer, OutlineHeading, OutlineRequest } from './outline'
@@ -27,7 +31,10 @@ export { MAX_SEARCH_HITS } from './search'
 export type {
   ClashAnswer,
   ClashChoice,
+  CopyClash,
   CopyReport,
+  DeleteProgress,
+  DeleteReport,
   DroppedItem,
   DropKind,
   EntryKind,
@@ -37,6 +44,7 @@ export type {
   Moved,
   MovedDocument,
   Point,
+  ReplaceRefusal,
   TreeEntry,
 } from './workspace'
 

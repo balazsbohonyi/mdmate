@@ -17,6 +17,8 @@ export default defineConfig({
     css: { include: [/src\/styles\/themes\/.*\.css/] },
   },
   clearScreen: false,
+  // An inlined asset arrives as a `data:` address, which the CSP refuses for fonts and images.
+  build: { assetsInlineLimit: 0 },
   server: {
     port: 1420,
     strictPort: true,

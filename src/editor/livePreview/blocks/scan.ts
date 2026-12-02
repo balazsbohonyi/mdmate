@@ -7,6 +7,7 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Text } from '@codemirror/state'
 import { frontmatterEnd } from '../frontmatter'
+import { gapLine, inListsOnly, itemOf, itemShift, LIST_NODES, outermostList } from '../listLayout'
 import { imageContext, resolveImageAddress, type ImageAddress } from './image'
 import { parseImgTag } from './imageTag'
 
@@ -44,6 +45,16 @@ export interface TableItem {
   readonly model: TableModel
   /** The table's own text, which is what makes two widgets for it the same widget. */
   readonly source: string
+  /**
+   * The whitespace before the first row, for a table in a list item, which the widget keeps so the
+   * table lines up under the item's text. Empty for a table at the top level, which is drawn at the
+   * margin whatever its (up to three spaces of) indent.
+   */
+  readonly indent: string
+  /** The second copy of its list item's own indentation, drawn before `indent` (listLayout.ts). */
+  readonly shift: string
+  /** True when a list ends with this table and other content follows directly. */
+  readonly listEnd: boolean
 }
 
 /**
@@ -205,12 +216,25 @@ function alignments(row: string): Align[] {
   })
 }
 
-/** The cells of a header or body row, in order. */
+/**
+ * The cells of a header or body row, in order. The parser emits no `TableCell` for an empty cell,
+ * only the pipes around it, so a pipe that closes a slot nothing filled stands for an empty cell.
+ */
 function cellsOf(doc: Text, row: SyntaxNode, base: number): Cell[] {
   const cells: Cell[] = []
+  let filled = false
+  let slotStart = row.from
   for (let child = row.firstChild; child; child = child.nextSibling) {
-    if (child.name !== 'TableCell') continue
-    cells.push({ runs: inlineRuns(doc, child, child.from, child.to), offset: child.from - base })
+    if (child.name === 'TableCell') {
+      cells.push({ runs: inlineRuns(doc, child, child.from, child.to), offset: child.from - base })
+      filled = true
+    } else if (child.name === 'TableDelimiter') {
+      // A pipe before any cell is the leading pipe, not the end of an empty cell.
+      const leading = child.from === row.from || doc.sliceString(row.from, child.from).trim() === ''
+      if (!filled && !leading) cells.push({ runs: [], offset: slotStart - base })
+      filled = false
+      slotStart = child.to
+    }
   }
   return cells
 }
@@ -224,10 +248,17 @@ function fit(cells: Cell[], width: number): Cell[] {
   return fitted
 }
 
-function tableItem(state: EditorState, node: SyntaxNode): TableItem | null {
+/**
+ * A table drawn as a widget. `nested` is true for a table inside list items, which is drawn only
+ * when its first row starts the line after whitespace: a list marker before it (`- | a |`) would
+ * be lost with the line, so that table stays Markdown.
+ */
+function tableItem(state: EditorState, node: SyntaxNode, nested = false): TableItem | null {
   const doc = state.doc
   const from = doc.lineAt(node.from).from
   const to = doc.lineAt(node.to).to
+  const indent = nested ? doc.sliceString(from, node.from) : ''
+  if (indent.trim() !== '') return null
   let head: Cell[] = []
   let align: Align[] = []
   const body: Cell[][] = []
@@ -239,6 +270,8 @@ function tableItem(state: EditorState, node: SyntaxNode): TableItem | null {
   }
   if (head.length === 0) return null
   const width = head.length
+  const item = nested ? itemOf(node.parent) : null
+  const list = nested ? outermostList(node) : null
   return {
     kind: 'table',
     from,
@@ -249,6 +282,9 @@ function tableItem(state: EditorState, node: SyntaxNode): TableItem | null {
       rows: body.map((row) => fit(row, width)),
     },
     source: doc.sliceString(from, to),
+    indent,
+    shift: item === null ? '' : itemShift(doc, item).text,
+    listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
   }
 }
 
@@ -414,8 +450,19 @@ export function scanBlocks(
           }
           return false
         }
-        // Blocks are top-level: inside a list or a quote the line prefix would be lost.
-        if (node.node.parent?.name !== 'Document') return false
+        // Blocks are top-level, except a table in a list item, whose only line prefix is the indent
+        // that the widget keeps. Inside a quote the `>` would be lost, so nothing there is drawn.
+        if (node.node.parent?.name !== 'Document') {
+          if (!inListsOnly(node.node)) return false
+          if (LIST_NODES.has(node.name)) return
+          if (node.name === 'Table' && !seen.has(node.from)) {
+            seen.add(node.from)
+            const item = tableItem(state, node.node, true)
+            if (item !== null) items.push(item)
+          }
+          return false
+        }
+        if (node.name === 'BulletList' || node.name === 'OrderedList') return
         if (node.name === 'Table') {
           if (!seen.has(node.from)) {
             seen.add(node.from)

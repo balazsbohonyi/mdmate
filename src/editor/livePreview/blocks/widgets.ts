@@ -1,16 +1,28 @@
 import { WidgetType, type EditorView } from '@codemirror/view'
-import { freshImageSrc, imageSizeOf, rememberImageSize, type ImageSize } from './image'
+import {
+  freshImageSrc,
+  imageSizeOf,
+  rememberImageSize,
+  rememberLoadedPicture,
+  type ImageSize,
+} from './image'
 import { cancelDrag, createHandle } from './imageHandle'
 import { selectImage } from './imageSelect'
-import type { BlockItem, ImageItem, Inline, TableModel } from './scan'
+import { createSwatch, hexColor } from '../swatch'
+import type { BlockItem, ImageItem, Inline, TableItem, TableModel } from './scan'
 
 /** Common ground of the block widgets: what kind of block this is, for the field and the tests. */
 export abstract class BlockWidget extends WidgetType {
   abstract readonly kind: BlockItem['kind']
 }
 
-/** Rough height of one table row in px. CodeMirror measures the real height after the first draw. */
-export const ROW_HEIGHT = 33
+/**
+ * Height of one body row of a table in px, at the default fonts (16 px text, line height 1.5): the
+ * table's text is 0.95em, a body cell has 0.5em of padding above and below, and its bottom border
+ * is 1px. Measured 38.98 px in Chrome. It does not follow the font settings; CodeMirror measures
+ * the real height after the first draw (ISC-804, tests/editor/tableStyle.test.ts).
+ */
+export const ROW_HEIGHT = 39
 /**
  * A table with more body rows than this is drawn in two steps: these rows at once, so the first
  * screen is cheap, and the rest after the frame. Laying out a table of 2,900 cells took about 35 ms
@@ -19,8 +31,22 @@ export const ROW_HEIGHT = 33
 export const FIRST_ROWS = 50
 /** The deferred fill of a table drawn in two steps, by its DOM, so `destroy` can stop it. */
 const filling = new WeakMap<HTMLElement, () => void>()
+/** The table wrapper inside an indented table's outer element, which is what CodeMirror holds. */
+const wrapOf = new WeakMap<HTMLElement, HTMLElement>()
 /** The padding above and below a table, in px. */
 const TABLE_PADDING = 16
+/**
+ * What the header row is taller than a body row, in px, at the default fonts: its cells have 0.55em
+ * of padding above and below where a body cell has 0.5em, which is 0.1em of the table's 15.2 px
+ * text, and it has a top border of 1px that a body row lacks (the theme in `theme.ts`). The header
+ * is 41.52 px against 38.98 px, measured in Chrome.
+ */
+export const HEADER_EXTRA = 2.5
+/**
+ * What the gap below a list adds to a table that ends one, in px: a body line (24 px at the default
+ * text) in place of the 0.45em the table has below it.
+ */
+export const LIST_GAP_EXTRA = 17
 
 /** Builds `runs` into `parent` as DOM nodes: text nodes and elements only, never markup strings. */
 function appendRuns(parent: HTMLElement, runs: readonly Inline[]): void {
@@ -28,6 +54,9 @@ function appendRuns(parent: HTMLElement, runs: readonly Inline[]): void {
     if (run.type === 'text') {
       parent.append(document.createTextNode(run.text))
     } else if (run.type === 'code') {
+      // A hex colour gets the same square as in body text, before the code (swatch.ts).
+      const color = hexColor(run.text)
+      if (color !== null) parent.append(createSwatch(color))
       const code = document.createElement('code')
       code.textContent = run.text
       parent.append(code)
@@ -57,20 +86,35 @@ export class TableWidget extends BlockWidget {
   readonly model: TableModel
   /** The table's own text, which is what makes two widgets for it the same widget. */
   readonly source: string
+  /**
+   * The whitespace a table in a list item starts after, kept so it lines up under the item's text:
+   * the second copy of the item's indentation (listLayout.ts), then what is typed before the table.
+   */
+  readonly indent: string
+  /** True when a list ends with this table and other content follows directly. */
+  readonly listEnd: boolean
 
-  constructor(model: TableModel, source: string) {
+  constructor(item: TableItem) {
     super()
-    this.model = model
-    this.source = source
+    this.model = item.model
+    this.source = item.source
+    this.indent = item.shift + item.indent
+    this.listEnd = item.listEnd
   }
 
-  /** The same source draws the same table, so CodeMirror keeps the DOM it has. */
+  /** The same source in the same place draws the same table, so CodeMirror keeps its DOM. */
   override eq(other: WidgetType): boolean {
-    return other instanceof TableWidget && other.source === this.source
+    return (
+      other instanceof TableWidget &&
+      other.source === this.source &&
+      other.indent === this.indent &&
+      other.listEnd === this.listEnd
+    )
   }
 
   override get estimatedHeight(): number {
-    return (this.model.rows.length + 1) * ROW_HEIGHT + TABLE_PADDING
+    const gap = this.listEnd ? LIST_GAP_EXTRA : 0
+    return (this.model.rows.length + 1) * ROW_HEIGHT + HEADER_EXTRA + TABLE_PADDING + gap
   }
 
   override toDOM(view: EditorView): HTMLElement {
@@ -98,6 +142,20 @@ export class TableWidget extends BlockWidget {
     for (const cells of rows.slice(0, FIRST_ROWS)) body.append(row(cells, 'td'))
     table.append(head, body)
     wrap.append(table)
+    // `shell` is what the editor holds and what CodeMirror asks about; it is `wrap` itself unless the
+    // table is indented, when it is a row of an invisible stand-in for the typed whitespace (so the
+    // gap is as wide as the text it replaces, in the editor's own font) and the scrolling table.
+    let shell: HTMLElement = wrap
+    if (this.indent !== '') {
+      shell = document.createElement('div')
+      shell.className = 'cm-md-table-indented'
+      const gap = document.createElement('span')
+      gap.className = 'cm-md-table-indent'
+      gap.textContent = this.indent
+      shell.append(gap, wrap)
+    }
+    // On what the editor holds: the table's own room below gives way to one line of body text.
+    if (this.listEnd) shell.classList.add('cm-md-list-end')
 
     // The rest of a big table: one spacer row as tall as the rows it stands for, replaced by the
     // real rows in a single step after the frame, so the table is laid out once more, not often.
@@ -156,17 +214,21 @@ export class TableWidget extends BlockWidget {
         offset = Number(cell?.dataset.offset ?? 0)
       }
       // Where the widget is now: its DOM can outlive edits that moved the table.
-      const start = view.posAtDOM(wrap)
+      const start = view.posAtDOM(shell)
       event.preventDefault()
       view.dispatch({ selection: { anchor: start + offset }, scrollIntoView: true })
       view.focus()
     })
-    return wrap
+    // CodeMirror hands `destroy` the element returned here, which is the shell, not the wrapper.
+    if (shell !== wrap) wrapOf.set(shell, wrap)
+    return shell
   }
 
   override destroy(dom: HTMLElement): void {
-    filling.get(dom)?.()
-    filling.delete(dom)
+    const wrap = wrapOf.get(dom) ?? dom
+    wrapOf.delete(dom)
+    filling.get(wrap)?.()
+    filling.delete(wrap)
   }
 }
 
@@ -298,6 +360,9 @@ function keepLine(view: EditorView, line: HTMLElement, change: () => void): void
   if (Math.abs(moved) >= 0.5) view.scrollDOM.scrollTop += moved
 }
 
+/** What each picture's element was drawn from, so a widget that differs only in height keeps it. */
+const drawnFrom = new WeakMap<HTMLElement, string>()
+
 /**
  * An image drawn in place of its Markdown, alone on its line (a block) or inside the text. It
  * holds a fixed-size box from the first draw: the remembered size of the image when it has loaded
@@ -314,12 +379,19 @@ export class ImageWidget extends BlockWidget {
   readonly height: number | null
   readonly html: boolean
   readonly address: string
+  /** True for a file on disk, false for a web picture or a refused address. */
+  readonly local: boolean
   /** The image's own text, which a resize is written against. */
   readonly source: string
   /** True while this is the selected image: outlined, with a resize handle once it has loaded. */
   readonly selected: boolean
+  readonly #item: ImageItem
+  /** The width of the text column the height is guessed for, or 0 for one not told. */
+  readonly #column: number
+  /** The height guessed when the widget was made. A new guess makes a new widget. */
+  readonly #guess: number
 
-  constructor(item: ImageItem, selected = false) {
+  constructor(item: ImageItem, selected = false, column = 0) {
     super()
     this.src = item.src
     this.alt = item.alt
@@ -329,29 +401,50 @@ export class ImageWidget extends BlockWidget {
     this.height = item.height
     this.html = item.html
     this.address = item.address
+    this.local = item.image.kind === 'local'
     this.source = item.source
     this.selected = selected
+    this.#item = item
+    this.#column = column
+    this.#guess = this.estimatedHeight
+  }
+
+  /** This picture with its height guessed anew, for a text column `column` pixels wide. */
+  inColumn(column: number): ImageWidget {
+    return new ImageWidget(this.#item, this.selected, column)
+  }
+
+  /** All that its element is drawn from. */
+  #drawing(): string {
+    const { src, alt, title, block, width, height, source, selected } = this
+    return JSON.stringify([src, alt, title, block, width, height, source, selected])
   }
 
   override eq(other: WidgetType): boolean {
     return (
       other instanceof ImageWidget &&
-      other.src === this.src &&
-      other.alt === this.alt &&
-      other.title === this.title &&
-      other.block === this.block &&
-      other.width === this.width &&
-      other.height === this.height &&
-      other.source === this.source &&
-      other.selected === this.selected
+      other.#guess === this.#guess &&
+      other.#drawing() === this.#drawing()
     )
   }
 
+  override updateDOM(dom: HTMLElement): boolean {
+    return drawnFrom.get(dom) === this.#drawing()
+  }
+
+  /**
+   * The height of a picture on a line of its own as the page will draw it, no wider than the
+   * column, or the placeholder's while its size is not known. A picture inside a line says
+   * nothing: CodeMirror keeps a line's old height when a widget in it changes.
+   */
   override get estimatedHeight(): number {
     if (!this.block) return -1
     const known = this.src === null ? undefined : imageSizeOf(this.src)
-    const shown = known === undefined ? undefined : shownSize(known, this.width, this.height)
-    return (shown?.height ?? BLOCK_PLACEHOLDER) + IMAGE_PADDING * 2
+    if (known === undefined) return BLOCK_PLACEHOLDER + IMAGE_PADDING * 2
+    const { width, height } = shownSize(known, this.width, this.height)
+    const room = this.#column
+    const tall = room > 0 && width > room ? (height * room) / width : height
+    return tall + IMAGE_PADDING * 2
   }
 
   override toDOM(view: EditorView): HTMLElement {
@@ -407,6 +500,7 @@ export class ImageWidget extends BlockWidget {
         }
         const size = { width: img.naturalWidth, height: img.naturalHeight }
         rememberImageSize(src, size.width, size.height)
+        rememberLoadedPicture(img.getAttribute('src') ?? src, img)
         // The size goes in during the view's own measure cycle, where it is known what the
         // scroll position is and where the first line is. Applied here it could land after a
         // scroll that moved the image into the one place nothing makes up for.
@@ -445,6 +539,7 @@ export class ImageWidget extends BlockWidget {
       view.dispatch({ effects: selectImage.of({ from: start, to: start + this.source.length }) })
       view.focus()
     })
+    drawnFrom.set(wrap, this.#drawing())
     return wrap
   }
 

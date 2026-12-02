@@ -15,9 +15,11 @@ use crate::recent::{self, RecentStore};
 use crate::save_as::{self, SaveRequest, SavedAs};
 use crate::search;
 use crate::session::{self, CloseHook, SessionStore};
+use crate::settings::font_presets::{FontPresetEntry, FontPresetStore};
 use crate::settings::themes::{ThemeEntry, ThemeStore};
 use crate::settings::{KeybindingsStore, SettingsStore};
-use crate::workspace::ops::{self, ClashAnswer, CopyReport, Moved};
+use crate::window_state::{self, Geometry, WindowMemory};
+use crate::workspace::ops::{self, Clash, ClashAnswer, CopyReport, Moved};
 use crate::workspace::roots::{self, RootStore};
 use crate::workspace::tree::{self, TreeEntry};
 use crate::workspace::watch::DiskChange;
@@ -77,6 +79,28 @@ pub(crate) async fn pick_files(
         paths.push(display_path(&access.grant_file(&path)?.path));
     }
     Ok(paths)
+}
+
+/// Shows the system's open dialog for a program (the Git program in Settings) and returns the path
+/// the user chose, or nothing when the dialog is cancelled. Unlike `pick_files` it grants no access:
+/// the path is only text for a setting, and `git.path` is checked on both sides before it is run.
+#[tauri::command]
+pub(crate) async fn pick_executable(
+    window: tauri::WebviewWindow,
+) -> Result<Option<String>, AppError> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = rfd::FileDialog::new()
+            .set_parent(&window)
+            .set_title("Choose a program");
+        let extensions = platform::current().program_extensions();
+        if !extensions.is_empty() {
+            dialog = dialog.add_filter("Programs", extensions);
+        }
+        dialog.add_filter("All files", &["*"]).pick_file()
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?;
+    Ok(picked.map(|path| display_path(&path)))
 }
 
 /// Opens a file and returns its document frame: header, line endings and text with a plain newline as its only break.
@@ -370,6 +394,31 @@ pub(crate) fn close_document(state: State<'_, Arc<AppState>>, id: u32) {
 /// Reads an open document's file again and returns it as a frame, like `open_file`. The document
 /// is then in step with what is on disk, so no change is reported for it.
 #[tauri::command]
+pub(crate) async fn held_document(
+    state: State<'_, Arc<AppState>>,
+    path: String,
+) -> Result<Option<documents::Held>, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        documents::held_document(&state, &PathBuf::from(path))
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Keeps the document's text over a file that cannot be loaded; see [`documents::keep_over_disk`].
+#[tauri::command]
+pub(crate) async fn keep_over_disk(
+    state: State<'_, Arc<AppState>>,
+    id: u32,
+) -> Result<String, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || documents::keep_over_disk(&state, id))
+        .await
+        .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+#[tauri::command]
 pub(crate) async fn reload_document(
     state: State<'_, Arc<AppState>>,
     id: u32,
@@ -460,10 +509,51 @@ pub(crate) fn watch_close(hook: State<'_, Arc<CloseHook>>, on_close: Channel<()>
     hook.set(Box::new(move || on_close.send(()).is_ok()));
 }
 
+/// The window's normal bounds and whether it is maximised now, for the session. Null before the
+/// window has reported any.
+#[tauri::command]
+pub(crate) fn window_geometry(
+    window: tauri::Window,
+    memory: State<'_, Arc<WindowMemory>>,
+) -> Option<Geometry> {
+    window_state::current(&window, &memory)
+}
+
+/// Puts the window where a saved geometry says, fitted to the monitors there are now. The page
+/// calls it before it shows the window, so nothing is seen moving.
+#[tauri::command]
+pub(crate) fn window_restore(
+    window: tauri::Window,
+    memory: State<'_, Arc<WindowMemory>>,
+    geometry: Geometry,
+) {
+    window_state::restore(&window, &memory, geometry);
+}
+
 /// Ends the app. The page calls it once the session is written.
 #[tauri::command]
 pub(crate) fn quit_app(app: tauri::AppHandle) {
-    app.exit(0);
+    end_app(&app);
+}
+
+/// Ends the app by destroying its windows and letting the event loop leave when the last one is
+/// gone. A plain `app.exit(0)` ends the process while the web view's window is still alive, and
+/// WebView2 then prints `Failed to unregister class Chrome_WidgetWin_0. Error = 1412` (`ERROR_CLASS_HAS_WINDOWS`)
+/// on every close. The app still ends with `app.exit(0)` when there is no window to destroy, and
+/// the exit work (`RunEvent::Exit` in `lib.rs`) runs on either path.
+pub(crate) fn end_app(app: &tauri::AppHandle) {
+    use tauri::Manager as _;
+    let windows = app.webview_windows();
+    if windows.is_empty() {
+        app.exit(0);
+        return;
+    }
+    for window in windows.values() {
+        if window.destroy().is_err() {
+            // A window that cannot be destroyed must not keep the app alive.
+            app.exit(0);
+        }
+    }
 }
 
 /// The folder of an open document, from Rust's own record of it. Links resolve against it.
@@ -919,16 +1009,23 @@ pub(crate) fn watch_settings(
 /// Takes the settings Rust acts on from the page, which has validated the file: where a pasted
 /// image goes, how many recent files are kept, which folders the index skips, and whether the
 /// developer tools may open. Rust checks them again and refuses the lot if one is wrong. A changed
-/// exclusion list makes every open folder's index walk again.
+/// exclusion list makes every open folder's index walk again, and turning the developer tools off
+/// closes them.
 #[tauri::command]
 pub(crate) fn settings_apply(
     state: State<'_, Arc<AppState>>,
     recent: State<'_, Arc<RecentStore>>,
+    window: tauri::WebviewWindow,
     applied: crate::settings::runtime::Applied,
 ) -> Result<(), AppError> {
     let checked = crate::settings::runtime::check(&applied)?;
     state.runtime().set_paste_folder(&checked.paste_folder);
-    state.runtime().set_devtools(checked.devtools);
+    if state.runtime().set_devtools(checked.devtools) {
+        platform::current().close_devtools(&window);
+    }
+    state
+        .runtime()
+        .set_git(checked.git_enabled, &checked.git_path);
     recent.set_limits(checked.recent_files, checked.recent_folders);
     if crate::fs::exclude::set(&checked.excluded_folders) {
         state.index().rescan_all();
@@ -950,6 +1047,30 @@ pub(crate) fn devtools_open(
     }
     window.open_devtools();
     Ok(())
+}
+
+/// Closes the developer tools of this window, whatever the setting says.
+#[tauri::command]
+pub(crate) fn devtools_close(window: tauri::WebviewWindow) {
+    platform::current().close_devtools(&window);
+}
+
+/// Whether the developer tools of this window are open.
+#[tauri::command]
+pub(crate) fn devtools_shown(window: tauri::WebviewWindow) -> bool {
+    platform::current().devtools_shown(&window)
+}
+
+/// The installed font families, for the font fields in Settings: each once, sorted. Reading the
+/// font folders takes a moment, so it runs off the page's thread; the page asks when a font field
+/// first opens and keeps the answer.
+#[tauri::command]
+pub(crate) async fn list_font_families() -> Result<Vec<String>, AppError> {
+    use crate::platform::Platform as _;
+    tauri::async_runtime::spawn_blocking(|| platform::current().font_families())
+        .await
+        .map_err(|error| AppError::Task(error.to_string()))?
+        .map_err(AppError::from)
 }
 
 /// Makes `settings.json` if it is missing and lets the page open it as a tab. Returns its path.
@@ -1114,6 +1235,96 @@ pub(crate) async fn themes_folder_open(store: State<'_, Arc<ThemeStore>>) -> Res
     .map_err(|error| AppError::Task(error.to_string()))?
 }
 
+/// Every user font preset file in the data folder's `font-presets` folder, by name.
+#[tauri::command]
+pub(crate) async fn font_presets_read(
+    store: State<'_, Arc<FontPresetStore>>,
+) -> Result<Vec<FontPresetEntry>, AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.list())
+        .await
+        .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// The text of one font preset file, or nothing when it is not there.
+#[tauri::command]
+pub(crate) async fn font_preset_read(
+    store: State<'_, Arc<FontPresetStore>>,
+    name: String,
+) -> Result<Option<String>, AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.read(&name))
+        .await
+        .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Writes one font preset file atomically.
+#[tauri::command]
+pub(crate) async fn font_preset_write(
+    store: State<'_, Arc<FontPresetStore>>,
+    name: String,
+    text: String,
+    create: bool,
+) -> Result<(), AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.write(&name, &text, create))
+        .await
+        .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Gives a font preset file another name without replacing another file.
+#[tauri::command]
+pub(crate) async fn font_preset_rename(
+    store: State<'_, Arc<FontPresetStore>>,
+    from: String,
+    to: String,
+) -> Result<(), AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || store.rename(&from, &to))
+        .await
+        .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Moves a font preset file to the Recycle Bin.
+#[tauri::command]
+pub(crate) async fn font_preset_delete(
+    store: State<'_, Arc<FontPresetStore>>,
+    name: String,
+) -> Result<(), AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        store.delete(&name, |path| platform::current().move_to_trash(path))
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Tells the page each time a font preset file is added, changed or removed.
+#[tauri::command]
+pub(crate) fn watch_font_presets(
+    store: State<'_, Arc<FontPresetStore>>,
+    on_change: Channel<()>,
+) -> Result<(), AppError> {
+    store.watch(Box::new(move || {
+        let _ = on_change.send(());
+    }))
+}
+
+/// Makes the font-presets folder if missing and shows it in the system's file manager.
+#[tauri::command]
+pub(crate) async fn font_presets_folder_open(
+    store: State<'_, Arc<FontPresetStore>>,
+) -> Result<(), AppError> {
+    let store = store.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = store.ensure_folder()?;
+        platform::current().show_folder(&folder)?;
+        Ok::<_, AppError>(())
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
 /// Checks a rename or move and reads the workspace for the links it would change, without
 /// changing anything. `on_progress` hears how many files were read, a few times a second; the
 /// answer says how many links in how many files, and names the plan for [`rewrite_move`].
@@ -1250,18 +1461,92 @@ pub(crate) fn rewrite_discard(state: State<'_, Arc<AppState>>, token: u64) {
     links::flow::discard(&state, token);
 }
 
-/// Sends a file or folder of the workspace to the Recycle Bin.
+/// Sends files and folders of the workspace to the Recycle Bin as one operation. Progress
+/// streams to `on_progress`, and [`delete_cancel`] stops it while the system counts.
 #[tauri::command]
-pub(crate) async fn delete_entry(
+pub(crate) async fn delete_entries(
+    window: tauri::WebviewWindow,
     state: State<'_, Arc<AppState>>,
-    path: String,
-) -> Result<(), AppError> {
+    paths: Vec<String>,
+    on_progress: Channel<platform::bin::Progress>,
+) -> Result<ops::Deleted, AppError> {
     let state = state.inner().clone();
+    let owner = platform::current().window_handle(&window);
     tauri::async_runtime::spawn_blocking(move || {
-        ops::delete_entry(&state, &platform::current(), std::path::Path::new(&path))
+        let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        ops::delete_entries(
+            &state,
+            &platform::current(),
+            &paths,
+            owner,
+            Box::new(move |step| {
+                // A page that has gone away has nobody to tell.
+                let _ = on_progress.send(step);
+            }),
+        )
     })
     .await
     .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Removes files and folders of the workspace for good, without the Recycle Bin. A command of its
+/// own, so that no argument of a delete to the bin can ask for this. [`delete_cancel`] stops it
+/// between two items.
+#[tauri::command]
+pub(crate) async fn delete_permanently(
+    state: State<'_, Arc<AppState>>,
+    paths: Vec<String>,
+    on_progress: Channel<platform::bin::Progress>,
+) -> Result<ops::Deleted, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        ops::delete_permanently(&state, &platform::current(), &paths, &|step| {
+            // A page that has gone away has nobody to tell.
+            let _ = on_progress.send(step);
+        })
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Stops the delete that is running: one to the bin while nothing has moved, a permanent one
+/// between two items.
+#[tauri::command]
+pub(crate) fn delete_cancel(state: State<'_, Arc<AppState>>) {
+    state.cancel_delete();
+}
+
+/// Starts a native drag of files and folders of the workspace out of the window, to copy them to
+/// the Desktop or any file manager window. Answers when the drag ends: true when it was dropped
+/// somewhere, false when it was cancelled. The sources never change.
+#[tauri::command]
+pub(crate) async fn drag_out(
+    window: tauri::WebviewWindow,
+    state: State<'_, Arc<AppState>>,
+    paths: Vec<String>,
+) -> Result<bool, AppError> {
+    let state = state.inner().clone();
+    let resolved = ops::drag_out_paths(&state, &paths)?;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    // The drag belongs to the thread that owns the window. The registry is told first, so the
+    // drop that may land back on this window is not taken for one from outside.
+    state.drops().set_own_drag(true);
+    let on_window = window.clone();
+    let scheduled = window.run_on_main_thread(move || {
+        let _ = sender.send(platform::current().drag_files_out(&on_window, resolved));
+    });
+    let outcome = match scheduled {
+        Ok(()) => tauri::async_runtime::spawn_blocking(move || receiver.recv())
+            .await
+            .map_err(|error| AppError::Task(error.to_string()))
+            .and_then(|received| {
+                received.map_err(|_| AppError::Task("the drag did not finish".into()))
+            }),
+        Err(error) => Err(AppError::Task(error.to_string())),
+    };
+    state.drops().set_own_drag(false);
+    Ok(outcome??)
 }
 
 /// Shows a file or folder in the system's file manager.
@@ -1276,14 +1561,15 @@ pub(crate) fn show_folder(state: State<'_, Arc<AppState>>, path: String) -> Resu
     ops::show_folder(&state, &platform::current(), std::path::Path::new(&path))
 }
 
-/// Says which names of a drop already exist in a folder, so the page can ask what to do about
-/// them. Changes nothing. Every path must be one a native drop delivered.
+/// Says which names of a drop already exist in a folder, and which of them cannot be replaced, so
+/// the page can ask what to do about them. Changes nothing. Every path must be one a native drop
+/// delivered.
 #[tauri::command]
 pub(crate) fn copy_clashes(
     state: State<'_, Arc<AppState>>,
     into: String,
     paths: Vec<String>,
-) -> Result<Vec<String>, AppError> {
+) -> Result<Vec<Clash>, AppError> {
     ops::copy_clashes(&state, std::path::Path::new(&into), &paths)
 }
 
@@ -1323,6 +1609,41 @@ pub(crate) async fn add_dropped_root(
         let shown = workspace::add_dropped_root(&state, &store, &path)?;
         allow_images_from(&app, std::path::Path::new(&shown));
         Ok(shown)
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// The repository that holds the file of the open document `id` and its branch, for the status bar.
+/// A repository in `known` is only named. None for a document with no file, a file in no
+/// repository, and with git off or missing.
+#[tauri::command]
+pub(crate) async fn git_branch(
+    state: State<'_, Arc<AppState>>,
+    id: u32,
+    known: Vec<String>,
+) -> Result<Option<crate::git::command::FileBranch>, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || crate::git::command::branch(&state, id, &known))
+        .await
+        .map_err(|error| AppError::Task(error.to_string()))
+}
+
+/// What git says about the files under an open workspace root, for the colours of the tree: the
+/// repositories found and one entry per changed, new or ignored path. `folders` are folders the tree
+/// has listed, whose direct children are also checked for a repository. Nothing here is an error
+/// when git is off, missing, or fails; the answer is then smaller or empty. The root must be one
+/// the user opened.
+#[tauri::command]
+pub(crate) async fn git_status(
+    state: State<'_, Arc<AppState>>,
+    root: String,
+    folders: Vec<String>,
+) -> Result<crate::git::command::GitReport, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folders: Vec<PathBuf> = folders.into_iter().map(PathBuf::from).collect();
+        crate::git::command::status(&state, &PathBuf::from(root), &folders)
     })
     .await
     .map_err(|error| AppError::Task(error.to_string()))?

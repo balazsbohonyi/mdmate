@@ -5,9 +5,12 @@ import { activeDocument, refreshMissing } from '@/documents/store'
 import { Toaster } from '@/components/ui/sonner'
 import { paletteMode } from '@/features/palette/state'
 import DeleteDialog from '@/features/tree/DeleteDialog.vue'
+import DeleteProgressDialog from '@/features/tree/DeleteProgressDialog.vue'
 import { runCommand } from '@/workbench/commands'
 import { registerDefaultCommands } from '@/workbench/defaultCommands'
+import { refreshDevtools } from '@/workbench/devtools'
 import { installKeybindings } from '@/workbench/keyboard'
+import { installZoomWheel } from '@/workbench/zoomWheel'
 import { activeTabId } from '@/workbench/tabMenu'
 import { sidebarVisible } from '@/workbench/sidebar'
 import WorkbenchView from '@/workbench/WorkbenchView.vue'
@@ -23,7 +26,9 @@ const PaletteHost = defineAsyncComponent(() => import('@/features/palette/Palett
 // The menu and the shortcuts both run commands from the registry, through `runCommand`.
 const removeCommands = registerDefaultCommands()
 const removeKeybindings = installKeybindings(window)
+const removeZoomWheel = installZoomWheel(window)
 onUnmounted(() => {
+  removeZoomWheel()
   removeKeybindings()
   removeCommands()
 })
@@ -43,9 +48,13 @@ function runMenuEntry(id: string): void {
   })
 }
 
-/** Opening the menu is the moment to look again at what it shows: recent files, and a file that may be gone. */
+/**
+ * Opening the menu is the moment to look again at what it shows: recent files, a file that may be
+ * gone, and whether the developer tools are open.
+ */
 function menuOpened(): void {
   void refreshRecent()
+  void refreshDevtools()
   const doc = activeDocument()
   if (doc !== undefined) void refreshMissing(doc.id)
 }
@@ -71,6 +80,7 @@ function menuOpened(): void {
       :mode="paletteMode"
     />
     <DeleteDialog />
+    <DeleteProgressDialog />
     <Toaster
       position="bottom-right"
       expand

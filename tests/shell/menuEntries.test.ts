@@ -146,6 +146,13 @@ describe('the app menu', () => {
         shortcut: 'Ctrl+Shift+F',
         disabled: false,
       },
+      {
+        kind: 'item',
+        id: COMMAND_IDS.goToLine,
+        label: 'Go to Line...',
+        shortcut: 'Ctrl+G',
+        disabled: true,
+      },
       { kind: 'separator' },
       {
         kind: 'item',
@@ -175,6 +182,35 @@ describe('the app menu', () => {
         state: true,
         disabled: false,
       },
+      {
+        kind: 'item',
+        id: COMMAND_IDS.toggleMinimap,
+        label: 'Toggle Minimap',
+        state: true,
+        disabled: false,
+      },
+      { kind: 'separator' },
+      {
+        kind: 'item',
+        id: COMMAND_IDS.zoomIn,
+        label: 'Zoom In',
+        shortcut: 'Ctrl+=',
+        disabled: false,
+      },
+      {
+        kind: 'item',
+        id: COMMAND_IDS.zoomOut,
+        label: 'Zoom Out',
+        shortcut: 'Ctrl+-',
+        disabled: false,
+      },
+      {
+        kind: 'item',
+        id: COMMAND_IDS.zoomReset,
+        label: 'Reset Zoom',
+        shortcut: 'Ctrl+0',
+        disabled: false,
+      },
       { kind: 'separator' },
       {
         kind: 'item',
@@ -185,11 +221,11 @@ describe('the app menu', () => {
       },
       {
         kind: 'item',
-        id: COMMAND_IDS.openSettingsFile,
-        label: 'Open settings.json',
+        id: COMMAND_IDS.switchTheme,
+        label: 'Switch Theme',
+        shortcut: 'Ctrl+T',
         disabled: false,
       },
-      { kind: 'item', id: COMMAND_IDS.switchTheme, label: 'Switch Theme', disabled: false },
       {
         kind: 'item',
         id: COMMAND_IDS.toggleDevtools,
@@ -221,23 +257,25 @@ describe('the app menu', () => {
       'F3',
       '⇧F3',
       '⇧⌘F',
+      '⌘G',
       '⇧⌘B',
       '⇧⌘L',
       '⌘E',
+      '⌘=',
+      '⌘-',
+      '⌘0',
       '⌘,',
+      '⌘T',
     ])
   })
 
-  it('lists Open Settings and Open settings.json in the menu and in the palette rows (ISC-347)', () => {
+  it('lists Open Settings but not Open settings.json in the menu, and both in the palette rows (ISC-347)', () => {
     const inMenu = buildMenuEntries('other').flatMap((entry) =>
       entry.kind === 'item' ? [[entry.id, entry.label]] : [],
     )
-    expect(inMenu).toEqual(
-      expect.arrayContaining([
-        [COMMAND_IDS.openSettings, 'Open Settings'],
-        [COMMAND_IDS.openSettingsFile, 'Open settings.json'],
-      ]),
-    )
+    expect(inMenu).toEqual(expect.arrayContaining([[COMMAND_IDS.openSettings, 'Open Settings']]))
+    expect(inMenu.map(([id]) => id)).not.toContain(COMMAND_IDS.openSettingsFile)
+    expect(inMenu.map(([, label]) => label)).not.toContain('Open settings.json')
     const inPalette = commandRows('').map((row) => [row.key, row.label, row.disabled])
     expect(inPalette).toEqual(
       expect.arrayContaining([
@@ -266,6 +304,7 @@ describe('the app menu', () => {
       COMMAND_IDS.replace,
       COMMAND_IDS.findNext,
       COMMAND_IDS.findPrevious,
+      COMMAND_IDS.goToLine,
       COMMAND_IDS.toggleRawSource,
     ])
     openNewTab('a.md')
@@ -278,6 +317,7 @@ describe('the app menu', () => {
       COMMAND_IDS.replace,
       COMMAND_IDS.findNext,
       COMMAND_IDS.findPrevious,
+      COMMAND_IDS.goToLine,
     ])
   })
 

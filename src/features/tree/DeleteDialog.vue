@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { moveButtonFocus, showStartingCancel } from '@/components/questionKeys'
 import { computed, watch } from 'vue'
 import {
   AlertDialog,
@@ -14,24 +15,68 @@ import { cancelDelete, confirmDelete, deletePrompt, type DeletePrompt } from './
 
 /**
  * The question before a file or folder is deleted from the tree (ISC-227): what goes, where it
- * goes, and what happens to the tabs that show it (ISC-228). Cancel has the focus, so a stray
- * Enter never deletes.
+ * goes, and what happens to the tabs that show it (ISC-228). A permanent delete says that it
+ * cannot be undone (ISC-793). Cancel has the focus, so a stray Enter never deletes.
  */
 const bin = navigator.userAgent.includes('Windows') ? 'the Recycle Bin' : 'the Trash'
+
+/** Several items in one question: the title names how many, and the lines say what they are. */
+const several = computed(() => (deletePrompt.value?.paths.length ?? 1) > 1)
+
+const title = computed(() => {
+  const asked = deletePrompt.value
+  if (asked === null) return ''
+  const how = asked.permanent ? ' permanently' : ''
+  if (several.value) return `Delete ${asked.name}${how}?`
+  return `Delete ${asked.folder ? 'the folder ' : ''}"${asked.name}"${how}?`
+})
+
+const UNDONE = 'This cannot be undone.'
+
+/** The lines that tell of a loss, which are drawn in the warning color. */
+const warns = (line: string): boolean => line === UNDONE || line.includes('lost')
+
+function count(n: number, one: string, many: string): string {
+  return `${String(n)} ${n === 1 ? one : many}`
+}
 
 const lines = computed<string[]>(() => {
   const asked = deletePrompt.value
   if (asked === null) return []
-  const out = [
-    asked.folder ? `The folder and everything in it moves to ${bin}.` : `The file moves to ${bin}.`,
-  ]
+  const out: string[] = []
+  if (several.value) {
+    const parts = [
+      asked.files > 0 ? count(asked.files, 'file', 'files') : null,
+      asked.folders > 0 ? count(asked.folders, 'folder', 'folders') : null,
+    ].filter((part): part is string => part !== null)
+    const what = parts.join(' and ')
+    out.push(
+      asked.permanent ? `${what} will be removed without ${bin}.` : `${what} move to ${bin}.`,
+    )
+    if (asked.folders > 0) out.push('A folder takes everything in it.')
+  } else if (asked.permanent) {
+    out.push(
+      asked.folder
+        ? `The folder and everything in it will be removed without ${bin}.`
+        : `The file will be removed without ${bin}.`,
+    )
+  } else {
+    out.push(
+      asked.folder
+        ? `The folder and everything in it moves to ${bin}.`
+        : `The file moves to ${bin}.`,
+    )
+  }
+  if (asked.permanent) out.push(UNDONE)
   if (asked.tabs > 0) {
     out.push(asked.tabs === 1 ? '1 open tab closes.' : `${String(asked.tabs)} open tabs close.`)
   }
   if (asked.unsaved > 0) {
     out.push(
       asked.unsaved === 1
-        ? 'It has unsaved changes, and they are lost.'
+        ? several.value
+          ? '1 file has unsaved changes, and they are lost.'
+          : 'It has unsaved changes, and they are lost.'
         : `${String(asked.unsaved)} files have unsaved changes, and they are lost.`,
     )
   }
@@ -67,32 +112,33 @@ function onOpenChange(open: boolean): void {
     <AlertDialogContent
       data-delete-dialog
       class="sm:max-w-sm"
+      @open-auto-focus="showStartingCancel"
     >
       <AlertDialogHeader>
         <AlertDialogTitle class="break-words">
-          Delete {{ deletePrompt?.folder ? 'the folder ' : '' }}"{{ deletePrompt?.name }}"?
+          {{ title }}
         </AlertDialogTitle>
         <AlertDialogDescription as-child>
           <div class="grid gap-1">
             <p
               v-for="line in lines"
               :key="line"
-              :data-warn="line.includes('lost') ? '' : undefined"
-              :class="line.includes('lost') ? 'text-destructive' : ''"
+              :data-warn="warns(line) ? '' : undefined"
+              :class="warns(line) ? 'text-destructive' : ''"
             >
               {{ line }}
             </p>
           </div>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      <AlertDialogFooter>
+      <AlertDialogFooter @keydown="moveButtonFocus">
         <AlertDialogCancel>Cancel</AlertDialogCancel>
         <AlertDialogAction
           variant="destructive"
           data-delete-confirm
           @click="confirm"
         >
-          Delete
+          {{ deletePrompt?.permanent ? 'Delete Permanently' : 'Delete' }}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>

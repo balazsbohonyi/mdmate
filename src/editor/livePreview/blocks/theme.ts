@@ -1,13 +1,35 @@
 import { EditorView } from '@codemirror/view'
+import { BUILT_IN_CODE_FAMILY } from '../../documentFonts'
+import { LIST_GAP } from '../listLayout'
 
 /**
  * How the block widgets look. Colors come from the theme tokens. Spacing is padding, never margin:
  * CodeMirror cannot measure a vertical margin on a block, and the heights it tracks would drift.
  */
 export const blockTheme = EditorView.baseTheme({
-  '.cm-md-table-wrap': { padding: '0.45em 0', overflowX: 'auto', overflowY: 'hidden' },
+  '.cm-md-table-wrap': {
+    padding: '0.45em 0',
+    overflowX: 'auto',
+    overflowY: 'hidden',
+    // Contain horizontal overscroll at the table edge without blocking vertical scroll chaining.
+    overscrollBehaviorX: 'contain',
+  },
+  // A table in a list item: a row of the invisible indent and the table, which scrolls by itself.
+  '.cm-md-table-indented': { display: 'flex', alignItems: 'flex-start' },
+  '.cm-md-table-indented > .cm-md-table-wrap': { flex: '1 1 auto', minWidth: '0' },
+  // The gap below a list that ends in this table, in place of the table's own room below.
+  '.cm-md-list-end > .cm-md-table-wrap': { paddingBottom: LIST_GAP },
+  '.cm-md-table-indent': {
+    flex: 'none',
+    whiteSpace: 'pre',
+    visibility: 'hidden',
+    padding: '0.45em 0',
+  },
   '.cm-md-table': {
-    borderCollapse: 'collapse',
+    // Separate, not collapsed, so the outer corners can be rounded; each cell draws its own right
+    // and bottom edge and the first row and column the top and left ones, which gives the same grid.
+    borderCollapse: 'separate',
+    borderSpacing: '0',
     fontSize: '0.95em',
     color: 'var(--foreground)',
     // The editor wraps lines anywhere, which would squeeze every column to a few letters.
@@ -16,15 +38,30 @@ export const blockTheme = EditorView.baseTheme({
     wordBreak: 'normal',
   },
   '.cm-md-table th, .cm-md-table td': {
-    border: '1px solid var(--border)',
-    padding: '0.3em 0.8em',
+    borderRight: '1px solid var(--border)',
+    borderBottom: '1px solid var(--border)',
+    // Room above and below, so inline code (which has a border and padding of its own) stays clear
+    // of the row lines. The header cell sets its own below.
+    padding: '0.5em 0.8em',
     textAlign: 'left',
     verticalAlign: 'top',
   },
+  '.cm-md-table thead th': { borderTop: '1px solid var(--border)' },
+  '.cm-md-table tr > :first-child': { borderLeft: '1px solid var(--border)' },
   '.cm-md-table th': {
     backgroundColor: 'var(--muted)',
     fontWeight: '650',
+    // A taller header: the extra is `HEADER_EXTRA` in widgets.ts, which the estimate counts.
+    padding: '0.55em 0.8em',
   },
+  // Every second body row; the variable is the stripe token or transparent (editor.stripedTables).
+  '.cm-md-table tbody tr:nth-child(even) td': {
+    backgroundColor: 'var(--doc-table-stripe, transparent)',
+  },
+  '.cm-md-table thead tr:first-child th:first-child': { borderTopLeftRadius: 'var(--radius)' },
+  '.cm-md-table thead tr:first-child th:last-child': { borderTopRightRadius: 'var(--radius)' },
+  '.cm-md-table tbody tr:last-child td:first-child': { borderBottomLeftRadius: 'var(--radius)' },
+  '.cm-md-table tbody tr:last-child td:last-child': { borderBottomRightRadius: 'var(--radius)' },
   '.cm-md-frontmatter': { padding: '0.4em 0 0.4em 6px' },
   '.cm-md-frontmatter-pill': {
     display: 'inline-flex',
@@ -96,12 +133,16 @@ export const blockTheme = EditorView.baseTheme({
   // The caret is somewhere else while an image is selected, so it is not drawn.
   '&.cm-image-selected .cm-content': { caretColor: 'transparent' },
   '&.cm-image-selected .cm-cursorLayer': { visibility: 'hidden' },
+  // Inline code in a cell, as outside a table: the code family optically scaled to the cell's text.
   '.cm-md-table code': {
-    fontFamily: 'var(--doc-font-code, var(--font-mono))',
-    fontSize: 'calc(var(--doc-code-ratio, calc(14 / 15)) * 1em)',
+    fontFamily: `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
+    fontSize: 'calc(var(--doc-inline-code-scale, 0.82) * 1em)',
     color: 'var(--syntax-code)',
     backgroundColor: 'var(--syntax-code-background)',
+    border: '1px solid var(--syntax-code-border)',
     borderRadius: 'var(--radius)',
+    padding: '0 2px',
+    boxDecorationBreak: 'clone',
   },
   '.cm-md-table .cm-md-link': {
     color: 'var(--syntax-link)',

@@ -28,6 +28,9 @@
   --destructive-foreground: var(--background);
   /* A hint that needs a second look but is not an error: a dark amber, readable on the page. */
   --warning: oklch(0.52 0.1 70);
+  /* The strip under a large file shown as its source: an amber fill, and dark text on it. */
+  --warning-strip: oklch(0.82 0.12 76);
+  --warning-strip-foreground: oklch(0.27 0.045 60);
   --success: oklch(0.5 0.11 150);
   --border: #ddd0b8;
   --input: #cfbf9f;
@@ -41,13 +44,20 @@
   --sidebar-accent: #ede0c4;
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: #e6dac2;
+  /* Names in the file tree: new, changed, and ignored by git. */
+  --git-added: oklch(0.46 0.15 140);
+  --git-untracked: oklch(0.5 0.18 27);
+  --git-conflicted: oklch(0.5 0.12 60);
+  --git-modified: oklch(0.5 0.14 255);
+  --git-ignored: #8a7760;
 
   --titlebar: #f0e6ce;
   --titlebar-foreground: #4f4030;
-  --tabstrip: #f3e9d2;
-  --tab-foreground: #6f5a44;
+  --tabstrip: #e3d5b3;
+  --tab-foreground: #66523c;
   --tab-active: var(--background);
   --tab-active-foreground: #2c1a0e;
+  --tab-separator: #cdbd97;
   --statusbar: #f0e6ce;
   --statusbar-foreground: #6f5a44;
   --handle: #e6dac2;
@@ -60,10 +70,21 @@
   --find-match: oklch(0.85 0.12 88 / 80%);
   --find-match-active: oklch(0.73 0.13 62 / 92%);
   --caret: #3b2f1e;
-  --syntax-heading: oklch(0.4 0.09 55);
+  /* The strip behind the line numbers: the page's own color, so there is no box. */
+  --gutter: var(--background);
+  --gutter-foreground: #6f5a44;
+  /* The fill of every second body row of a table: a faint tint of the page, under the header fill. */
+  --table-stripe: #f2e8cf;
+  /* The sticky headings over the top of a document: a step darker than the page. */
+  --sticky-background: #f5ecd6;
+  --minimap-shade: oklch(0.35 0.06 60 / 22%);
+  /* The inside of an unchecked task box: tinted like the page, not white. */
+  --checkbox-background: #f7edd5;
+  --syntax-heading: var(--foreground);
   --syntax-link: #8b5e3c;
-  --syntax-code: oklch(0.44 0.09 135);
-  --syntax-code-background: #f0e6ce;
+  --syntax-code: var(--foreground);
+  --syntax-code-background: #ece0c4;
+  --syntax-code-border: #cdbd97;
   --syntax-quote: #6b4f38;
   --syntax-marker: #9a8264;
   --syntax-keyword: oklch(0.46 0.13 335);

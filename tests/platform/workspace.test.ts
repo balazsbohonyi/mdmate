@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  parseClashes,
   parseDroppedItems,
   parsePaths,
   parseTreeEntries,
@@ -35,6 +36,29 @@ describe('reply validators', () => {
       { path: 'C:/x', kind: 'other' },
     ])
     expect(parsePaths(['C:/a', 'C:/b'])).toEqual(['C:/a', 'C:/b'])
+  })
+
+  // The text Rust's own check says it sends (`copy_clashes_reach_the_page_in_the_shape_it_reads`).
+  it('read the names a copy would find taken, with each reason Replace is refused', () => {
+    const sent = '[{"name":"a.md"},{"name":"taken","refusal":"folder-onto-link"}]'
+    expect(parseClashes(JSON.parse(sent))).toEqual([
+      { name: 'a.md' },
+      { name: 'taken', refusal: 'folder-onto-link' },
+    ])
+    for (const refusal of [
+      'file-onto-folder',
+      'folder-onto-file',
+      'folder-onto-link',
+      'workspace-folder',
+      'holds-workspace-folder',
+    ]) {
+      expect(parseClashes([{ name: 'a', refusal }])).toEqual([{ name: 'a', refusal }])
+    }
+    expect(() => parseClashes(['a.md'])).toThrow()
+    expect(() => parseClashes({})).toThrow()
+    expect(() => parseClashes([{ name: 1 }])).toThrow()
+    expect(() => parseClashes([{ name: 'a', refusal: 'other' }])).toThrow(/unknown refusal/)
+    expect(() => parseClashes([{ name: 'a', refusal: null }])).toThrow(/unknown refusal/)
   })
 
   it('fail loudly on a reply of the wrong shape', () => {

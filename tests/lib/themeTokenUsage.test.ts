@@ -10,6 +10,25 @@ describe('where each theme token is used (ISC-540)', () => {
     expect(missing).toEqual([])
   })
 
+  it('says what the two line-number tokens colour (ISC-630)', () => {
+    expect(usageOf('gutter')).toContain('line numbers')
+    expect(usageOf('gutter-foreground')).toContain('line numbers')
+    expect(usageOf('table-stripe')).toContain('table')
+  })
+
+  it('says what the checkbox token colours (ISC-742)', () => {
+    expect(usageOf('checkbox-background')).toContain('checkbox')
+    expect(THEME_TOKENS.find((token) => token.name === 'checkbox-background')?.group).toBe('editor')
+  })
+
+  it('says where the five git colors are used (ISC-655)', () => {
+    expect(usageOf('git-added')).toContain('file tree')
+    expect(usageOf('git-untracked')).toContain('file tree')
+    expect(usageOf('git-conflicted')).toContain('file tree')
+    expect(usageOf('git-modified')).toContain('file tree')
+    expect(usageOf('git-ignored')).toContain('file tree')
+  })
+
   it('has no sentence for a token that does not exist', () => {
     const stray = Object.keys(THEME_TOKEN_USAGE).filter((name) => !THEME_TOKEN_NAMES.has(name))
     expect(stray).toEqual([])

@@ -1,26 +1,39 @@
 import { defaultKeymap, history, historyKeymap, indentLess, insertTab } from '@codemirror/commands'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
-import { EditorState, type EditorSelection, type Extension, type Text } from '@codemirror/state'
+import {
+  Compartment,
+  EditorState,
+  type EditorSelection,
+  type Extension,
+  type StateEffect,
+  type Text,
+} from '@codemirror/state'
 import { drawSelection, EditorView, keymap } from '@codemirror/view'
 import { appKeys } from './appKeys'
 import { findSupport } from './find'
-import { matchTicks } from './matchTicks'
+import { matchTicks, placedHitsField } from './matchTicks'
 import { revealMark } from './revealMark'
+import { scrollHold } from './scrollHold'
 import { tokenHighlight } from './highlight'
 import { listEditing } from './lists'
 import { hoverHints } from './hoverHints'
 import { textDrag } from './textDrag'
 import { smartPaste } from './paste'
 import { livePreview } from './livePreview'
-import { previewSlot } from './previewMode'
+import { previewSlot, SOURCE_MODE_CLASS, sourceModeAttr } from './previewMode'
+import { parseBeforeJumps } from './parsed'
 import { markdownSupport } from './markdownSupport'
-import { documentFonts } from './documentFonts'
+import { BUILT_IN_BODY_FAMILY, BUILT_IN_CODE_FAMILY, documentFonts } from './documentFonts'
+
+export { SOURCE_MODE_CLASS }
 import {
   contentWidthValue,
   CONTENT_PADDING_X,
   FULL_WIDTH_CLASS,
   WIDTH_VARIABLE,
 } from './documentWidth'
+import { GUTTER_PADDING_X, headingGutterRules, lineNumbers } from './lineNumbers'
+import { stickyHeadings } from './stickyHeadings'
 import { wordWrap } from './wordWrap'
 import { DEFAULT_SETTINGS } from '@/lib/settings'
 
@@ -30,21 +43,34 @@ const frame = EditorView.theme({
     height: '100%',
     color: 'var(--foreground)',
     backgroundColor: 'var(--background)',
+    // The z-indexes inside the editor (gutter, sticky headings) order only its own layers: every
+    // box, menu and hint of the app is drawn above all of them.
+    isolation: 'isolate',
   },
   // CodeMirror draws a dotted outline round a focused editor by default. The caret already shows
   // where focus is, and the outline cuts across the top of the pane under the tab strip.
   '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { overflow: 'auto' },
-  // Room between the text and the edges of the pane. Padding on the content, not margin: the
-  // scrollbar stays at the pane's edge, and CodeMirror counts content padding in its heights.
-  // The selection and the caret are drawn by CodeMirror (`drawSelection`, in `common` and
-  // `followerBase`), which hides the browser's own, so the theme's Selection and Caret colors apply
-  // here. The focused rule is as specific as CodeMirror's own, and wins by coming from the theme.
+  // Room beside the text, on the scroller and not on the content: CodeMirror draws the highlight of
+  // a whole selected line from the content box's own edge, inset only by a line's padding, so room
+  // inside the content box got painted. The content box is the text column. The scrollbar still
+  // stays at the pane's edge. Above and below the room is padding on the content, which CodeMirror
+  // counts in its heights.
+  '.cm-scroller': {
+    overflow: 'auto',
+    overscrollBehavior: 'none',
+    paddingInline: CONTENT_PADDING_X,
+  },
+  // The selection and the caret are the browser's own, so a selection covers only the characters
+  // (and a stub for each line break it takes), as in Obsidian: CodeMirror's drawn selection fills
+  // every selected line to the edge. The theme's Selection and Caret colors apply through
+  // `::selection` and `caret-color`. The theme preview, which is never focused, draws its own
+  // (`drawnSelection`), and those rules color the drawn parts.
   '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--caret)' },
   '.cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-content ::selection':
     { background: 'var(--selection)' },
   '.cm-content': {
-    padding: `1.25rem ${CONTENT_PADDING_X}`,
+    caretColor: 'var(--caret)',
+    padding: '1.25rem 0',
     // The text column stops at the width from settings.json and sits in the middle (documentWidth.ts).
     // The fallback is the default, for the moment before the file is read or when it cannot be.
     maxWidth: `var(${WIDTH_VARIABLE}, ${contentWidthValue(DEFAULT_SETTINGS.editor)})`,
@@ -52,14 +78,62 @@ const frame = EditorView.theme({
     // The document's body font and size, from settings.json (documentFonts.ts). The fallbacks are
     // the defaults, for the moment before the file is read or when it cannot be (a test keeps them
     // equal to DEFAULT_SETTINGS).
-    fontFamily: 'var(--doc-font-body, monospace)',
-    fontSize: 'var(--doc-size, 15px)',
+    fontFamily: `var(--doc-font-body, ${BUILT_IN_BODY_FAMILY})`,
+    fontSize: 'var(--doc-size, 16px)',
+    // One line height for everything in the text (headings, lists, quotes, tables inherit it);
+    // code blocks and source mode have their own.
+    lineHeight: 'var(--doc-line-height, 1.5)',
+  },
+  // Plain-source files (JSON, code, large files) and Markdown Raw Mode stay in the code font at
+  // the code size and line height, rather than the proportional Markdown body font (P9.1-T38).
+  [`&.${SOURCE_MODE_CLASS} .cm-content`]: {
+    fontFamily: `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
+    fontSize: 'calc(var(--doc-code-ratio, calc(14 / 16)) * var(--doc-size, 16px))',
+    lineHeight: 'var(--doc-code-line-height, 1.5)',
   },
   // Without wrapping there is no column to keep: a long line runs out of it, so the limit waits for
   // word wrap (documentWidth.ts).
   '.cm-content:not(.cm-lineWrapping)': { maxWidth: 'none', marginInline: '0' },
   // The app's own JSON files keep the whole width (documentWidth.ts).
   [`&.${FULL_WIDTH_CLASS} .cm-content`]: { maxWidth: 'none', marginInline: '0' },
+  // The line-number gutter (lineNumbers.ts). Off, it takes no room. On, the gutter comes before the
+  // text column, which would be centered in what is left of the pane with the gutter at the edge of
+  // the window. The column steps off the left margin and the gutter takes that free space instead,
+  // so the pair sits in the middle with the numbers against the text.
+  '&:not(.cm-lineNumbersOn) .cm-gutters': { display: 'none' },
+  // The gutter stays at the pane's edge and the column keeps its room from it as a margin, in every
+  // mode (wrapped, not wrapped, full width), so the scroller gives up its room on that side.
+  '&.cm-lineNumbersOn .cm-scroller': { paddingInlineStart: '0' },
+  '&.cm-lineNumbersOn .cm-content': { marginInlineStart: CONTENT_PADDING_X },
+  '&.cm-lineNumbersOn .cm-gutters': {
+    marginInlineStart: 'auto',
+    backgroundColor: 'var(--gutter)',
+    color: 'var(--gutter-foreground)',
+    border: 'none',
+    fontFamily: `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
+    // 0.9 times the code size (`fonts.codeSize` as a ratio of the text size, times the text size).
+    fontSize: 'calc(var(--doc-code-ratio, calc(14 / 16)) * var(--doc-size, 16px) * 0.9)',
+    // The height of one line of body text, as a length: a number sits on the middle of the line it
+    // names at any line height, however small the number's own size is.
+    lineHeight: 'calc(var(--doc-line-height, 1.5) * var(--doc-size, 16px))',
+    userSelect: 'none',
+  },
+  // In plain-source and Raw Mode, each line is `codeLineHeight * codeSize`, so the gutter matches.
+  [`&.cm-lineNumbersOn.${SOURCE_MODE_CLASS} .cm-gutters`]: {
+    lineHeight:
+      'calc(var(--doc-code-line-height, 1.5) * var(--doc-code-ratio, calc(14 / 16)) * var(--doc-size, 16px))',
+  },
+  // The same room on both sides of the digits (CodeMirror's own is 5px on the left and 3px on the
+  // right, and the numbers are right-aligned).
+  '&.cm-lineNumbersOn .cm-lineNumbers .cm-gutterElement': {
+    paddingLeft: GUTTER_PADDING_X,
+    paddingRight: GUTTER_PADDING_X,
+  },
+  ...headingGutterRules(),
+  '&.cm-lineNumbersOn .cm-activeLineGutter': {
+    backgroundColor: 'transparent',
+    color: 'var(--foreground)',
+  },
 })
 
 /**
@@ -91,20 +165,28 @@ const tabKeys: Extension = [
   indentUnit.of('\t'),
 ]
 
+/**
+ * CodeMirror's own selection and caret, drawn in layers. Only the theme preview takes it: that view
+ * is never focused, so the browser would draw nothing, and it must show a selection and a caret.
+ */
+export const drawnSelection: Extension = drawSelection()
+
 /** What every document gets, with or without the Markdown parser. */
 const common: Extension = [
   appKeys,
   history(),
   keymap.of([...editorKeymap, ...historyKeymap]),
   wordWrap,
+  lineNumbers,
   documentFonts,
   frame,
-  drawSelection(),
   tabKeys,
   textDrag(),
   findSupport(),
   revealMark(),
   matchTicks(),
+  stickyHeadings,
+  scrollHold(),
 ]
 const withParser: Extension = [
   common,
@@ -134,7 +216,7 @@ export function createState(
   const preview = parsing && options.preview === true ? livePreview() : []
   return EditorState.create({
     doc,
-    extensions: [parsing ? withParser : common, preview, extensions],
+    extensions: [parsing ? withParser : [common, sourceModeAttr], preview, extensions],
   })
 }
 
@@ -143,7 +225,7 @@ export function createState(
  * shows it. Views show follower states, which hand their edits to this one.
  */
 export function createMasterState(doc: string, extensions: Extension = []): EditorState {
-  return EditorState.create({ doc, extensions: [history(), extensions] })
+  return EditorState.create({ doc, extensions: [history(), placedHitsField, extensions] })
 }
 
 /** What every follower gets: the default keys without history, which lives on the master. */
@@ -152,9 +234,9 @@ const followerBase: Extension = [
   appKeys,
   keymap.of(editorKeymap),
   wordWrap,
+  lineNumbers,
   documentFonts,
   frame,
-  drawSelection(),
   tabKeys,
   // Drag-to-move for selected text, on pointer events (P5-T7).
   textDrag(),
@@ -166,7 +248,37 @@ const followerBase: Extension = [
   matchTicks(),
   // Hints for things drawn in the editor, in the shadcn tooltip's colors (ISC-226).
   hoverHints(),
+  // The headings over the top visible line; it draws only where a document gives it a source.
+  stickyHeadings,
+  // The height stays while the scrollbar is pressed, so the thumb follows the pointer.
+  scrollHold(),
 ]
+
+/** The parser and all that needs it, which a tab above the size limit gets only on request. */
+const parsingSlot = new Compartment()
+
+/** Live preview rides with the parser, so a tab drawn as plain source gets neither. */
+function parsingExtensions(parser: boolean, needingIt: Extension): Extension {
+  return parser
+    ? [
+        markdownSupport(),
+        syntaxHighlighting(tokenHighlight),
+        previewSlot(),
+        parseBeforeJumps,
+        listEditing(),
+        smartPaste(),
+        needingIt,
+      ]
+    : sourceModeAttr
+}
+
+/**
+ * Gives a follower's state the Markdown parser and live preview, or takes both away (P9.1-T64).
+ * The text, the caret and the undo history are not touched.
+ */
+export function parsingEffect(parser: boolean, needingIt: Extension): StateEffect<unknown> {
+  return parsingSlot.reconfigure(parsingExtensions(parser, needingIt))
+}
 
 export interface FollowerOptions {
   /** The master's text. The follower shares it rather than copying it. */
@@ -175,6 +287,8 @@ export interface FollowerOptions {
   selection?: EditorSelection | undefined
   /** False gives plain source, as for a file above the size cutoff. */
   parser?: boolean | undefined
+  /** Extensions that do nothing without the parser, so plain source leaves them out. */
+  needingParser?: Extension
   extensions?: Extension
 }
 
@@ -183,21 +297,20 @@ export interface FollowerOptions {
  * `followerSync` (passed in `extensions`), which sends its edits to the master.
  */
 export function createFollowerState(options: FollowerOptions): EditorState {
-  // Live preview rides with the parser, so a tab that opens as plain source gets neither.
-  const parsing: Extension =
-    options.parser === false
-      ? []
-      : [
-          markdownSupport(),
-          syntaxHighlighting(tokenHighlight),
-          previewSlot(),
-          listEditing(),
-          smartPaste(),
-        ]
+  const parsing = parsingSlot.of(
+    parsingExtensions(options.parser !== false, options.needingParser ?? []),
+  )
   return EditorState.create({
     doc: options.doc,
     ...(options.selection === undefined ? {} : { selection: options.selection }),
     extensions: [followerBase, parsing, options.extensions ?? []],
+  })
+}
+
+/** The empty, untypeable state a pane shows while a tab's text is being parsed. */
+export function blankState(): EditorState {
+  return EditorState.create({
+    extensions: [EditorState.readOnly.of(true), EditorView.editable.of(false)],
   })
 }
 

@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /**
  * Toggle Word Wrap and Toggle Developer Tools (P8-T1f: ISC-370, ISC-394, and the command half of
- * ISC-249). A toggle command shows whether the setting is on, in the menu and in the palette's
- * rows, and flips it through the same change path as the Settings screen, so unsaved edits in the
+ * ISC-249). A toggle command shows On or Off in the menu and in the palette's rows (word wrap by
+ * its setting, the developer tools by their window, see devtools.test.ts), and flips it through the same change path as the Settings screen, so unsaved edits in the
  * settings.json tab are asked about first and a change is never lost.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { EditorView } from '@codemirror/view'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   documentOfTab,
   followerOfTab,
@@ -13,6 +14,7 @@ import {
   resetDocuments,
   watchDisk,
 } from '@/documents/store'
+import { createView } from '@/editor/create'
 import { commandRows } from '@/features/palette/rows'
 import {
   pendingSettingChange,
@@ -24,8 +26,15 @@ import { resetSettings, settings } from '@/lib/settings'
 import { setHost } from '@/platform'
 import { createMockHost, MOCK_SETTINGS_FILE, type MockHost } from '@/platform/mock'
 import { buildMenuEntries, findMenuItem } from '@/shell/menuEntries'
-import { clearCommands, commandState, isCommandEnabled, runCommand } from '@/workbench/commands'
+import {
+  clearCommands,
+  commandState,
+  getCommand,
+  isCommandEnabled,
+  runCommand,
+} from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
+import { resetDevtools } from '@/workbench/devtools'
 import { resetWorkbench, settingsTabId } from '@/workbench/store'
 import { activeTabId } from '@/workbench/tabMenu'
 import { parseJsonc } from '../helpers/jsonc'
@@ -51,6 +60,7 @@ const paletteState = (id: string): boolean | null | undefined =>
   commandRows('').find((row) => row.key === id)?.state
 
 beforeEach(() => {
+  resetDevtools()
   resetSettings()
   resetSettingsState()
 })
@@ -88,6 +98,61 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
     expect(menuState(COMMAND_IDS.toggleWordWrap)).toBe(true)
   })
 
+  it('toggles line numbers from the palette, Off by default, with no shortcut (ISC-612)', async () => {
+    await start()
+    expect(paletteState(COMMAND_IDS.toggleLineNumbers)).toBe(false)
+    expect(isToggleOn('editor.lineNumbers')).toBe(false)
+    expect(await runCommand(COMMAND_IDS.toggleLineNumbers)).toBe(true)
+    expect(settings.editor.lineNumbers).toBe(true)
+    expect(fileObject()).toEqual({ editor: { lineNumbers: true } })
+    expect(paletteState(COMMAND_IDS.toggleLineNumbers)).toBe(true)
+    expect(getCommand(COMMAND_IDS.toggleLineNumbers)?.keybinding).toBeUndefined()
+    await runCommand(COMMAND_IDS.toggleLineNumbers)
+    expect(settings.editor.lineNumbers).toBe(false)
+    expect(fileObject()).toEqual({})
+  })
+
+  it('shows the minimap On by default and takes it from every open tab at once (ISC-922)', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    // Taller than the pane: a text that fits has no minimap.
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(4000)
+    await start()
+    host.files.write('D:/notes/one.md', 'one')
+    host.files.write('D:/notes/two.txt', 'two')
+    const views: EditorView[] = []
+    for (const path of ['D:/notes/one.md', 'D:/notes/two.txt']) {
+      const opened = await openPath(path)
+      const state = documentOfTab(opened)?.followerFor(opened).state
+      if (state === undefined) throw new Error('no document')
+      const parent = document.createElement('div')
+      document.body.append(parent)
+      views.push(createView(parent, state))
+    }
+    const maps = (): number => document.querySelectorAll('[data-minimap]').length
+    const drawn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 60))
+    await drawn()
+    expect(maps()).toBe(2)
+    expect(menuState(COMMAND_IDS.toggleMinimap)).toBe(true)
+    expect(paletteState(COMMAND_IDS.toggleMinimap)).toBe(true)
+    expect(getCommand(COMMAND_IDS.toggleMinimap)?.keybinding).toBeUndefined()
+
+    expect(await runCommand(COMMAND_IDS.toggleMinimap)).toBe(true)
+    await drawn()
+    expect(maps()).toBe(0)
+    expect(fileObject()).toEqual({ editor: { minimap: false } })
+    expect(menuState(COMMAND_IDS.toggleMinimap)).toBe(false)
+    expect(paletteState(COMMAND_IDS.toggleMinimap)).toBe(false)
+
+    await runCommand(COMMAND_IDS.toggleMinimap)
+    await drawn()
+    expect(maps()).toBe(2)
+    expect(fileObject()).toEqual({})
+    for (const view of views) view.destroy()
+    document.body.innerHTML = ''
+    vi.restoreAllMocks()
+  })
+
   it('shows developer tools Off at the default, On after the toggle, and F12 follows it', async () => {
     await start()
     expect(menuState(COMMAND_IDS.toggleDevtools)).toBe(false)
@@ -107,9 +172,9 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
   it('follows a hand edit of the file too, since the state reads the live setting', async () => {
     await start()
     const { applySettingsText } = await import('@/features/settings/store')
-    applySettingsText('{"devtools": true}')
-    expect(menuState(COMMAND_IDS.toggleDevtools)).toBe(true)
-    expect(isToggleOn('devtools')).toBe(true)
+    applySettingsText('{"editor": {"wordWrap": false}}')
+    expect(menuState(COMMAND_IDS.toggleWordWrap)).toBe(false)
+    expect(isToggleOn('editor.wordWrap')).toBe(false)
   })
 
   it('gives no state to a command that is not a toggle', async () => {

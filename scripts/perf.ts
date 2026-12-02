@@ -66,6 +66,8 @@ interface Spec {
   driver?: 'drag' | 'crash' | 'index'
   /** A pass/fail check run once, not a timing: the page's values and notes are printed as they are. */
   check?: boolean
+  /** The page's first phase builds a session, which every measured launch then restores. */
+  seeds?: boolean
   /** How long a launch may take. Checks that need a person get longer. */
   timeoutMs?: number
   /** Every number worth printing for one run, headline first. */
@@ -125,6 +127,15 @@ function searchMetrics(run: RunData): Record<string, number> {
 /** The typing numbers, then what shows match marks were drawn while the keys landed. */
 function findMetrics(run: RunData): Record<string, number> {
   return { ...typingMetrics(run), 'most match marks drawn at once': v(run.report, 'marksDrawnMax') }
+}
+
+/** The typing numbers, then what shows the marks were drawn for a finished count. */
+function findLargeMetrics(run: RunData): Record<string, number> {
+  return {
+    ...typingMetrics(run),
+    'matches counted before the keys': v(run.report, 'matches'),
+    'drawings of the scrollbar marks': v(run.report, 'tickDrawings'),
+  }
 }
 
 /** The typing numbers, then what shows the outline was scanning and drawing while the keys landed. */
@@ -192,6 +203,21 @@ const SPECS: Record<string, Spec> = {
         'app mounted to editor': t('editorMountedMs') - t('appMountedMs'),
         'last of those to first frame':
           t('readyMs') - Math.max(t('windowShownMs'), t('editorMountedMs')),
+      }
+    },
+  },
+  'startup-large-session': {
+    claim: 'ISC-845',
+    page: 'startup-large-session',
+    headlineName: 'launch to rendered text',
+    targetMs: 1500,
+    seeds: true,
+    metrics({ report, spawnMs }) {
+      const t = (name: string) => v(report, name)
+      return {
+        'launch to rendered text': t('readyMs') - spawnMs,
+        'spawn to window shown': t('windowShownMs') - spawnMs,
+        'window shown to rendered': t('readyMs') - t('windowShownMs'),
       }
     },
   },
@@ -418,6 +444,37 @@ const SPECS: Record<string, Spec> = {
     targetMs: 16,
     trusted: true,
     metrics: findMetrics,
+  },
+  'typing-find-3mb': {
+    claim: 'ISC-908',
+    page: 'typing-find-3mb',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    metrics: findLargeMetrics,
+  },
+  'find-count': {
+    claim: 'ISC-898',
+    page: 'find-count',
+    headlineName: 'longest slice',
+    targetMs: 0,
+    check: true,
+    timeoutMs: 120_000,
+    metrics: () => ({}),
+  },
+  'typing-status': {
+    claim: 'ISC-774',
+    page: 'typing-status',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    metrics: typingMetrics,
+  },
+  'typing-status-trusted': {
+    claim: 'ISC-774',
+    page: 'typing-status-trusted',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    trusted: true,
+    metrics: typingMetrics,
   },
   'typing-outline-open': {
     claim: 'ISC-144',
@@ -702,6 +759,17 @@ async function launch(
   return { spawnMs, exitMs, exitCode, stragglers, idlePct, report }
 }
 
+/** The largest file the speed gates are measured with (ISA Constraints), in bytes. */
+const LIMIT_BYTES = 3 * 1024 * 1024
+
+/** The largest Markdown text within the measured size, cut from the 3 MB fixture at a line end. */
+function writeLimitFixture(): void {
+  const folder = join(ROOT, 'tests', 'fixtures', 'generated')
+  const bytes = readFileSync(join(folder, 'realistic-3mb.md'))
+  const end = bytes.lastIndexOf(0x0a, LIMIT_BYTES - 1)
+  writeFileSync(join(folder, 'realistic-limit.md'), bytes.subarray(0, end + 1))
+}
+
 /** Two folders of small PNGs for the asset-scope check, one with a space and an accent in a name. */
 function prepareAssetLab(): void {
   const png = join(ROOT, 'src-tauri', 'icons', '32x32.png')
@@ -919,6 +987,13 @@ async function measure(
     console.log('building a realistic saved session for the launches below...')
     await launch(crash, { ...params, phase: 1 }, 'seed', { dataDir: seedDir, killOnReady: true })
   }
+  if (spec.seeds) {
+    writeLimitFixture()
+    seedDir = join(RESULTS, 'tmp', `seed-${spec.page}`)
+    rmSync(seedDir, { recursive: true, force: true })
+    console.log('building the session the launches below restore...')
+    await launch(spec, { ...params, phase: 1 }, 'seed', { dataDir: seedDir, killOnReady: true })
+  }
   const baseline = params.preview === 0
   console.log(`\n== ${name} (${spec.claim})${baseline ? ', live preview OFF (baseline)' : ''} ==`)
 
@@ -1028,6 +1103,7 @@ async function main(): Promise<void> {
     console.log('perf: generating the 100,000-file workspace (a few minutes the first time)...')
     writeIndexWorkspace(bigWorkspace)
   }
+  if (chosen.includes('typing-find-3mb')) writeLimitFixture()
   if (!skipBuild) build()
   if (!existsSync(EXE)) fail(`${EXE} is missing; run without --skip-build`)
 

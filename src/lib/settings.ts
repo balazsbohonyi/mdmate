@@ -1,4 +1,11 @@
 import { reactive } from 'vue'
+import {
+  DEFAULT_FONT_DENSITY,
+  DEFAULT_FONT_PRESET,
+  PRESET_HEADING_SCALE,
+  type FontDensity,
+  type FontPresetId,
+} from './fontPresets'
 
 /**
  * What a rename or move does about the links that point at the file:
@@ -17,6 +24,23 @@ export type ColorFormat = 'hex' | 'oklch'
 
 /** The values, for checking what comes from outside the page. */
 export const COLOR_FORMATS: readonly ColorFormat[] = ['hex', 'oklch']
+
+/**
+ * The names the file tree does not show, files and folders alike, until the user changes the list
+ * (P9.1-T26). Only the tree reads it: search, Quick Open, link scans and the index see these entries
+ * as before, and Rust is not told. It is separate from the excluded folders, which would also hide
+ * `node_modules`, `dist` and `target`.
+ */
+export const BUILT_IN_HIDDEN_NAMES: readonly string[] = [
+  '.git',
+  '.idea',
+  '.vscode',
+  '.vs',
+  '.svn',
+  '.hg',
+  '.DS_Store',
+  'Thumbs.db',
+]
 
 /**
  * The folder names the workspace index, folder search and link scans leave out until the user
@@ -81,7 +105,7 @@ export const DEFAULT_HIGHLIGHT_EXTENSIONS: readonly string[] = [
 ]
 
 /** The heading sizes the editor has always had, as multiples of the body size, H1 to H6. */
-export const DEFAULT_HEADING_SCALE: readonly number[] = [1.7, 1.45, 1.25, 1.1, 1, 0.95]
+export const DEFAULT_HEADING_SCALE: readonly number[] = PRESET_HEADING_SCALE
 
 /**
  * The settings the page reads, as they are after `settings.json` is read: the file's value for a
@@ -91,22 +115,38 @@ export const DEFAULT_HEADING_SCALE: readonly number[] = [1.7, 1.45, 1.25, 1.1, 1
  * variable, which wins over this object (see `host.linksOnRenameOverride`).
  */
 export interface Settings {
-  /** `dark`, `light`, `sepia`, `system`, or the name of a theme file. Applied by Phase 8's themes. */
+  /** `dark`, `light`, `sepia`, `monochrome`, `system`, or the name of a theme file. Applied by Phase 8's themes. */
   theme: string
   fonts: {
-    /** A font family for headings; empty is the built-in stack. */
+    /** The active font preset (`system`, `editorial`, `modern`, `journal`, or custom id). */
+    preset: FontPresetId
+    /** Typography density (`comfort` uses preset/base sizes; `compact` scales sizes & line heights down). */
+    density: FontDensity
+    /** A font family for headings; empty uses the active preset's heading font. */
     heading: string
     body: string
     code: string
-    /** The body size in px. */
-    size: number
-    /** The size of code in px. */
-    codeSize: number
-    /** One multiple of the body size for each heading level, H1 to H6. */
-    headingScale: readonly number[]
+    /** The body size override in px, or null to inherit from the active preset. */
+    size: number | null
+    /** The code block size override in px, or null to inherit from the active preset. */
+    codeSize: number | null
+    /** The text line height override, or null to inherit from the active preset. */
+    lineHeight: number | null
+    /** The code block line height override, or null to inherit from the active preset. */
+    codeLineHeight: number | null
+    /** Six heading size multiples (H1 to H6), or null to inherit from the active preset. */
+    headingScale: readonly number[] | null
   }
   editor: {
     wordWrap: boolean
+    /** Whether each editor shows a gutter with the source line numbers. */
+    lineNumbers: boolean
+    /** Whether every second body row of a table is drawn in the stripe colour. */
+    stripedTables: boolean
+    /** Whether the headings over the top visible line stay stacked at the top of an editor. */
+    stickyHeadings: boolean
+    /** Whether each editor shows the file in small beside the text. */
+    minimap: boolean
     /** Whether the text column of a tab stops at `contentMaxWidth` and sits in the middle. */
     limitContentWidth: boolean
     /** The widest the text column gets, in px, not counting the padding round it. */
@@ -121,10 +161,6 @@ export interface Settings {
   links: {
     onRename: LinksOnRename
   }
-  files: {
-    /** A file above this many MB opens as plain source. */
-    largeFileMB: number
-  }
   recent: {
     files: number
     folders: number
@@ -132,12 +168,24 @@ export interface Settings {
   workspace: {
     /** The folder names the workspace index leaves out. */
     excludedFolders: readonly string[]
+    /** The file and folder names the tree does not show, whatever the case. Only the tree reads it. */
+    hiddenNames: readonly string[]
+  }
+  git: {
+    /** Whether the tree reads git for the colors of changed, new and ignored files. */
+    enabled: boolean
+    /** The full path of the git program, or empty to find it on the PATH and in the usual folders. */
+    path: string
   }
   themes: {
     /** Whether the color editor leaves out its lines about a pair of colors that is hard to read. */
     hideContrastWarnings: boolean
     /** The format the color editor shows every color in, and writes a changed one in. */
     colorFormat: ColorFormat
+  }
+  view: {
+    /** The zoom of the whole window, in percent (`lib/zoom.ts`). */
+    zoom: number
   }
   devtools: boolean
 }
@@ -146,27 +194,36 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   theme: 'dark',
   fonts: {
+    preset: DEFAULT_FONT_PRESET,
+    density: DEFAULT_FONT_DENSITY,
     heading: '',
     body: '',
     code: '',
-    size: 15,
-    codeSize: 14,
-    headingScale: DEFAULT_HEADING_SCALE,
+    size: null,
+    codeSize: null,
+    lineHeight: null,
+    codeLineHeight: null,
+    headingScale: null,
   },
   editor: {
     wordWrap: true,
-    // 900 px of text is about 107 to 117 characters of the built-in monospace body font at 14 px
-    // (Consolas is 0.55 em wide, Courier New 0.6 em), and about 109 at the default 15 px.
+    lineNumbers: false,
+    stripedTables: true,
+    stickyHeadings: true,
+    minimap: true,
+    // 1024 px of text is about 114 to 124 characters of the built-in monospace body font at the
+    // default 15 px (Consolas is 0.55 em wide, Courier New 0.6 em).
     limitContentWidth: true,
-    contentMaxWidth: 900,
+    contentMaxWidth: 1024,
     highlightExtensions: DEFAULT_HIGHLIGHT_EXTENSIONS,
   },
   images: { pasteFolder: 'assets' },
   links: { onRename: 'never' },
-  files: { largeFileMB: 3 },
   recent: { files: 10, folders: 5 },
-  workspace: { excludedFolders: BUILT_IN_EXCLUDED_FOLDERS },
+  workspace: { excludedFolders: BUILT_IN_EXCLUDED_FOLDERS, hiddenNames: BUILT_IN_HIDDEN_NAMES },
+  git: { enabled: true, path: '' },
   themes: { hideContrastWarnings: true, colorFormat: 'hex' },
+  view: { zoom: 100 },
   devtools: false,
 }
 
@@ -174,14 +231,21 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
 export function cloneSettings(from: Readonly<Settings>): Settings {
   return {
     theme: from.theme,
-    fonts: { ...from.fonts, headingScale: [...from.fonts.headingScale] },
+    fonts: {
+      ...from.fonts,
+      headingScale: from.fonts.headingScale === null ? null : [...from.fonts.headingScale],
+    },
     editor: { ...from.editor, highlightExtensions: [...from.editor.highlightExtensions] },
     images: { ...from.images },
     links: { ...from.links },
-    files: { ...from.files },
     recent: { ...from.recent },
-    workspace: { excludedFolders: [...from.workspace.excludedFolders] },
+    workspace: {
+      excludedFolders: [...from.workspace.excludedFolders],
+      hiddenNames: [...from.workspace.hiddenNames],
+    },
+    git: { ...from.git },
     themes: { ...from.themes },
+    view: { ...from.view },
     devtools: from.devtools,
   }
 }

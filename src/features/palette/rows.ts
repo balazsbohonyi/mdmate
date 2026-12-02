@@ -17,6 +17,8 @@ export interface PickRow {
   readonly disabled: boolean
   /** For a toggle command: whether it is on, shown as On or Off. Null for every other row. */
   readonly state: boolean | null
+  /** What a row of the file picker stands for, drawn as an icon before its name. */
+  readonly icon: 'file' | 'folder' | null
 }
 
 /** A file result as a line: its name first, then the folder it is in. */
@@ -31,7 +33,13 @@ export function fileRow(item: QuickOpenItem): PickRow {
     detailHits: item.matches.filter((at) => at < item.nameStart),
     disabled: false,
     state: null,
+    icon: 'file',
   }
+}
+
+/** A folder result as a line, read like a file's. */
+export function folderRow(item: QuickOpenItem): PickRow {
+  return { ...fileRow(item), icon: 'folder' }
 }
 
 /** The commands whose title holds what was typed, best first; all of them, by title, for nothing. */
@@ -46,6 +54,7 @@ export function commandRows(query: string): PickRow[] {
     detailHits: [],
     disabled: !isCommandEnabled(id),
     state: commandState(id) ?? null,
+    icon: null,
   })
   if (query.trim() === '') {
     return [...commands]
@@ -67,6 +76,7 @@ export function themeRows(query: string): PickRow[] {
     detailHits: [],
     disabled: false,
     state: null,
+    icon: null,
   })
   const choices = themeChoices.value
   if (query.trim() === '') return choices.map((theme) => row(theme.value, theme.label, []))

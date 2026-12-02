@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import HoverHint from '@/components/HoverHint.vue'
+import { keepQuestionFocus } from '@/components/questionKeys'
 import type { MenuEntry } from './menuEntries'
 
 defineProps<{ entries: readonly MenuEntry[] }>()
@@ -41,6 +42,7 @@ function opened(open: boolean): void {
       align="start"
       :side-offset="0"
       class="min-w-64"
+      @close-auto-focus="keepQuestionFocus"
     >
       <template
         v-for="(entry, index) in entries"

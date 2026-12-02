@@ -35,6 +35,11 @@ export default defineConfig(
     },
     rules: {
       '@typescript-eslint/switch-exhaustiveness-check': 'error',
+      // The browser has a global of this name, so a missing import still compiles and shows nothing.
+      'no-restricted-globals': [
+        'error',
+        { name: 'reportError', message: 'Import reportError from @/shell/toasts.' },
+      ],
     },
   },
 

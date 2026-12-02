@@ -1,11 +1,13 @@
 import type { Text } from '@codemirror/state'
-import { shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { describe, followerOfTab, activeDocument, watchDocuments } from '@/documents/store'
-import { getHost, type OutlineHeading, type OutlineRequest } from '@/platform'
+import { HEADING_SCAN_DELAY_MS } from '@/lib/headingScan'
+import type { OutlineHeading } from '@/platform'
 import { focusActiveEditor, holdingEditorFocus } from '@/workbench/focus'
 import { showSidebar } from '@/workbench/sidebar'
 import { workbenchLayout } from '@/workbench/store'
 import { findPane } from '@/workbench/splitTree'
+import { sectionIndex } from './layout'
 
 /**
  * The outline of the document in the active tab. The headings are Rust's scan of the whole file
@@ -16,7 +18,7 @@ import { findPane } from '@/workbench/splitTree'
  */
 
 /** How long typing must pause before the unsaved text is scanned. */
-export const OUTLINE_DEBOUNCE_MS = 400
+export const OUTLINE_DEBOUNCE_MS = HEADING_SCAN_DELAY_MS
 
 export type OutlinePhase = 'idle' | 'loading' | 'ready' | 'failed' | 'unsupported'
 
@@ -36,6 +38,25 @@ export const outlineState = shallowRef<OutlineState>(IDLE)
 
 /** The number of the selected heading, from 0, or -1. */
 export const selectedHeading = shallowRef(-1)
+
+/** The line (from 1) the caret of the active tab is on, or 0 when there is no tab. */
+const caretLine = shallowRef(0)
+
+/** The heading whose section holds the caret, or -1 above the first heading or with no tab. */
+export const currentHeading = computed(() =>
+  caretLine.value === 0 ? -1 : sectionIndex(outlineState.value.headings, caretLine.value),
+)
+
+/** Reads the caret of the active tab. Every caret move notifies the document watchers. */
+function followCaret(): void {
+  const doc = current()
+  if (doc === undefined) {
+    caretLine.value = 0
+    return
+  }
+  const state = doc.master
+  caretLine.value = state.doc.lineAt(state.selection.main.head).number
+}
 
 /** Numbers the scans, so a slow one that was replaced cannot overwrite the newer answer. */
 let latest = 0
@@ -67,14 +88,10 @@ async function scan(): Promise<void> {
     outlineState.value = { ...IDLE, phase: 'unsupported' }
     return
   }
-  // Text for a document the disk does not have; the path for one it does.
-  const request: OutlineRequest =
-    doc.dirty || doc.untitled
-      ? { id: mine, text: doc.snapshot().text }
-      : { id: mine, path: doc.path }
   outlineState.value = { ...outlineState.value, phase: 'loading', message: null }
   try {
-    const answer = await (await getHost()).outlineScan(request)
+    // The document shares this scan with its sticky headings.
+    const answer = await doc.headings()
     if (mine !== latest) return
     // A new list may be shorter than the old one; a selection past its end would point at nothing.
     if (selectedHeading.value >= answer.headings.length) selectedHeading.value = -1
@@ -107,6 +124,7 @@ export function startOutline(): void {
   // A caret move or a save leaves the same text object, which costs one comparison.
   stops.push(
     watchDocuments(() => {
+      followCaret()
       const doc = current()
       if (doc === undefined) {
         seenText = null
@@ -129,6 +147,7 @@ export function startOutline(): void {
       return findPane(layout, layout.activePane)?.activeTab ?? null
     }, scanNow),
   )
+  followCaret()
   scanNow()
 }
 
@@ -197,6 +216,7 @@ export function resetOutline(): void {
   scanned = null
   seenText = null
   selectedHeading.value = -1
+  caretLine.value = 0
   outlineState.value = IDLE
   outlineFocusRequest.value = 0
   focusTaken = 0

@@ -11,8 +11,22 @@ impl Platform for Native {
         "macos"
     }
 
+    fn font_families(&self) -> std::io::Result<Vec<String>> {
+        Ok(super::fonts::installed_families())
+    }
+
     fn paths_ignore_case(&self) -> bool {
         true
+    }
+
+    fn standard_git_paths(&self) -> Vec<std::path::PathBuf> {
+        [
+            "/usr/bin/git",
+            "/opt/homebrew/bin/git",
+            "/usr/local/bin/git",
+        ]
+        .map(std::path::PathBuf::from)
+        .to_vec()
     }
 
     fn file_is_busy(&self, _error: &std::io::Error) -> bool {

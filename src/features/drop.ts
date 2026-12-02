@@ -1,10 +1,10 @@
-import { describe, openPath } from '@/documents/store'
+import { describe, openPath, reportOpenFailures } from '@/documents/store'
 import { dropPosition, insertDropped } from '@/editor/imagePaste'
 import { getHost, type Point } from '@/platform'
 import { EditorView } from '@codemirror/view'
 import type { PaneId } from '@/workbench/splitTree'
 import { parentPath } from './tree/model'
-import { copyDropInto } from './tree/ops'
+import { copyDropInto, draggingOut } from './tree/ops'
 import { addRootFromDrop } from './tree/store'
 import { reportError } from '@/shell/toasts'
 
@@ -57,14 +57,16 @@ async function openDropped(
   // back to opening the picture in a tab, as before.
   const linked =
     view !== null && at !== null && images.length > 0 && (await insertDropped(view, images, at))
+  const failed: [string, unknown][] = []
   for (const item of items) {
     if (item.fileKind === 'image' && linked) continue
     try {
       await openPath(item.path, pane)
     } catch (error) {
-      reportError(`Could not open ${item.path}: ${describe(error)}`)
+      failed.push([item.path, error])
     }
   }
+  await reportOpenFailures(failed)
 }
 
 /** Handles one drop at `position`, in page pixels. Failures go to the status bar. */
@@ -109,6 +111,8 @@ export async function installFileDrop(): Promise<() => void> {
   const host = await getHost()
   return host.onFileDrag((event) => {
     if (event.type !== 'drop' || event.paths === undefined || event.position === undefined) return
+    // A drop that ends a drag out of this window is not a file from Explorer.
+    if (draggingOut.value) return
     void handleDrop(event.paths, event.position)
   })
 }

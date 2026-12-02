@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { headingText } from '@/editor/headingSlug'
-import { FALLBACK_VIEWPORT_HEIGHT, ROW_HEIGHT, visibleWindow } from '@/features/tree/model'
+import { FALLBACK_VIEWPORT_HEIGHT, visibleWindow } from '@/features/tree/model'
 import { MAX_OUTLINE_HEADINGS } from '@/platform'
+import '@/styles/outline.css'
+import { boldLevels, levelsIn, OUTLINE_ROW_HEIGHT as ROW_HEIGHT, rowInk, rowStyle } from './layout'
 import {
+  currentHeading,
   openHeading,
   outlineFocusRequest,
   outlineState,
@@ -71,7 +74,11 @@ onMounted(() => {
 })
 
 const total = computed(() => headings.value.length)
-const range = computed(() => visibleWindow(scrollTop.value, viewportHeight.value, total.value))
+const levels = computed(() => levelsIn(headings.value))
+const bold = computed(() => boldLevels(headings.value))
+const range = computed(() =>
+  visibleWindow(scrollTop.value, viewportHeight.value, total.value, ROW_HEIGHT),
+)
 
 // A heading's words as the page shows them (`**bold**` is bold, a link is its text), made for the
 // rows on screen only and kept while they stay there.
@@ -157,6 +164,10 @@ function onKeydown(event: KeyboardEvent): void {
     case 'Enter':
       if (!event.repeat && at >= 0) void openHeading(at, { focusEditor: true })
       break
+    case ' ':
+      // As in the tree: show the heading and stay in the list, so the arrows go on from here.
+      if (!event.repeat && at >= 0) void openHeading(at, { focusEditor: false })
+      break
     default:
       return
   }
@@ -200,7 +211,7 @@ const activeId = computed(() =>
       data-outline-list
       tabindex="0"
       :aria-activedescendant="activeId"
-      class="group/outline min-h-0 flex-1 overflow-x-hidden overflow-y-auto outline-none select-none"
+      class="group/outline min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-none outline-none select-none"
       :class="total === 0 ? 'hidden' : ''"
       @scroll.passive="onScroll"
       @keydown="onKeydown"
@@ -218,17 +229,19 @@ const activeId = computed(() =>
           :data-level="heading.level"
           :data-line="heading.line"
           :aria-selected="index === selectedHeading"
+          :aria-current="index === currentHeading ? 'true' : undefined"
           class="absolute right-0 left-0 flex cursor-default items-center pr-3"
           :class="[
             index === selectedHeading
               ? 'bg-sidebar-accent/60 text-sidebar-accent-foreground group-focus-within/outline:bg-sidebar-accent'
               : 'hover:bg-sidebar-accent/50',
-            heading.level === 1 ? 'font-medium' : '',
+            index === currentHeading ? 'shadow-[inset_2px_0_0_0_var(--primary)]' : '',
+            rowInk(heading.level, levels, index === selectedHeading),
           ]"
           :style="{
             top: `${String(top)}px`,
             height: `${String(ROW_HEIGHT)}px`,
-            paddingLeft: `${String(12 + (heading.level - 1) * 12)}px`,
+            ...rowStyle(heading.level, levels, bold),
           }"
           @click="onRowClick($event, index)"
           @dblclick="onRowDoubleClick(index)"

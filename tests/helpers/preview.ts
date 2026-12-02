@@ -1,17 +1,21 @@
 import { ensureSyntaxTree } from '@codemirror/language'
-import { EditorSelection, EditorState } from '@codemirror/state'
+import { EditorSelection, EditorState, type Extension } from '@codemirror/state'
 import { markdownSupport } from '@/editor/markdownSupport'
 import { scanPreview, type PreviewItem } from '@/editor/livePreview/scan'
 
 /** A parsed state with the selection at `caret` (a number, or `[anchor, head]`). The doc is the whole parse. */
-export function stateOf(doc: string, caret: number | [number, number] = doc.length): EditorState {
+export function stateOf(
+  doc: string,
+  caret: number | [number, number] = doc.length,
+  extensions: Extension = [],
+): EditorState {
   const selection = Array.isArray(caret)
     ? EditorSelection.single(caret[0], caret[1])
     : EditorSelection.single(caret)
   const state = EditorState.create({
     doc,
     selection,
-    extensions: [markdownSupport()],
+    extensions: [markdownSupport(), extensions],
   })
   // Small documents parse in one go, but a test must never read a half-built tree.
   if (ensureSyntaxTree(state, doc.length, 5000) === null)
@@ -49,6 +53,14 @@ export function lineClasses(state: EditorState, items: readonly PreviewItem[]): 
     .filter((item) => item.type === 'line')
     .map((item) => `${String(state.doc.lineAt(item.from).number)}: ${item.class}`)
     .sort()
+}
+
+/** The bullet markers drawn as a dash, as the characters they stand for, in document order. */
+export function bulletsOf(state: EditorState, items: readonly PreviewItem[]): string[] {
+  return items
+    .filter((item) => item.type === 'bullet')
+    .sort((a, b) => a.from - b.from)
+    .map((item) => state.doc.sliceString(item.from, item.to))
 }
 
 /** The marked text, as `class: text`, in document order. */

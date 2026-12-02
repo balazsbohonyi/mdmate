@@ -10,35 +10,141 @@ pub(crate) mod kind;
 
 use crate::error::AppError;
 use crate::platform::{self, Platform as _};
-use document::{Opened, content_hash, open_bytes, save_bytes};
+#[cfg(test)]
+use document::{Opened, open_bytes};
+use document::{content_hash, save_bytes};
 use encoding::Format;
 use eol::Endings;
+use kind::{FileKind, SNIFF, is_known_binary, kind_of, looks_binary};
+use std::fs::File;
+use std::io::Read as _;
 use std::path::Path;
+use xxhash_rust::xxh3::Xxh3;
 
 /// Reads a whole file as raw bytes: no decoding and no line-ending changes.
 pub(crate) fn read_bytes(path: &Path) -> Result<Vec<u8>, AppError> {
     Ok(std::fs::read(path)?)
 }
 
-/// Reads a file that another program may be in the middle of replacing. A few short retries ride
-/// out the moment it is locked; a file that is not there fails at once.
-pub(crate) fn read_bytes_settled(path: &Path) -> Result<Vec<u8>, AppError> {
+/// Runs a read again while the file is busy, as one that another program is in the middle of
+/// replacing is. A few short retries ride that out; a file that is not there fails at once.
+fn settled<T>(read: impl Fn() -> Result<T, AppError>) -> Result<T, AppError> {
     let mut attempt = 0;
     loop {
-        match std::fs::read(path) {
-            Ok(bytes) => return Ok(bytes),
-            Err(error) if attempt < 5 && platform::current().file_is_busy(&error) => {
+        match read() {
+            Err(AppError::Io(error)) if attempt < 5 && platform::current().file_is_busy(&error) => {
                 attempt += 1;
                 std::thread::sleep(std::time::Duration::from_millis(40));
             }
-            Err(error) => return Err(error.into()),
+            done => return done,
         }
     }
 }
 
-/// Reads a file and turns it into an editable document.
+/// The largest file opened as text. Above it, saving the session while the file has unsaved edits
+/// holds the window for too long (measured in P9.1-T54).
+pub(crate) const MAX_TEXT_BYTES: u64 = 32 * 1024 * 1024;
+
+/// Reads a file for a document, refusing what the editor does not take: a file whose extension or
+/// first bytes say it is not text, and one above [`MAX_TEXT_BYTES`]. A refused file is never
+/// read whole. An image is not judged here: it opens in a tab of its own kind.
+pub(crate) fn read_document(path: &Path) -> Result<Vec<u8>, AppError> {
+    settled(|| read_admitted(path))
+}
+
+fn read_admitted(path: &Path) -> Result<Vec<u8>, AppError> {
+    if kind_of(path) == FileKind::Image {
+        return Ok(std::fs::read(path)?);
+    }
+    if is_known_binary(path) {
+        return Err(AppError::BinaryFile(name_of(path)));
+    }
+    let mut file = File::open(path)?;
+    let size = file.metadata()?.len();
+    if size > MAX_TEXT_BYTES {
+        return Err(too_large(name_of(path), size));
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
+    file.by_ref().take(SNIFF as u64).read_to_end(&mut bytes)?;
+    if looks_binary(&bytes) {
+        return Err(AppError::BinaryFile(name_of(path)));
+    }
+    // The file may have grown since its size was read, so the rest is bounded too.
+    let room = (MAX_TEXT_BYTES + 1).saturating_sub(bytes.len() as u64);
+    file.take(room).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_TEXT_BYTES {
+        return Err(too_large(name_of(path), bytes.len() as u64));
+    }
+    Ok(bytes)
+}
+
+/// The file's name, as a refusal says it.
+fn name_of(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// The refusal of a file above the cap, with both sizes in MB. The file's is rounded up, so it never
+/// reads the same as the cap it is over.
+fn too_large(name: String, size: u64) -> AppError {
+    const MB: u64 = 1024 * 1024;
+    let tenths = size.saturating_mul(10).div_ceil(MB);
+    AppError::TooLarge {
+        name,
+        size: format!("{}.{} MB", tenths / 10, tenths % 10),
+        cap: format!("{} MB", MAX_TEXT_BYTES / MB),
+    }
+}
+
+/// The fingerprint of a file's content, read in pieces so that any size costs little memory.
+pub(crate) fn hash_file(path: &Path) -> Result<u128, AppError> {
+    Ok(judge(path)?.0)
+}
+
+/// The fingerprint of a file's content and, when [`read_document`] would refuse it, why. The file
+/// is opened once and read in pieces, so the verdict is about the very bytes that were hashed,
+/// whatever takes the file's name meanwhile.
+pub(crate) fn judge(path: &Path) -> Result<(u128, Option<AppError>), AppError> {
+    settled(|| {
+        let mut file = File::open(path)?;
+        let mut hasher = Xxh3::new();
+        let mut piece = vec![0; 64 * 1024];
+        let mut head = Vec::with_capacity(SNIFF);
+        let mut size = 0_u64;
+        loop {
+            let read = file.read(&mut piece)?;
+            if read == 0 {
+                return Ok((hasher.digest128(), refusal(path, size, &head)));
+            }
+            hasher.update(&piece[..read]);
+            head.extend_from_slice(&piece[..read.min(SNIFF - head.len())]);
+            size = size.saturating_add(read as u64);
+        }
+    })
+}
+
+/// Why a file of this name, size and first bytes is not loaded as text, in the order
+/// [`read_admitted`] looks.
+fn refusal(path: &Path, size: u64, head: &[u8]) -> Option<AppError> {
+    if kind_of(path) == FileKind::Image {
+        None
+    } else if is_known_binary(path) {
+        Some(AppError::BinaryFile(name_of(path)))
+    } else if size > MAX_TEXT_BYTES {
+        Some(too_large(name_of(path), size))
+    } else if looks_binary(head) {
+        Some(AppError::BinaryFile(name_of(path)))
+    } else {
+        None
+    }
+}
+
+/// Reads a file and turns it into an editable document, whatever it is. For tests: the app reads
+/// through [`read_document`].
+#[cfg(test)]
 pub(crate) fn open_path(path: &Path) -> Result<Opened, AppError> {
-    Ok(open_bytes(&read_bytes_settled(path)?))
+    settled(|| Ok(open_bytes(&std::fs::read(path)?)))
 }
 
 /// What a save wrote.

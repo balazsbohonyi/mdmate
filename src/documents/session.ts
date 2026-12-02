@@ -2,7 +2,24 @@ import { watch } from 'vue'
 import type { Text } from '@codemirror/state'
 import { endingsOf } from '@/editor/lineEndings'
 import { expandedFolderPaths, expandedPlaces, restoreWorkspace } from '@/features/tree/store'
-import { currentWindowWidth, setSidebarWidth, sidebarWidth } from '@/workbench/sidebar'
+import {
+  currentWindowWidth,
+  isSidebarPanel,
+  restoreSidebar,
+  setSidebarWidth,
+  sidebarPanel,
+  sidebarVisible,
+  sidebarWidth,
+  type SidebarPanel,
+} from '@/workbench/sidebar'
+import {
+  refreshWindowShape,
+  resetWindowShape,
+  watchWindowShape,
+  windowShape,
+} from '@/workbench/windowShape'
+import { parseWindowGeometry } from '@/platform/windowGeometry'
+import type { WindowGeometry } from '@/platform'
 import { endingsEqual, joinWithEndings, readEndings, type Endings } from '@/lib/endings'
 import {
   DEFAULT_SETTINGS_CATEGORY,
@@ -22,6 +39,7 @@ import {
 import {
   openTabFor,
   restoreWorkbench,
+  setTabParsing,
   tabRecord,
   tabRecordsVersion,
   tabsOfDocument,
@@ -30,15 +48,18 @@ import {
 import { docIdOf, type TabRecord } from '@/workbench/tabs'
 import type { Caret, Document } from './document'
 import { patchDocMeta } from './meta'
+import { isRefusal } from './refusal'
 import {
   allDocuments,
   createUntitled,
+  describe,
   discardUnused,
   documentById,
   onDocumentsTouched,
   openDocument,
 } from './store'
 import { noteUntitledNumber } from './untitled'
+import { watchRenders } from './follower'
 import { reportError, reportWarning } from '@/shell/toasts'
 
 /**
@@ -78,6 +99,11 @@ interface SnapshotTab {
   readonly untitled?: number
   /** For the Settings tab: the group of settings it shows. */
   readonly category?: SettingsCategory
+  /**
+   * For a tab of a file above the size limit: it is drawn rendered, and the parse that took was
+   * seen to the end. A render under way is left out, so one the app dies in is not begun again.
+   */
+  readonly rendered?: true
 }
 
 /** Unsaved text, with the disk hash it was typed on top of. */
@@ -154,9 +180,11 @@ export function buildSnapshot(): string {
     const doc = docId === undefined ? undefined : documentById(docId)
     if (doc === undefined) continue
     const caret = doc.caretOf(id)
+    const rendered =
+      record?.kind === 'markdown' && record.rendered === true && record.parsing !== true
     tabs.push(
       doc.untitledNumber === null
-        ? { id, path: doc.path, caret }
+        ? { id, path: doc.path, caret, ...(rendered ? { rendered } : {}) }
         : { id, path: '', caret, kind: 'untitled', untitled: doc.untitledNumber },
     )
   }
@@ -169,8 +197,16 @@ export function buildSnapshot(): string {
     expanded: expandedFolderPaths.value,
     expandedPlaces: expandedPlaces.value,
     ...(sidebarWidth.value === null ? {} : { sidebarWidth: sidebarWidth.value }),
+    // Left out while they are what a start gives: shown, with the folders (P9.1-T18). The
+    // References list is a result that is not kept, so it is written as the folders.
+    ...(sidebarVisible.value ? {} : { sidebarVisible: false }),
+    ...(sidebarPanel.value === 'folders' || sidebarPanel.value === 'references'
+      ? {}
+      : { sidebarPanel: sidebarPanel.value }),
   })
-  return `{"version":${String(VERSION)},"layout":${JSON.stringify(serialize(layout))},"tabs":${JSON.stringify(tabs)},"buffers":[${buffers.join(',')}],"workspace":${workspace}}`
+  // Where the window was, to open it there again (P9.1-T17). Left out until the host has said.
+  const shape = windowShape.value === null ? '' : `,"window":${JSON.stringify(windowShape.value)}`
+  return `{"version":${String(VERSION)},"layout":${JSON.stringify(serialize(layout))},"tabs":${JSON.stringify(tabs)},"buffers":[${buffers.join(',')}],"workspace":${workspace}${shape}}`
 }
 
 /** What the journal has done, for the perf scenarios and the tests. */
@@ -199,6 +235,8 @@ let stopLayoutWatch: (() => void) | undefined
 let stopTreeWatch: (() => void) | undefined
 let stopSidebarWatch: (() => void) | undefined
 let stopRecordsWatch: (() => void) | undefined
+let stopShapeWatch: (() => void) | undefined
+let stopWindowEvents: (() => void) | undefined
 
 async function writeOnce(): Promise<void> {
   const began = performance.now()
@@ -268,8 +306,27 @@ function touch(): void {
   }, wait)
 }
 
+const quitHolds = new Set<() => Promise<void>>()
+
+/**
+ * Has a window close wait for `settle` before the app ends, for work that must not be cut off.
+ * Returns the function that takes it back.
+ */
+export function holdQuit(settle: () => Promise<void>): () => void {
+  quitHolds.add(settle)
+  return () => {
+    quitHolds.delete(settle)
+  }
+}
+
 /** The window was asked to close: write the newest state, then end the app. No prompt. */
 async function closeRequested(): Promise<void> {
+  // The window as it is at the very end, which a debounced write may not have caught.
+  await refreshWindowShape()
+  // Written before any wait: Rust gives a page only so long before it ends the app.
+  await flushSession()
+  await Promise.allSettled([...quitHolds].map((settle) => settle()))
+  // Again, for what the work that was waited for has changed.
   await flushSession()
   const host = await getHost()
   await host.quitApp()
@@ -282,6 +339,18 @@ export interface JournalOptions {
   readonly maxWaitMs?: number
 }
 
+// A render is off the disk before its parse begins, whether or not the journal runs yet: a start
+// draws the restored tabs before it. A finished one is written like any other change.
+watchRenders({
+  started: (tab) => {
+    setTabParsing(tab, true)
+    return flushSession()
+  },
+  finished: (tab) => {
+    setTabParsing(tab, false)
+  },
+})
+
 /** Starts writing the session as the workbench changes, and flushes when the window closes. */
 export async function startJournal(options: JournalOptions = {}): Promise<void> {
   stopJournal()
@@ -292,8 +361,16 @@ export async function startJournal(options: JournalOptions = {}): Promise<void> 
   onDocumentsTouched(touch)
   stopLayoutWatch = watch(workbenchLayout, touch)
   stopTreeWatch = watch(expandedPlaces, touch)
-  stopSidebarWatch = watch(sidebarWidth, touch)
+  stopSidebarWatch = watch([sidebarWidth, sidebarVisible, sidebarPanel], touch)
   stopRecordsWatch = watch(tabRecordsVersion, touch)
+  stopShapeWatch = watch(windowShape, touch)
+  try {
+    stopWindowEvents = await watchWindowShape()
+    await refreshWindowShape()
+  } catch (error) {
+    // Without it the window opens at its default size next time. Nothing else is lost.
+    console.error('Could not watch the window geometry', error)
+  }
   try {
     const host = await getHost()
     await host.watchClose(() => {
@@ -324,6 +401,10 @@ export function stopJournal(): void {
   stopSidebarWatch = undefined
   stopRecordsWatch?.()
   stopRecordsWatch = undefined
+  stopShapeWatch?.()
+  stopShapeWatch = undefined
+  stopWindowEvents?.()
+  stopWindowEvents = undefined
 }
 
 /** True when the session on disk is the one the workbench would write right now. */
@@ -334,6 +415,7 @@ export function journalIsCurrent(): boolean {
 /** Forgets what was written and zeroes the counters. Tests use it. */
 export function resetSession(): void {
   stopJournal()
+  resetWindowShape()
   wanted = false
   lastWritten = null
   Object.assign(journalStats, {
@@ -370,6 +452,12 @@ interface Snapshot {
   readonly places: readonly { readonly root: string; readonly path: string }[] | null
   /** How wide the sidebar was dragged, in px, or null for the default. */
   readonly sidebarWidth: number | null
+  /** False when the sidebar was hidden. A session from before has no value, and it is shown. */
+  readonly sidebarVisible: boolean
+  /** The panel the sidebar showed. A session from before has none, and it shows the folders. */
+  readonly sidebarPanel: SidebarPanel
+  /** Where the window was, or null for a session from before it was kept. */
+  readonly window: WindowGeometry | null
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -417,7 +505,8 @@ function readSnapshot(text: string): Snapshot | null {
         category: readSettingsCategory(tab.category),
       })
     } else if (tab.kind === undefined) {
-      tabs.push({ id: tab.id, path: tab.path, caret })
+      const rendered = tab.rendered === true ? ({ rendered: true } as const) : {}
+      tabs.push({ id: tab.id, path: tab.path, caret, ...rendered })
     }
     // Any other kind was written by a version that knows more than this one. Its path is not a file
     // to open, so the tab is left out; the layout loop below then closes its place (ISC-387).
@@ -456,6 +545,9 @@ function readSnapshot(text: string): Snapshot | null {
     expanded,
     places,
     sidebarWidth: readNumber(workspace.sidebarWidth),
+    sidebarVisible: workspace.sidebarVisible !== false,
+    sidebarPanel: isSidebarPanel(workspace.sidebarPanel) ? workspace.sidebarPanel : 'folders',
+    window: parseWindowGeometry(value.window),
   }
 }
 
@@ -493,7 +585,17 @@ export async function restoreSession(): Promise<RestoreReport | null> {
   const snapshot = text === null ? null : readSnapshot(text)
   // The roots come from Rust's own list, so they come back even when the snapshot is damaged or
   // missing. A failure here costs the sidebar, never the tabs.
+  // The window goes where it was before it is shown (App.vue shows it after this returns). A
+  // geometry Rust cannot use costs the position, never the start.
+  if (snapshot?.window != null) {
+    // Kept for a write that comes before the window is watched, as a restored render makes one.
+    windowShape.value = snapshot.window
+    await host.restoreWindow(snapshot.window).catch((error: unknown) => {
+      console.error('Could not restore the window geometry', error)
+    })
+  }
   setSidebarWidth(snapshot?.sidebarWidth ?? null, currentWindowWidth())
+  restoreSidebar(snapshot?.sidebarVisible ?? true, snapshot?.sidebarPanel ?? 'folders')
   await restoreWorkspace(snapshot?.expanded ?? [], snapshot?.places ?? undefined).catch(
     (error: unknown) => {
       reportError(
@@ -542,13 +644,20 @@ export async function restoreSession(): Promise<RestoreReport | null> {
   }
   const opened = new Map<string, { doc: Document; file: OpenedFile }>()
   const images = new Map<string, ImageInfo>()
+  /** Why a file did not open: the reason it was refused for, or only that it could not be. */
+  const unopened = new Map<string, string>()
+  const whyNot = (path: string): string =>
+    unopened.get(path) ?? `${fileName(path)} could not be opened`
+  /** Files already named in a notice, with their unsaved text: their tabs have nothing to add. */
+  const named = new Set<string>()
   await Promise.all([
     ...paths.map(async (path) => {
       try {
         const { doc, opened: file } = await openDocument(path)
         opened.set(path, { doc, file })
-      } catch {
-        // Reported below, for tabs and buffers alike.
+      } catch (error) {
+        // Reported below, once for the file: with its unsaved text, or for its tab.
+        if (isRefusal(error)) unopened.set(path, describe(error))
       }
     }),
     ...imagePaths.map(async (path) => {
@@ -602,7 +711,8 @@ export async function restoreSession(): Promise<RestoreReport | null> {
     }
     const entry = opened.get(buffer.path)
     if (entry === undefined) {
-      await recover(buffer, `${fileName(buffer.path)} could not be opened`)
+      await recover(buffer, whyNot(buffer.path))
+      named.add(buffer.path)
       continue
     }
     const { doc, file } = entry
@@ -625,6 +735,8 @@ export async function restoreSession(): Promise<RestoreReport | null> {
     }
   }
 
+  const unnamed = paths.filter((path) => !opened.has(path) && !named.has(path))
+  notices.push(...unnamed.map((path) => `${whyNot(path)}.`))
   const tabs = restoreTabs(snapshot, opened, untitledDocs, images, notices)
   // A new file whose tab did not come back (a damaged layout) must not keep its text only in memory.
   for (const [number, doc] of untitledDocs) {
@@ -668,11 +780,14 @@ function restoreTabs(
       continue
     }
     const entry = opened.get(tab.path)
-    if (entry === undefined) {
-      notices.push(`${fileName(tab.path)} could not be opened.`)
-      continue
-    }
-    records.set(tab.id, { kind: entry.doc.kind, docId: entry.doc.id })
+    if (entry === undefined) continue // said above
+    // A file that has shrunk below the limit meanwhile is an ordinary tab again.
+    records.set(
+      tab.id,
+      tab.rendered === true && entry.doc.renderable
+        ? { kind: 'markdown', docId: entry.doc.id, rendered: true }
+        : { kind: entry.doc.kind, docId: entry.doc.id },
+    )
   }
 
   const parsed = deserialize(snapshot.layout)

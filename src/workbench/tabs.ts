@@ -10,6 +10,10 @@ import type { SettingsCategory } from '@/lib/settingsCategories'
 export interface DocumentTab {
   readonly kind: 'markdown' | 'text'
   readonly docId: number
+  /** A tab of a file above the size limit that was asked to be drawn rendered. */
+  readonly rendered?: boolean
+  /** True from the start of such a render until its whole text is parsed. */
+  readonly parsing?: boolean
 }
 
 export interface ImageTab {
@@ -62,4 +66,6 @@ export interface TabInfo {
   readonly title: string
   /** The tab's document has unsaved edits. */
   readonly dirty: boolean
+  /** The tab is pinned in its pane. Left out for a tab that is not. */
+  readonly pinned?: boolean
 }

@@ -12,6 +12,19 @@ import type { EditorState, SelectionRange } from '@codemirror/state'
 import { languageName } from '../codeLanguages'
 import { boxLines } from './box'
 import { frontmatterEnd } from './frontmatter'
+import {
+  columnsOf,
+  gapLine,
+  hasText,
+  inListsOnly,
+  itemOf,
+  itemShift,
+  outermostList,
+  quotePrefix,
+  type ItemShift,
+} from './listLayout'
+import { codeCopy } from './codeCopy'
+import { hexColor } from './swatch'
 
 /** A node of the syntax tree. `@lezer/common` is not a direct dependency, so the type comes from here. */
 type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>['resolve']>
@@ -48,7 +61,37 @@ export interface CheckboxItem {
   readonly checked: boolean
 }
 
-export type PreviewItem = HideItem | MarkItem | LineItem | CheckboxItem
+/** A bullet list marker (`-`, `*`, `+`) drawn as an en dash. Shown only while no selection touches it. */
+export interface BulletItem {
+  readonly type: 'bullet'
+  readonly from: number
+  readonly to: number
+}
+
+/** A colour square before an inline code span that is a hex colour. It takes no place in the text. */
+export interface SwatchItem {
+  readonly type: 'swatch'
+  /** Where it is drawn: the start of the code span, before the opening backtick. */
+  readonly at: number
+  readonly color: string
+}
+
+/** The copy button of a fenced code block, drawn at the start of its opening fence. It takes no place in the text. */
+export interface CopyItem {
+  readonly type: 'copy'
+  readonly at: number
+}
+
+/** The invisible second copy of a list item's indentation, drawn before one of its lines. */
+export interface IndentItem {
+  readonly type: 'indent'
+  /** Where it is drawn: the start of the line, after any quote marks. It takes no place. */
+  readonly from: number
+  readonly text: string
+}
+
+export type PreviewItem =
+  HideItem | MarkItem | LineItem | CheckboxItem | BulletItem | SwatchItem | CopyItem | IndentItem
 
 /** The class names the layer puts on the page. The theme and the tests both read them from here. */
 export const classes = {
@@ -65,6 +108,16 @@ export const classes = {
   quote: 'cm-md-quote',
   rule: 'cm-md-hr',
   frontmatter: 'cm-md-frontmatter-line',
+  /** The last line of a list that other content follows directly: it carries the gap below. */
+  listEnd: 'cm-md-list-end',
+  /** A code line of a container in a list item, which starts at the item's indent. */
+  boxNested: 'cm-md-box-nested',
+  /** The first line of such a container when the list marker is on it. */
+  boxMarker: 'cm-md-box-marker',
+  /** What stands before the fence on that line: the marker, drawn left of the container. */
+  boxLead: 'cm-md-box-lead',
+  /** The line a copy button is placed on when its block has no container to hold it. */
+  copyHost: 'cm-md-copy-host',
 } as const
 
 /** Nodes that carry their own address, so a URL inside them is not a bare URL. */
@@ -77,6 +130,9 @@ const wrapped: Record<string, { class: string; mark: string }> = {
   Strikethrough: { class: classes.strike, mark: 'StrikethroughMark' },
   InlineCode: { class: classes.code, mark: 'CodeMark' },
 }
+
+/** The characters that start a bullet list item. */
+const BULLETS: ReadonlySet<string> = new Set(['-', '*', '+'])
 
 /** True when any selection range touches `[from, to]`, edges included. */
 export function touched(ranges: readonly SelectionRange[], from: number, to: number): boolean {
@@ -124,6 +180,19 @@ function codeMarks(
   if (at < to) items.push({ type: 'mark', from: at, to, class: classes.code })
 }
 
+/**
+ * The colour square for an inline code span whose text between its backticks is a hex colour. The
+ * fences are the span's own `CodeMark` children, so a longer fence is read the same way.
+ */
+function swatchOf(items: PreviewItem[], state: EditorState, span: SyntaxNode): void {
+  const first = span.firstChild
+  const last = span.lastChild
+  if (first === null || last === null || first === last) return
+  if (first.name !== 'CodeMark' || last.name !== 'CodeMark') return
+  const color = hexColor(state.doc.sliceString(first.to, last.from))
+  if (color !== null) items.push({ type: 'swatch', at: span.from, color })
+}
+
 /** The first number in `[from, limit)` after a run of spaces and tabs that starts at `from`. */
 function skipBlanks(state: EditorState, from: number, limit: number): number {
   const text = state.doc.sliceString(from, limit)
@@ -169,6 +238,7 @@ function fencedCode(
     else if (child.name === 'CodeInfo') info = child
   }
   const shown = touched(state.selection.ranges, node.from, node.to)
+  if (state.facet(codeCopy) !== null) items.push({ type: 'copy', at: node.from })
   const word = info === null ? '' : (/\S+/.exec(doc.sliceString(info.from, info.to))?.[0] ?? '')
   const label = shown || word === '' ? undefined : (languageName(word) ?? word)
   items.push(...boxLines(doc, node.from, node.to, visible, { kind: 'code', label }))
@@ -180,6 +250,68 @@ function fencedCode(
     items.push({ type: 'hide', from: open.from, to: doc.lineAt(open.from).to })
   if (close !== undefined && close.to >= visible.from && close.from <= visible.to)
     items.push({ type: 'hide', from: close.from, to: close.to })
+}
+
+/**
+ * The shift of each visible line of one list item. An item inside it is read later and writes over
+ * the lines it owns, so a line ends with the shift of its innermost item.
+ */
+function shiftLines(
+  state: EditorState,
+  shifts: Map<number, ItemShift>,
+  node: SyntaxNode,
+  visible: { readonly from: number; readonly to: number },
+): void {
+  const doc = state.doc
+  const shift = itemShift(doc, node)
+  const first = doc.lineAt(Math.max(node.from, visible.from)).number
+  const last = doc.lineAt(Math.min(node.to, visible.to)).number
+  for (let n = first; n <= last; n++) shifts.set(doc.line(n).from, shift)
+}
+
+/**
+ * A fenced block in a list item: the same container, started at the item's indent instead of the
+ * edge of the column. Each line says how many columns in that is, and how many typed blanks it
+ * has before its code, which the theme pulls back out of the line (box.ts). The lines are returned,
+ * so they get no second copy of the indent as well; a marker line keeps it, before its marker.
+ */
+function listFence(
+  state: EditorState,
+  items: PreviewItem[],
+  node: SyntaxNode,
+  visible: { readonly from: number; readonly to: number },
+  boxed: Set<number>,
+): void {
+  const doc = state.doc
+  const open = doc.lineAt(node.from)
+  const item = itemOf(node)
+  const shift = item === null ? '' : itemShift(doc, item).text
+  const before = open.text.slice(0, node.from - open.from)
+  const fence = columnsOf(before, state.tabSize)
+  const columns = columnsOf(shift, state.tabSize) + fence
+  const marked = !/^[ \t]*$/.test(before)
+  const start = items.length
+  fencedCode(state, items, node, visible)
+  for (let i = start; i < items.length; i++) {
+    const found = items[i]
+    if (found?.type !== 'line') continue
+    const line = doc.lineAt(found.from)
+    const isMarker = marked && line.number === open.number
+    const typed = /^[ \t]*/.exec(line.text)?.[0] ?? ''
+    const lead = Math.min(columnsOf(typed, state.tabSize), fence)
+    if (!isMarker) boxed.add(line.from)
+    items[i] = {
+      type: 'line',
+      from: found.from,
+      class: [found.class, classes.boxNested, ...(isMarker ? [classes.boxMarker] : [])].join(' '),
+      attributes: {
+        ...found.attributes,
+        style: `--box-columns: ${String(columns)}; --box-lead: ${String(lead)}`,
+      },
+    }
+  }
+  if (marked && node.from > open.from && open.to >= visible.from && open.from <= visible.to)
+    items.push({ type: 'mark', from: open.from, to: node.from, class: classes.boxLead })
 }
 
 /**
@@ -201,6 +333,12 @@ export function scanPreview(
   const plain = frontmatter !== null && touched(selection, 0, frontmatter)
   /** Starts of the lines a block quote already styled, so a nested quote adds nothing twice. */
   const quoted = new Set<number>()
+  /** The list shift of each line that has one, by the start of the line. */
+  const shifts = new Map<number, ItemShift>()
+  /** Starts of the lines that carry the gap below a list. */
+  const gaps = new Set<number>()
+  /** Starts of the code lines of containers in list items, which are placed by the container. */
+  const boxed = new Set<number>()
 
   for (const { from, to } of ranges) {
     if (frontmatter !== null && plain) {
@@ -285,7 +423,28 @@ export function scanPreview(
           return
         }
 
+        if (name === 'BulletList' || name === 'OrderedList') {
+          if (outermostList(node.node.parent ?? node.node) !== null) return
+          const n = gapLine(doc, node.node)
+          if (n !== null) gaps.add(doc.line(n).from)
+          return
+        }
+
+        if (name === 'ListItem') {
+          shiftLines(state, shifts, node.node, { from, to })
+          return
+        }
+
         if (name === 'ListMark') {
+          // A bullet is drawn as a dash; the raw marker shows while the selection touches it, and
+          // the numbers of an ordered list are always the text.
+          if (
+            BULLETS.has(doc.sliceString(node.from, node.to)) &&
+            !touched(selection, node.from, node.to)
+          ) {
+            items.push({ type: 'bullet', from: node.from, to: node.to })
+            return
+          }
           items.push({ type: 'mark', from: node.from, to: node.to, class: classes.listMark })
           return
         }
@@ -326,9 +485,24 @@ export function scanPreview(
         }
 
         if (name === 'FencedCode') {
-          // Fences inside a list or a quote keep the plain look: the container is drawn across the
-          // whole line, which would cover the indent or the quote bar.
-          if (node.node.parent?.name !== 'Document') return false
+          // A fence in a list item gets the container at the item's indent. In a quote it keeps the
+          // plain look, since the container would cover the quote bar.
+          if (node.node.parent?.name !== 'Document') {
+            if (inListsOnly(node.node)) {
+              listFence(state, items, node.node, { from, to }, boxed)
+              return false
+            }
+            // The button is still there, on a line of its own host, since there is no container.
+            if (state.facet(codeCopy) !== null) {
+              items.push({
+                type: 'line',
+                from: doc.lineAt(node.from).from,
+                class: classes.copyHost,
+              })
+              items.push({ type: 'copy', at: node.from })
+            }
+            return false
+          }
           fencedCode(state, items, node.node, { from, to })
           return false
         }
@@ -343,8 +517,10 @@ export function scanPreview(
 
         const wrap = wrapped[name]
         if (wrap !== undefined) {
-          if (name === 'InlineCode') codeMarks(items, selection, node.from, node.to)
-          else items.push({ type: 'mark', from: node.from, to: node.to, class: wrap.class })
+          if (name === 'InlineCode') {
+            codeMarks(items, selection, node.from, node.to)
+            swatchOf(items, state, node.node)
+          } else items.push({ type: 'mark', from: node.from, to: node.to, class: wrap.class })
           // The markers show while the caret is in the element, edges included.
           if (touched(selection, node.from, node.to)) return
           for (let child = node.node.firstChild; child; child = child.nextSibling) {
@@ -355,5 +531,11 @@ export function scanPreview(
       },
     })
   }
+  for (const [at, shift] of shifts) {
+    const text = doc.lineAt(at).text
+    if (shift.text === '' || !hasText(text) || boxed.has(at)) continue
+    items.push({ type: 'indent', from: at + quotePrefix(text, shift.quotes), text: shift.text })
+  }
+  for (const at of gaps) items.push({ type: 'line', from: at, class: classes.listEnd })
   return items
 }

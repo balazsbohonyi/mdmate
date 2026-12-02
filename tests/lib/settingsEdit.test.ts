@@ -27,6 +27,9 @@ const SETTING_PATHS: readonly (readonly string[])[] = [
   ['fonts', 'headingScale'],
   ['editor', 'wordWrap'],
   ['workspace', 'excludedFolders'],
+  ['workspace', 'hiddenNames'],
+  ['git', 'enabled'],
+  ['git', 'path'],
   ['links', 'onRename'],
 ]
 

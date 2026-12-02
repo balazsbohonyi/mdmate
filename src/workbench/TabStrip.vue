@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, ChevronDown, Plus } from '@lucide/vue'
-import { nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import HoverHint from '@/components/HoverHint.vue'
 import {
   ContextMenu,
@@ -35,28 +35,89 @@ import {
   revealTabInExplorer,
   revealTabInSidebar,
   tabMenuState,
+  togglePinTab,
 } from './tabMenu'
+import { keepQuestionFocus } from '@/components/questionKeys'
 import type { TabInfo } from './tabs'
 
-/** `focused` is true when this strip's pane is the active pane; `draggingId` is the tab being dragged. */
+/**
+ * `focused` is true when this strip's pane is the active pane; `draggingId` is the tab being dragged.
+ * `cycleMark` is the tab Ctrl+Tab has marked: while it is set the tab-list menu is open on that row.
+ */
 const {
   tabs,
   activeId,
   focused = true,
   draggingId = null,
+  cycleMark = null,
 } = defineProps<{
   tabs: readonly TabInfo[]
   activeId: string | null
   focused?: boolean
   draggingId?: string | null
+  cycleMark?: string | null
 }>()
 const emit = defineEmits<{
   select: [id: string]
   close: [id: string]
+  /** The pin icon of a pinned tab was clicked. */
+  unpin: [id: string]
   press: [id: string, event: PointerEvent]
   /** The + button: a new file in this pane. */
   new: []
+  /** The tab-list menu was dismissed (a click outside it) while Ctrl+Tab had it open. */
+  cycleCancel: []
 }>()
+
+/** True while the chevron button has the tab-list menu open. */
+const listOpen = ref(false)
+/** The menu is open for the chevron's own open state, or for a Ctrl+Tab cycle. */
+const menuOpen = computed(() => listOpen.value || cycleMark !== null)
+
+function onMenuOpenChange(open: boolean): void {
+  if (!open && cycleMark !== null) emit('cycleCancel')
+  listOpen.value = open && cycleMark === null
+}
+
+/**
+ * A menu a Ctrl+Tab cycle opened leaves the focus where it was: the keys that drive it are read by
+ * the page, and the editor keeps its caret. The menu of the chevron keeps Reka's focus handling.
+ */
+let wasCycling = false
+watch(
+  () => cycleMark !== null,
+  (now) => {
+    if (now) wasCycling = true
+  },
+  { flush: 'sync' },
+)
+function openAutoFocus(event: Event): void {
+  if (cycleMark !== null) event.preventDefault()
+}
+function closeAutoFocus(event: Event): void {
+  if (wasCycling) event.preventDefault()
+  wasCycling = false
+  keepQuestionFocus(event)
+}
+
+/** A tab's menu closes: a rename box or a question it opened keeps the keyboard. */
+function tabMenuClosed(event: Event): void {
+  keepNameBoxFocus(event)
+  keepQuestionFocus(event)
+}
+
+/** The marked row stays inside the menu's own scroll. */
+watch(
+  () => cycleMark,
+  async (id) => {
+    if (id === null) return
+    await nextTick()
+    document.body
+      .querySelector<HTMLElement>(`[data-tab-list-item="${CSS.escape(id)}"]`)
+      ?.scrollIntoView?.({ block: 'nearest' })
+  },
+  { flush: 'post' },
+)
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
 
@@ -118,12 +179,12 @@ function run(action: () => Promise<unknown> | void): void {
 <template>
   <div
     data-tab-strip
-    class="flex h-tabstrip shrink-0 items-stretch border-b border-border bg-tabstrip text-tab-foreground select-none"
+    class="flex h-tabstrip shrink-0 items-stretch border-b border-border bg-tabstrip pt-2 text-tab-foreground select-none"
   >
     <div
       ref="scroller"
       role="tablist"
-      class="flex min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      class="flex min-w-0 flex-1 items-stretch overflow-x-auto overscroll-x-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <ContextMenu
         v-for="tab in tabs"
@@ -137,12 +198,13 @@ function run(action: () => Promise<unknown> | void): void {
             :dragging="tab.id === draggingId"
             @select="emit('select', tab.id)"
             @close="emit('close', tab.id)"
+            @unpin="emit('unpin', tab.id)"
             @press="(event) => emit('press', tab.id, event)"
           />
         </ContextMenuTrigger>
         <ContextMenuContent
           data-tab-menu
-          @close-auto-focus="keepNameBoxFocus"
+          @close-auto-focus="tabMenuClosed"
         >
           <ContextMenuItem @select="run(() => closeTab(tab.id))">
             Close
@@ -160,9 +222,16 @@ function run(action: () => Promise<unknown> | void): void {
           >
             Close to the Right
           </ContextMenuItem>
-          <ContextMenuItem @select="run(() => closeEveryTab(tab.id))">
+          <ContextMenuItem
+            :disabled="!tabMenuState(tab.id).canCloseAll"
+            @select="run(() => closeEveryTab(tab.id))"
+          >
             Close All
             <ContextMenuShortcut>{{ shortcut(COMMAND_IDS.closeAll) }}</ContextMenuShortcut>
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem @select="togglePinTab(tab.id)">
+            {{ tabMenuState(tab.id).pinned ? 'Unpin Tab' : 'Pin Tab' }}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem
@@ -250,7 +319,10 @@ function run(action: () => Promise<unknown> | void): void {
         side="bottom"
       >
         <span class="flex">
-          <DropdownMenu>
+          <DropdownMenu
+            :open="menuOpen"
+            @update:open="onMenuOpenChange"
+          >
             <DropdownMenuTrigger as-child>
               <button
                 type="button"
@@ -266,12 +338,15 @@ function run(action: () => Promise<unknown> | void): void {
               align="end"
               class="w-auto max-w-96 min-w-56"
               data-tab-list-menu
+              @open-auto-focus="openAutoFocus"
+              @close-auto-focus="closeAutoFocus"
             >
               <DropdownMenuItem
                 v-for="tab in tabs"
                 :key="tab.id"
-                class="whitespace-nowrap"
+                class="whitespace-nowrap data-[marked=true]:bg-accent data-[marked=true]:text-accent-foreground"
                 :data-tab-list-item="tab.id"
+                :data-marked="tab.id === cycleMark"
                 @select="emit('select', tab.id)"
               >
                 <Check

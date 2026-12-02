@@ -26,6 +26,9 @@
   --destructive-foreground: var(--background);
   /* A hint that needs a second look but is not an error: a dark amber, readable on the page. */
   --warning: oklch(0.55 0.12 68);
+  /* The strip under a large file shown as its source: an amber fill, and dark text on it. */
+  --warning-strip: oklch(0.86 0.13 85);
+  --warning-strip-foreground: oklch(0.27 0.05 65);
   --success: oklch(0.5 0.13 150);
   --border: oklch(0.88 0.008 85);
   --input: oklch(0.84 0.01 85);
@@ -39,13 +42,20 @@
   --sidebar-accent: oklch(0.93 0.008 85);
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: oklch(0.9 0.007 85);
+  /* Names in the file tree: new, changed, and ignored by git. */
+  --git-added: oklch(0.47 0.15 140);
+  --git-untracked: oklch(0.5 0.19 27);
+  --git-conflicted: oklch(0.52 0.13 55);
+  --git-modified: oklch(0.52 0.15 255);
+  --git-ignored: oklch(0.58 0.012 262);
 
   --titlebar: oklch(0.945 0.006 85);
   --titlebar-foreground: oklch(0.36 0.012 262);
-  --tabstrip: oklch(0.955 0.006 85);
+  --tabstrip: oklch(0.89 0.008 85);
   --tab-foreground: oklch(0.44 0.012 262);
   --tab-active: var(--background);
   --tab-active-foreground: oklch(0.2 0.012 262);
+  --tab-separator: oklch(0.8 0.008 85);
   --statusbar: oklch(0.945 0.006 85);
   --statusbar-foreground: oklch(0.44 0.012 262);
   --handle: oklch(0.9 0.007 85);
@@ -58,10 +68,21 @@
   --find-match: oklch(0.86 0.16 90 / 85%);
   --find-match-active: oklch(0.74 0.15 65 / 95%);
   --caret: oklch(0.46 0.08 188);
-  --syntax-heading: oklch(0.48 0.11 60);
+  /* The strip behind the line numbers: the page's own color, so there is no box. */
+  --gutter: var(--background);
+  --gutter-foreground: oklch(0.5 0.012 262);
+  /* The fill of every second body row of a table: a faint tint of the page, under the header fill. */
+  --table-stripe: oklch(0.95 0.006 85);
+  /* The sticky headings over the top of a document: a step darker than the page. */
+  --sticky-background: oklch(0.955 0.006 85);
+  --minimap-shade: oklch(0.25 0.02 262 / 20%);
+  /* The inside of an unchecked task box. */
+  --checkbox-background: oklch(0.995 0.003 85);
+  --syntax-heading: var(--foreground);
   --syntax-link: oklch(0.48 0.105 240);
-  --syntax-code: oklch(0.46 0.1 150);
-  --syntax-code-background: oklch(0.955 0.005 85);
+  --syntax-code: var(--foreground);
+  --syntax-code-background: oklch(0.94 0.008 85);
+  --syntax-code-border: oklch(0.84 0.012 85);
   --syntax-quote: oklch(0.46 0.03 262);
   --syntax-marker: oklch(0.64 0.02 262);
   --syntax-keyword: oklch(0.48 0.15 310);

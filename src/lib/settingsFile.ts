@@ -1,15 +1,17 @@
 import { parse, printParseErrorCode, type ParseError } from 'jsonc-parser'
+import { FONT_DENSITIES, type FontDensity, type FontPresetId } from './fontPresets'
 import {
   BUILT_IN_EXCLUDED_FOLDERS,
+  BUILT_IN_HIDDEN_NAMES,
   cloneSettings,
   COLOR_FORMATS,
   type ColorFormat,
-  DEFAULT_HEADING_SCALE,
   DEFAULT_SETTINGS,
   LINKS_ON_RENAME,
   type LinksOnRename,
   type Settings,
 } from './settings'
+import { ZOOM_MAX, ZOOM_MIN } from './zoom'
 
 /**
  * `settings.json`: the keys, their defaults, and the one validator every value passes through.
@@ -24,24 +26,35 @@ export type Checked<T> =
 /** Every key a setting has, spelled as the file's keys joined by dots. */
 export interface SettingValueMap {
   theme: string
+  'fonts.preset': FontPresetId
+  'fonts.density': FontDensity
   'fonts.heading': string
   'fonts.body': string
   'fonts.code': string
-  'fonts.size': number
-  'fonts.codeSize': number
-  'fonts.headingScale': readonly number[]
+  'fonts.size': number | null
+  'fonts.codeSize': number | null
+  'fonts.lineHeight': number | null
+  'fonts.codeLineHeight': number | null
+  'fonts.headingScale': readonly number[] | null
   'editor.wordWrap': boolean
+  'editor.lineNumbers': boolean
+  'editor.stripedTables': boolean
+  'editor.stickyHeadings': boolean
+  'editor.minimap': boolean
   'editor.limitContentWidth': boolean
   'editor.contentMaxWidth': number
   'editor.highlightExtensions': readonly string[]
   'images.pasteFolder': string
   'links.onRename': LinksOnRename
-  'files.largeFileMB': number
   'recent.files': number
   'recent.folders': number
   'workspace.excludedFolders': readonly string[]
+  'workspace.hiddenNames': readonly string[]
+  'git.enabled': boolean
+  'git.path': string
   'themes.hideContrastWarnings': boolean
   'themes.colorFormat': ColorFormat
+  'view.zoom': number
   devtools: boolean
 }
 
@@ -71,6 +84,24 @@ function numberIn(min: number, max: number, whole: boolean): (value: unknown) =>
   }
 }
 
+/** The line heights: a unitless multiple from 1 to 3, in steps of 0.05 (1.45 yes, 1.42 no). */
+export const LINE_HEIGHT_MIN = 1
+export const LINE_HEIGHT_MAX = 3
+export const LINE_HEIGHT_STEP = 0.05
+
+function checkLineHeight(value: unknown): Checked<number> {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return bad('Use a number.')
+  // Steps are counted from the minimum and compared with a little slack, since 1.45 is not exact.
+  const steps = (value - LINE_HEIGHT_MIN) / LINE_HEIGHT_STEP
+  const onStep = Math.abs(steps - Math.round(steps)) < 1e-9
+  if (value < LINE_HEIGHT_MIN || value > LINE_HEIGHT_MAX || !onStep) {
+    return bad(
+      `Use a number from ${String(LINE_HEIGHT_MIN)} to ${String(LINE_HEIGHT_MAX)} in steps of ${String(LINE_HEIGHT_STEP)}.`,
+    )
+  }
+  return good(value)
+}
+
 const isBoolean = (value: unknown): Checked<boolean> =>
   typeof value === 'boolean' ? good(value) : bad('Use true or false.')
 
@@ -78,7 +109,27 @@ const isBoolean = (value: unknown): Checked<boolean> =>
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
 const FAMILY_FORBIDDEN = /[\u0000-\u001f\u007f{};<>\\]/u
 
-/** An empty family is the built-in stack. What is written is a family name or a CSS family list. */
+function checkFontPreset(value: unknown): Checked<FontPresetId> {
+  if (typeof value !== 'string') return bad('Use a font preset name in quotes.')
+  const text = value.trim()
+  if (text === '') return bad('Name a font preset.')
+  if (text.length > 100) return bad('Use at most 100 characters.')
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
+  if (/[/\\\u0000-\u001f\u007f]/u.test(text)) return bad('Use a font preset name, not a path.')
+  return good(text)
+}
+
+function checkFontDensity(value: unknown): Checked<FontDensity> {
+  const found = FONT_DENSITIES.find((density) => density === value)
+  return found === undefined ? bad('Use "comfort" or "compact".') : good(found)
+}
+
+/** Wraps a validator so `null` passes as "inherit from the active preset". */
+function nullable<T>(check: (value: unknown) => Checked<T>): (value: unknown) => Checked<T | null> {
+  return (value) => (value === null ? good(null) : check(value))
+}
+
+/** An empty family is the preset default stack. What is written is a family name or a CSS family list. */
 function checkFamily(value: unknown): Checked<string> {
   if (typeof value !== 'string') return bad('Use a font name in quotes.')
   const text = value.trim()
@@ -146,18 +197,23 @@ function checkHeadingScale(value: unknown): Checked<readonly number[]> {
 export const MAX_EXCLUDED_FOLDERS = 200
 const MAX_FOLDER_NAME = 100
 
-/** One folder name for the exclusion list: a name, not a path. */
-export function checkFolderName(value: unknown): Checked<string> {
-  if (typeof value !== 'string') return bad('Use folder names in quotes.')
+/** One name for a list of names: a name, not a path. `noun` is what the messages call it. */
+function checkNameIn(value: unknown, noun: string): Checked<string> {
+  if (typeof value !== 'string') return bad(`Use ${noun}s in quotes.`)
   const text = value.trim()
-  if (text === '') return bad('A folder name cannot be empty.')
+  if (text === '') return bad(`A ${noun} cannot be empty.`)
   if (text.length > MAX_FOLDER_NAME)
     return bad(`Use at most ${String(MAX_FOLDER_NAME)} characters.`)
   // eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
-  if (/[/\\\u0000-\u001f\u007f]/u.test(text)) return bad('Use a folder name, not a path.')
-  // These two name a place, not a folder: no directory entry is called either, so they exclude nothing.
-  if (text === '.' || text === '..') return bad('Use a folder name, not a path.')
+  if (/[/\\\u0000-\u001f\u007f]/u.test(text)) return bad(`Use a ${noun}, not a path.`)
+  // These two name a place, not an entry: no directory entry is called either, so they match nothing.
+  if (text === '.' || text === '..') return bad(`Use a ${noun}, not a path.`)
   return good(text)
+}
+
+/** One folder name for the exclusion list: a name, not a path. */
+export function checkFolderName(value: unknown): Checked<string> {
+  return checkNameIn(value, 'folder name')
 }
 
 function checkExcludedFolders(value: unknown): Checked<readonly string[]> {
@@ -176,6 +232,59 @@ function checkExcludedFolders(value: unknown): Checked<readonly string[]> {
     names.push(checked.value)
   }
   return good(names)
+}
+
+/** The most names the hidden-names list holds. A name is as long as a folder name may be. */
+export const MAX_HIDDEN_NAMES = 200
+
+/**
+ * The names the tree hides: a list of file and folder names, not paths, where `*.ext` stands for
+ * every name ending in `.ext`. A blank is dropped without
+ * a word, as is a second spelling of a name the list already has (the tree compares without regard
+ * to case); a path, `.`, `..`, a name that is not text or a value that is not a list is refused.
+ */
+function checkHiddenNames(value: unknown): Checked<readonly string[]> {
+  if (!Array.isArray(value)) return bad('Use a list of names.')
+  const names: string[] = []
+  const seen = new Set<string>()
+  for (const item of value as unknown[]) {
+    if (typeof item === 'string' && item.trim() === '') continue
+    const checked = checkNameIn(item, 'name')
+    if (!checked.ok) return checked
+    if (checked.value.includes('*') && !/^\*\.[^*]+$/u.test(checked.value))
+      return bad('Use * only to start a name, as in *.log.')
+    const key = checked.value.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    names.push(checked.value)
+  }
+  if (names.length > MAX_HIDDEN_NAMES) return bad(`Use at most ${String(MAX_HIDDEN_NAMES)} names.`)
+  return good(names)
+}
+
+/** The longest git path taken. */
+const MAX_GIT_PATH = 500
+
+/**
+ * The full path of the git program, or empty for "find it". It must be absolute, and never a
+ * network path (using one makes Windows contact that host): a drive letter with a slash, or a
+ * slash. Rust applies the same rule (`settings/runtime.rs`, `clean_git_path`); the shared cases are
+ * in `tests/data/git-paths.json`.
+ */
+function checkGitPath(value: unknown): Checked<string> {
+  if (typeof value !== 'string') return bad('Use the full path of the git program in quotes.')
+  const text = value.trim()
+  if (text === '') return good('')
+  if (text.length > MAX_GIT_PATH) return bad(`Use at most ${String(MAX_GIT_PATH)} characters.`)
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
+  if (/[\u0000-\u001f\u007f]/u.test(text)) return bad('Use the full path of the git program.')
+  const drive = /^[A-Za-z]:[\\/]/u.test(text)
+  const rooted = text.startsWith('/') && !text.startsWith('//')
+  if (!drive && !rooted)
+    return bad(
+      'Use the full path, such as C:\\Program Files\\Git\\cmd\\git.exe, or leave it empty.',
+    )
+  return good(text)
 }
 
 /** The most extensions the highlight list holds, and the longest one. */
@@ -221,6 +330,8 @@ function checkTheme(value: unknown): Checked<string> {
 const same = <T>(a: T, b: T): boolean => a === b
 const sameList = <T>(a: readonly T[], b: readonly T[]): boolean =>
   a.length === b.length && a.every((item, i) => item === b[i])
+const sameNullableList = <T>(a: readonly T[] | null, b: readonly T[] | null): boolean =>
+  a === b || (a !== null && b !== null && sameList(a, b))
 
 /** The one table: every key, where it sits in the file, its default and how it is checked. */
 export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValueMap[K]> } = {
@@ -229,6 +340,20 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     path: ['theme'],
     default: DEFAULT_SETTINGS.theme,
     check: checkTheme,
+    equals: same,
+  },
+  'fonts.preset': {
+    key: 'fonts.preset',
+    path: ['fonts', 'preset'],
+    default: DEFAULT_SETTINGS.fonts.preset,
+    check: checkFontPreset,
+    equals: same,
+  },
+  'fonts.density': {
+    key: 'fonts.density',
+    path: ['fonts', 'density'],
+    default: DEFAULT_SETTINGS.fonts.density,
+    check: checkFontDensity,
     equals: same,
   },
   'fonts.heading': {
@@ -256,27 +381,69 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     key: 'fonts.size',
     path: ['fonts', 'size'],
     default: DEFAULT_SETTINGS.fonts.size,
-    check: numberIn(8, 40, false),
+    check: nullable(numberIn(8, 40, false)),
     equals: same,
   },
   'fonts.codeSize': {
     key: 'fonts.codeSize',
     path: ['fonts', 'codeSize'],
     default: DEFAULT_SETTINGS.fonts.codeSize,
-    check: numberIn(8, 40, false),
+    check: nullable(numberIn(8, 40, false)),
+    equals: same,
+  },
+  'fonts.lineHeight': {
+    key: 'fonts.lineHeight',
+    path: ['fonts', 'lineHeight'],
+    default: DEFAULT_SETTINGS.fonts.lineHeight,
+    check: nullable(checkLineHeight),
+    equals: same,
+  },
+  'fonts.codeLineHeight': {
+    key: 'fonts.codeLineHeight',
+    path: ['fonts', 'codeLineHeight'],
+    default: DEFAULT_SETTINGS.fonts.codeLineHeight,
+    check: nullable(checkLineHeight),
     equals: same,
   },
   'fonts.headingScale': {
     key: 'fonts.headingScale',
     path: ['fonts', 'headingScale'],
-    default: DEFAULT_HEADING_SCALE,
-    check: checkHeadingScale,
-    equals: sameList,
+    default: DEFAULT_SETTINGS.fonts.headingScale,
+    check: nullable(checkHeadingScale),
+    equals: sameNullableList,
   },
   'editor.wordWrap': {
     key: 'editor.wordWrap',
     path: ['editor', 'wordWrap'],
     default: DEFAULT_SETTINGS.editor.wordWrap,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.lineNumbers': {
+    key: 'editor.lineNumbers',
+    path: ['editor', 'lineNumbers'],
+    default: DEFAULT_SETTINGS.editor.lineNumbers,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.stripedTables': {
+    key: 'editor.stripedTables',
+    path: ['editor', 'stripedTables'],
+    default: DEFAULT_SETTINGS.editor.stripedTables,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.minimap': {
+    key: 'editor.minimap',
+    path: ['editor', 'minimap'],
+    default: DEFAULT_SETTINGS.editor.minimap,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.stickyHeadings': {
+    key: 'editor.stickyHeadings',
+    path: ['editor', 'stickyHeadings'],
+    default: DEFAULT_SETTINGS.editor.stickyHeadings,
     check: isBoolean,
     equals: same,
   },
@@ -316,13 +483,6 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     check: checkLinksOnRename,
     equals: same,
   },
-  'files.largeFileMB': {
-    key: 'files.largeFileMB',
-    path: ['files', 'largeFileMB'],
-    default: DEFAULT_SETTINGS.files.largeFileMB,
-    check: numberIn(1, 1024, false),
-    equals: same,
-  },
   'recent.files': {
     key: 'recent.files',
     path: ['recent', 'files'],
@@ -345,6 +505,32 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     // Case and order are part of a list the user wrote, but the index treats the names as a set.
     equals: (a, b) => sameList([...a].sort(), [...b].sort()),
   },
+  'workspace.hiddenNames': {
+    key: 'workspace.hiddenNames',
+    path: ['workspace', 'hiddenNames'],
+    default: BUILT_IN_HIDDEN_NAMES,
+    check: checkHiddenNames,
+    // The tree compares names without regard to case and ignores the order they are written in.
+    equals: (a, b) =>
+      sameList(
+        a.map((name) => name.toLowerCase()).sort(),
+        b.map((name) => name.toLowerCase()).sort(),
+      ),
+  },
+  'git.enabled': {
+    key: 'git.enabled',
+    path: ['git', 'enabled'],
+    default: DEFAULT_SETTINGS.git.enabled,
+    check: isBoolean,
+    equals: same,
+  },
+  'git.path': {
+    key: 'git.path',
+    path: ['git', 'path'],
+    default: DEFAULT_SETTINGS.git.path,
+    check: checkGitPath,
+    equals: same,
+  },
   'themes.hideContrastWarnings': {
     key: 'themes.hideContrastWarnings',
     path: ['themes', 'hideContrastWarnings'],
@@ -357,6 +543,13 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     path: ['themes', 'colorFormat'],
     default: DEFAULT_SETTINGS.themes.colorFormat,
     check: checkColorFormat,
+    equals: same,
+  },
+  'view.zoom': {
+    key: 'view.zoom',
+    path: ['view', 'zoom'],
+    default: DEFAULT_SETTINGS.view.zoom,
+    check: numberIn(ZOOM_MIN, ZOOM_MAX, true),
     equals: same,
   },
   devtools: {

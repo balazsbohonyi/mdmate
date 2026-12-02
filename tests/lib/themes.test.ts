@@ -9,13 +9,16 @@ import {
   slotKey,
   type UserThemeSlot,
 } from '@/lib/themes'
+import { THEME_TOKENS } from '@/lib/themeTokens'
+import { parseThemeText } from '@/lib/themeFile'
+import { checkThemeLabel } from '@/lib/themeNames'
 
 const NOTHING: ReadonlyMap<string, UserThemeSlot> = new Map()
 const LOADED = { systemDark: false, loaded: true }
 
 function userSlot(
   id: string,
-  base: 'dark' | 'light' | 'sepia',
+  base: 'dark' | 'light' | 'sepia' | 'monochrome',
   colors: Record<string, string> = {},
   problems: string[] = [],
 ): Map<string, UserThemeSlot> {
@@ -31,17 +34,35 @@ function userSlot(
 }
 
 describe('the themes a person can choose', () => {
-  it('are Dark, Light, Sepia and System, in that order', () => {
+  it('are Dark, Light, Sepia, Monochrome and System, in that order (ISC-798)', () => {
     expect(BUILT_IN_CHOICES.map((theme) => theme.value)).toEqual([
       'dark',
       'light',
       'sepia',
+      'monochrome',
       'system',
     ])
   })
 
+  it('keep System on Dark or Light, and let a user theme start from Monochrome (ISC-798)', () => {
+    for (const systemDark of [true, false])
+      expect(resolveTheme('system', NOTHING, { systemDark, loaded: true }).palette).toBe(
+        systemDark ? 'dark' : 'light',
+      )
+    const mine = userSlot('mine', 'monochrome', { background: '#123456' })
+    const shown = resolveTheme('mine', mine, LOADED)
+    expect(shown.palette).toBe('monochrome')
+    expect(shown.scheme).toBe('dark')
+    expect(shown.notice).toBeNull()
+    expect(parseThemeText('{ "base": "monochrome" }')).toMatchObject({
+      ok: true,
+      theme: { base: 'monochrome', problems: [] },
+    })
+    expect(checkThemeLabel('Monochrome', []).ok).toBe(false)
+  })
+
   it('show the palette a built-in names, with no notice', () => {
-    for (const id of ['dark', 'light', 'sepia'] as const) {
+    for (const id of ['dark', 'light', 'sepia', 'monochrome'] as const) {
       const shown = resolveTheme(id, NOTHING, LOADED)
       expect(shown.palette).toBe(id)
       expect(shown.scheme).toBe(BUILT_IN_THEMES[id].scheme)
@@ -106,6 +127,63 @@ describe('the themes a person can choose', () => {
     const after = resolveTheme('gone', NOTHING, LOADED)
     expect(after.palette).toBe('dark')
     expect(after.notice).toContain('gone')
+  })
+})
+
+describe('the git colors (ISC-655)', () => {
+  const GIT = ['git-added', 'git-untracked', 'git-conflicted', 'git-modified', 'git-ignored']
+
+  it('are in the sidebar group of the color editor', () => {
+    const names = THEME_TOKENS.filter((token) => token.group === 'sidebar').map(
+      (token) => token.name,
+    )
+    expect(names).toEqual(expect.arrayContaining(GIT))
+  })
+
+  it('come from the base theme for a custom theme that leaves them out', () => {
+    for (const base of ['dark', 'light', 'sepia'] as const) {
+      const slots = userSlot('Mine', base, { background: '#101418' })
+      const colors = effectiveTokens(resolveTheme('Mine', slots, LOADED))
+      const own = effectiveTokens({ palette: base, overrides: new Map() })
+      for (const token of GIT) {
+        expect(colors.get(token), `${base} ${token}`).toBeDefined()
+        expect(colors.get(token), `${base} ${token}`).toBe(own.get(token))
+      }
+    }
+  })
+
+  it('take a color from a custom theme that sets them', () => {
+    const slots = userSlot('Mine', 'dark', { 'git-added': '#00ff00', 'git-ignored': '#777777' })
+    const colors = effectiveTokens(resolveTheme('Mine', slots, LOADED))
+    expect([colors.get('git-added'), colors.get('git-ignored')]).toEqual(['#00ff00', '#777777'])
+  })
+})
+
+describe('the line-number colors (ISC-630)', () => {
+  it('are in the editor group of the color editor', () => {
+    const names = THEME_TOKENS.filter((token) => token.group === 'editor').map(
+      (token) => token.name,
+    )
+    expect(names).toEqual(expect.arrayContaining(['gutter', 'gutter-foreground', 'table-stripe']))
+  })
+
+  it('come from the base theme for a custom theme that leaves them out', () => {
+    for (const base of ['dark', 'light', 'sepia'] as const) {
+      const slots = userSlot('Mine', base, { background: '#101418' })
+      const shown = resolveTheme('Mine', slots, LOADED)
+      const colors = effectiveTokens(shown)
+      expect(colors.get('gutter'), base).toBe(
+        effectiveTokens({ palette: base, overrides: new Map() }).get('gutter'),
+      )
+      expect(colors.get('gutter-foreground'), base).toBeDefined()
+      expect(colors.get('gutter')).not.toBe('#101418')
+    }
+  })
+
+  it('take a color from a custom theme that sets them', () => {
+    const slots = userSlot('Mine', 'dark', { gutter: '#202020', 'gutter-foreground': '#aaaaaa' })
+    const colors = effectiveTokens(resolveTheme('Mine', slots, LOADED))
+    expect([colors.get('gutter'), colors.get('gutter-foreground')]).toEqual(['#202020', '#aaaaaa'])
   })
 })
 

@@ -52,8 +52,6 @@ export type TreeRow =
       readonly path: string
       readonly name: string
       readonly depth: number
-      /** False for anything that is not Markdown; the tree draws those dimmed. */
-      readonly markdown: boolean
     }
   | {
       /** The box where a new file or folder is named, first under the folder it is made in. */
@@ -166,16 +164,39 @@ export function pathKeyer(ignoreCase: boolean): (path: string) => string {
 }
 
 /**
+ * A test for the names `workspace.hiddenNames` hides, whatever the case: each entry is a name, or
+ * `*.ext` for every name ending in `.ext`.
+ */
+export function hiddenMatcher(entries: readonly string[]): (name: string) => boolean {
+  const names = new Set<string>()
+  const endings: string[] = []
+  for (const entry of entries) {
+    const lower = entry.toLowerCase()
+    if (lower.startsWith('*.')) endings.push(lower.slice(1))
+    else names.add(lower)
+  }
+  return (name) => {
+    const lower = name.toLowerCase()
+    return names.has(lower) || endings.some((ending) => lower.endsWith(ending))
+  }
+}
+
+/** No name hidden. */
+const hidesNothing = (): boolean => false
+
+/**
  * The rows on screen, top to bottom. A root or folder shows its children when its place (see
  * `placeKey`) is in `expanded`; a folder that is open but not listed yet shows a loading line,
  * and one whose listing failed shows the reason. Listings are by path alone: both copies of a
- * folder show the same files.
+ * folder show the same files. `isHidden` says which names the tree leaves out (files and
+ * folders, at any depth); a root is drawn whatever its name, and the listings stay whole.
  */
 export function flatten(
   roots: readonly string[],
   expanded: { has(key: string): boolean },
   listings: ReadonlyMap<string, Listing>,
   keyOf: (path: string) => string,
+  isHidden: (name: string) => boolean = hidesNothing,
 ): TreeRow[] {
   const rows: TreeRow[] = []
   const add = (root: string, path: string, kind: 'root' | 'folder', depth: number): void => {
@@ -193,6 +214,7 @@ export function flatten(
       return
     }
     for (const entry of listing.entries) {
+      if (isHidden(entry.name)) continue
       const child = joinPath(path, entry.name)
       if (entry.kind === 'folder') add(root, child, 'folder', depth + 1)
       else {
@@ -202,7 +224,6 @@ export function flatten(
           path: child,
           name: entry.name,
           depth: depth + 1,
-          markdown: isMarkdownName(entry.name),
         })
       }
     }
@@ -216,13 +237,61 @@ export function visibleWindow(
   scrollTop: number,
   viewportHeight: number,
   total: number,
+  rowHeight: number = ROW_HEIGHT,
 ): { readonly start: number; readonly end: number } {
-  const first = Math.floor(Math.max(0, scrollTop) / ROW_HEIGHT)
-  const count = Math.ceil(Math.max(0, viewportHeight) / ROW_HEIGHT) + 1
+  const first = Math.floor(Math.max(0, scrollTop) / rowHeight)
+  const count = Math.ceil(Math.max(0, viewportHeight) / rowHeight) + 1
   return {
     start: Math.max(0, first - OVERSCAN),
     end: Math.min(total, first + count + OVERSCAN),
   }
+}
+
+// ---- selecting several rows ----
+
+/** Whether two places are the same row: the same path under the same root, case folded as the OS does. */
+export function samePlace(a: Place, b: Place, keyOf: (path: string) => string): boolean {
+  return keyOf(a.root) === keyOf(b.root) && keyOf(a.path) === keyOf(b.path)
+}
+
+/**
+ * The places of the rows from `from` to `to`, both included, in the order of the rows on screen. A
+ * note or a name box between them is not a place. When either end is not on screen (it sits in a
+ * folder that was closed) the range is `to` alone.
+ */
+export function rangeBetween(
+  rows: readonly TreeRow[],
+  from: Place,
+  to: Place,
+  keyOf: (path: string) => string,
+): Place[] {
+  const selectable = rows.filter(isSelectable)
+  const first = selectable.findIndex((row) => samePlace(row, from, keyOf))
+  const last = selectable.findIndex((row) => samePlace(row, to, keyOf))
+  if (first === -1 || last === -1) return [{ root: to.root, path: to.path }]
+  const [start, end] = first <= last ? [first, last] : [last, first]
+  return selectable.slice(start, end + 1).map((row) => ({ root: row.root, path: row.path }))
+}
+
+/**
+ * What a delete or a move acts on, from the selected places: each path once, and a path inside
+ * another selected one left out, since the outer one takes it along. The order of the input stays.
+ */
+export function outermost(places: readonly Place[], keyOf: (path: string) => string): Place[] {
+  const seen = new Set<string>()
+  const unique = places.filter((place) => {
+    const key = keyOf(place.path)
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+  return unique.filter((place) => {
+    const key = keyOf(place.path)
+    return !unique.some((other) => {
+      const outer = keyOf(other.path)
+      return outer !== key && key.startsWith(`${outer}/`)
+    })
+  })
 }
 
 // ---- the keyboard ----

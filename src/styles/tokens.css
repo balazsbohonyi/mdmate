@@ -1,7 +1,7 @@
 /*
  * Design tokens. Every color, font and size the app uses starts here.
  *
- * - Colors live in themes/dark.css, light.css and sepia.css, one value per token per theme. This
+ * - Colors live in the files of themes/, one per built-in, one value per token per theme. This
  *   file holds none, so a theme file is the only place a color can change.
  * - The `@theme inline` block below maps each color token to a Tailwind utility (`bg-titlebar`,
  *   `text-syntax-heading`). Add a color token in every theme file, in this block and in
@@ -12,10 +12,22 @@
  */
 @import 'tailwindcss';
 @import '@fontsource-variable/inter';
+@import './fonts.css';
 @import 'tw-animate-css';
 @import './themes/dark.css';
 @import './themes/light.css';
 @import './themes/sepia.css';
+@import './themes/monochrome.css';
+
+/*
+ * Weight and italic that tell kinds of text apart where a theme has no color to do it. Read by
+ * `editor/highlight.ts`; a theme that sets none inherits, as before.
+ */
+:root[data-theme='monochrome'] {
+  --kind-keyword-weight: 700;
+  --kind-type-style: italic;
+  --kind-quote-style: italic;
+}
 
 /*
  * Tailwind's `dark:` variant follows the theme's darkness, not its name: the root carries the
@@ -45,8 +57,11 @@
   --text-editor--line-height: 1.6;
 
   --spacing-titlebar: 2rem;
-  --spacing-tabstrip: 2.125rem;
+  /* The tab strip and the sidebar header beside it: 0.5rem of padding above the tabs, then 2rem of tab. */
+  --spacing-tabstrip: 2.5rem;
   --spacing-statusbar: 1.5rem;
+  /* The Outline's row: 30 px. OUTLINE_ROW_HEIGHT in features/outline/layout.ts is the same number. */
+  --spacing-outline-row: 1.875rem;
   --spacing-sidebar: 15rem;
   --spacing-handle: 0.25rem;
 }
@@ -83,6 +98,8 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
+  --color-warning-strip: var(--warning-strip);
+  --color-warning-strip-foreground: var(--warning-strip-foreground);
   --color-success: var(--success);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -93,6 +110,11 @@
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
+  --color-git-added: var(--git-added);
+  --color-git-untracked: var(--git-untracked);
+  --color-git-conflicted: var(--git-conflicted);
+  --color-git-modified: var(--git-modified);
+  --color-git-ignored: var(--git-ignored);
 
   --color-titlebar: var(--titlebar);
   --color-titlebar-foreground: var(--titlebar-foreground);
@@ -100,6 +122,7 @@
   --color-tab-foreground: var(--tab-foreground);
   --color-tab-active: var(--tab-active);
   --color-tab-active-foreground: var(--tab-active-foreground);
+  --color-tab-separator: var(--tab-separator);
   --color-statusbar: var(--statusbar);
   --color-statusbar-foreground: var(--statusbar-foreground);
   --color-handle: var(--handle);
@@ -112,10 +135,17 @@
 
   --color-selection: var(--selection);
   --color-caret: var(--caret);
+  --color-gutter: var(--gutter);
+  --color-gutter-foreground: var(--gutter-foreground);
+  --color-table-stripe: var(--table-stripe);
+  --color-sticky-background: var(--sticky-background);
+  --color-minimap-shade: var(--minimap-shade);
+  --color-checkbox-background: var(--checkbox-background);
   --color-syntax-heading: var(--syntax-heading);
   --color-syntax-link: var(--syntax-link);
   --color-syntax-code: var(--syntax-code);
   --color-syntax-code-background: var(--syntax-code-background);
+  --color-syntax-code-border: var(--syntax-code-border);
   --color-syntax-quote: var(--syntax-quote);
   --color-syntax-marker: var(--syntax-marker);
   --color-syntax-keyword: var(--syntax-keyword);
@@ -132,8 +162,23 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /*
+   * Lock the root viewport so precision-touchpad overscroll never chains to the document and
+   * rubber-bands the entire window chrome inside its frame (P9.1-T31, ISC-691).
+   */
+  html,
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
   body {
     @apply bg-background text-chrome text-foreground;
+  }
+  /* Hide the thick native WebKit clear button; our search inputs render their own thin X icon (ISC-736). */
+  input[type='search']::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
   }
 }
 
@@ -200,6 +245,10 @@ html[data-tree-drag='blocked'] * {
 [data-pane-id][data-active='false']
   [data-pane-body]:not(:hover, :has([data-theme-preview]))
   ::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+/* Preset grid keeps its scrollbar thumb hidden at rest and reveals it only while scrolling (ISC-739). */
+[data-font-preset-cards]:not([data-scrolling='true'])::-webkit-scrollbar-thumb {
   background-color: transparent;
 }
 ::-webkit-scrollbar-button {

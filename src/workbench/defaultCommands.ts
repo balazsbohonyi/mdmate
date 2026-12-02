@@ -15,6 +15,7 @@ import {
   canSaveActiveAs,
   closeAllTabs,
   describe,
+  documentOfTab,
   followerOfTab,
   activePaneHasTabs,
   openFromDialog,
@@ -26,22 +27,32 @@ import {
 } from '@/documents/store'
 import { newUntitledTab } from '@/documents/untitled'
 import { canGoBack, canGoForward, goBack, goForward } from '@/documents/history'
-import { openPicker, togglePalette } from '@/features/palette/state'
+import { togglePalette } from '@/features/palette/state'
 import { ensureKeybindingsTemplate } from '@/features/keybindings/store'
 import { flipSetting, isToggleOn } from '@/features/settings/quick'
 import { ensureSettingsTemplate } from '@/features/settings/store'
+import { zoomBy, zoomTo } from '@/features/settings/zoom'
 import { showOutline } from '@/features/outline/store'
 import { showSearch } from '@/features/search/store'
 import { focusTree, openFolderDialog } from '@/features/tree/store'
 import { settings } from '@/lib/settings'
+import { ZOOM_DEFAULT } from '@/lib/zoom'
 import { getHost } from '@/platform'
 import { reportError } from '@/shell/toasts'
 import { registerCommand, removeCommand } from './commands'
 import { canFind, openFind, stepFind } from './find'
 import { findPane } from './splitTree'
-import { openSettingsTab, splitActivePane, workbenchLayout } from './store'
+import {
+  isTabRendered,
+  openSettingsTab,
+  setTabRendered,
+  splitActivePane,
+  workbenchLayout,
+} from './store'
 import { toggleRaw } from './rawMode'
 import { showSidebar, toggleSidebar } from './sidebar'
+import { canCycleTabs, cycleTabs, stepTabs } from './tabCycle'
+import { devtoolsShown, openOrCloseDevtools, toggleDevtools } from './devtools'
 import { activeTabId, findTabReferences, renameTab, tabMenuState, tabPath } from './tabMenu'
 
 export const COMMAND_IDS = {
@@ -66,14 +77,25 @@ export const COMMAND_IDS = {
   splitDown: 'workbench.splitDown',
   closeTab: 'workbench.closeTab',
   closeAll: 'workbench.closeAll',
+  cycleTabs: 'workbench.cycleTabs',
+  cycleTabsBack: 'workbench.cycleTabsBack',
+  nextTab: 'workbench.nextTab',
+  previousTab: 'workbench.previousTab',
   toggleSidebar: 'view.toggleSidebar',
   focusSidebar: 'view.focusSidebar',
   toggleRawSource: 'view.toggleRawSource',
   toggleWordWrap: 'view.toggleWordWrap',
+  toggleLineNumbers: 'view.toggleLineNumbers',
+  toggleStickyHeadings: 'view.toggleStickyHeadings',
+  toggleMinimap: 'view.toggleMinimap',
   toggleContentWidth: 'view.toggleContentWidth',
   switchTheme: 'view.switchTheme',
+  zoomIn: 'view.zoomIn',
+  zoomOut: 'view.zoomOut',
+  zoomReset: 'view.zoomReset',
   back: 'navigate.back',
   forward: 'navigate.forward',
+  goToLine: 'navigate.goToLine',
   bold: 'format.bold',
   italic: 'format.italic',
   link: 'format.link',
@@ -286,23 +308,19 @@ export function registerDefaultCommands(): () => void {
     registerCommand({
       id: COMMAND_IDS.openDevtools,
       group: 'App',
-      title: 'Open Developer Tools',
+      title: 'Open or Close Developer Tools',
       keybinding: 'F12',
-      // Off until the `devtools` setting turns it on; Rust refuses the call too while it is off.
+      // Off until the `devtools` setting turns it on; Rust refuses to open them too while it is off.
       enabled: () => settings.devtools,
-      run: async () => {
-        await (await getHost()).devtoolsOpen()
-      },
+      run: openOrCloseDevtools,
     }),
     registerCommand({
       id: COMMAND_IDS.toggleDevtools,
       group: 'App',
       title: 'Toggle Developer Tools',
-      // The setting that lets F12 open the tools; the command that opens them is above.
-      state: () => isToggleOn('devtools'),
-      run: async () => {
-        await flipSetting('devtools')
-      },
+      // On while the window is open. It moves the setting that lets F12 open it along with it.
+      state: devtoolsShown,
+      run: toggleDevtools,
     }),
     registerCommand({
       id: COMMAND_IDS.toggleWordWrap,
@@ -311,6 +329,33 @@ export function registerDefaultCommands(): () => void {
       state: () => isToggleOn('editor.wordWrap'),
       run: async () => {
         await flipSetting('editor.wordWrap')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleLineNumbers,
+      group: 'View',
+      title: 'Toggle Line Numbers',
+      state: () => isToggleOn('editor.lineNumbers'),
+      run: async () => {
+        await flipSetting('editor.lineNumbers')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleMinimap,
+      group: 'View',
+      title: 'Toggle Minimap',
+      state: () => isToggleOn('editor.minimap'),
+      run: async () => {
+        await flipSetting('editor.minimap')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleStickyHeadings,
+      group: 'View',
+      title: 'Toggle Sticky Headings',
+      state: () => isToggleOn('editor.stickyHeadings'),
+      run: async () => {
+        await flipSetting('editor.stickyHeadings')
       },
     }),
     registerCommand({
@@ -325,12 +370,42 @@ export function registerDefaultCommands(): () => void {
       },
     }),
     registerCommand({
+      id: COMMAND_IDS.zoomIn,
+      group: 'View',
+      title: 'Zoom In',
+      // Ctrl+plus and the numpad plus work too (`zoomAliasCommand` in keyboard.ts).
+      keybinding: 'Mod+=',
+      run: async () => {
+        await zoomBy(1)
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.zoomOut,
+      group: 'View',
+      title: 'Zoom Out',
+      keybinding: 'Mod+-',
+      run: async () => {
+        await zoomBy(-1)
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.zoomReset,
+      group: 'View',
+      title: 'Reset Zoom',
+      keybinding: 'Mod+0',
+      run: async () => {
+        await zoomTo(ZOOM_DEFAULT)
+      },
+    }),
+    registerCommand({
       id: COMMAND_IDS.switchTheme,
       group: 'View',
       title: 'Switch Theme',
-      // A pick list of the themes there are; choosing one writes `theme` (features/palette).
+      keybinding: 'Mod+T',
+      // A pick list of the themes there are; choosing one writes `theme` (features/palette). The key
+      // closes the list again.
       run: () => {
-        openPicker('themes')
+        togglePalette('themes')
       },
     }),
     registerCommand({
@@ -389,6 +464,17 @@ export function registerDefaultCommands(): () => void {
       },
     }),
     registerCommand({
+      id: COMMAND_IDS.goToLine,
+      group: 'Tabs & Navigation',
+      title: 'Go to Line...',
+      keybinding: 'Mod+G',
+      // Off for an image or the Settings tab. The tabs Find can search are the ones with lines.
+      enabled: canFind,
+      run: () => {
+        togglePalette('line')
+      },
+    }),
+    registerCommand({
       id: COMMAND_IDS.clearRecent,
       group: 'File',
       title: 'Clear Recent',
@@ -434,6 +520,49 @@ export function registerDefaultCommands(): () => void {
       },
     }),
     registerCommand({
+      id: COMMAND_IDS.cycleTabs,
+      group: 'Tabs & Navigation',
+      title: 'Cycle Tabs',
+      // Opens the tab list of the focused pane with the next tab marked; each press moves the mark
+      // and letting go of Ctrl switches. From the palette there is no key to let go of, so it just
+      // switches to the next tab.
+      keybinding: 'Mod+Tab',
+      enabled: canCycleTabs,
+      run: () => {
+        cycleTabs('next')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.cycleTabsBack,
+      group: 'Tabs & Navigation',
+      title: 'Cycle Tabs Backward',
+      keybinding: 'Mod+Shift+Tab',
+      enabled: canCycleTabs,
+      run: () => {
+        cycleTabs('previous')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.nextTab,
+      group: 'Tabs & Navigation',
+      title: 'Next Tab',
+      keybinding: 'Mod+PageDown',
+      enabled: canCycleTabs,
+      run: () => {
+        stepTabs('next')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.previousTab,
+      group: 'Tabs & Navigation',
+      title: 'Previous Tab',
+      keybinding: 'Mod+PageUp',
+      enabled: canCycleTabs,
+      run: () => {
+        stepTabs('previous')
+      },
+    }),
+    registerCommand({
       id: COMMAND_IDS.findInFolders,
       group: 'Find',
       title: 'Search in Folders...',
@@ -474,8 +603,14 @@ export function registerDefaultCommands(): () => void {
       keybinding: 'Mod+E',
       // The mode belongs to the active pane, so it needs a tab to look at.
       enabled: () => activeTab() !== null,
+      // On a file above the size limit it is the tab that turns: source or, on request, rendered.
       run: () => {
-        toggleRaw(workbenchLayout.value.activePane)
+        const tab = activeTab()
+        if (tab !== null && documentOfTab(tab)?.renderable === true) {
+          setTabRendered(tab, !isTabRendered(tab))
+        } else {
+          toggleRaw(workbenchLayout.value.activePane)
+        }
       },
     }),
     registerCommand({

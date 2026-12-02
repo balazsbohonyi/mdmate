@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { moveButtonFocus, vAskedFocus } from '@/components/questionKeys'
 import { Button } from '@/components/ui/button'
 
 /**
@@ -7,6 +8,8 @@ import { Button } from '@/components/ui/button'
  * for `keybindings.json`, whichever page asked.
  */
 defineProps<{
+  /** The pending change itself: a new one takes the keyboard again. */
+  question: object
   file: string
   /** What the change is about: a setting's name, a command's title, or "all shortcuts". */
   label: string
@@ -19,7 +22,10 @@ const emit = defineEmits<{ answer: [choice: 'save' | 'discard' | 'cancel'] }>()
 <template>
   <div
     role="alert"
+    data-question
     class="flex shrink-0 items-center gap-3 border-b border-border bg-muted px-3 py-1.5 text-chrome text-muted-foreground"
+    @keydown="moveButtonFocus"
+    @keydown.esc.stop.prevent="emit('answer', 'cancel')"
   >
     <span class="min-w-0 flex-1">
       {{ file }} has changes you have not saved. Save them before changing {{ label }}?
@@ -31,6 +37,7 @@ const emit = defineEmits<{ answer: [choice: 'save' | 'discard' | 'cancel'] }>()
       </span>
     </span>
     <Button
+      v-asked-focus="question"
       type="button"
       variant="ghost"
       size="sm"
