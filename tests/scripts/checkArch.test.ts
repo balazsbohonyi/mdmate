@@ -30,6 +30,8 @@ const pkgFile = (name: string) => `../node_modules/${name}/dist/index.js`
 function build(
   chunks: Record<string, { sources: string[]; static?: string[]; lazy?: string[] }>,
   preload: string[] = [],
+  /** A build made without `--sourcemap`: no map files and no `sourceMappingURL` lines. */
+  plain = false,
 ): Files {
   const files: Files = {
     'dist/index.html': `<!doctype html><script type="module" crossorigin src="/assets/index.js"></script>${preload
@@ -41,10 +43,12 @@ function build(
       ...(chunk.static ?? []).map((other) => `import{a as b}from"./${other}.js";`),
       ...(chunk.lazy ?? []).map((other) => `const load=()=>import("./${other}.js");`),
       'export{};',
-      `//# sourceMappingURL=${name}.js.map`,
+      ...(plain ? [] : [`//# sourceMappingURL=${name}.js.map`]),
     ].join('\n')
     files[`dist/assets/${name}.js`] = code
-    files[`dist/assets/${name}.js.map`] = JSON.stringify({ version: 3, sources: chunk.sources })
+    if (!plain) {
+      files[`dist/assets/${name}.js.map`] = JSON.stringify({ version: 3, sources: chunk.sources })
+    }
   }
   return files
 }
@@ -518,7 +522,7 @@ const cases: RuleCase[] = [
     rule: 'math-mermaid-lazy',
     clean: {
       'src/editor/a.ts':
-        "import { EditorView } from '@codemirror/view'\nexport const loadMath = () => import('katex')\nexport const loadCss = () => import('katex/dist/katex.min.css')\nexport const loadPele = () => import('pele/lazy')\nexport const loadClean = () => import('dompurify')\nexport const loadTokens = () => import('./mermaidLanguage')\nvoid EditorView\n",
+        "import { EditorView } from '@codemirror/view'\nimport type { KatexOptions } from 'katex'\nexport type { Renderer } from 'pele'\nexport const loadMath = () => import('katex')\nexport const loadCss = () => import('katex/dist/katex.min.css')\nexport const loadPele = () => import('pele/lazy')\nexport const loadClean = () => import('dompurify')\nexport const loadTokens = () => import('./mermaidLanguage')\nvoid EditorView\n",
       ...cleanMathBuild,
     },
     planted: {
@@ -538,6 +542,13 @@ const cases: RuleCase[] = [
           "import { mermaidLanguage } from './mermaidLanguage'\nvoid mermaidLanguage\n",
       },
       're-export of KaTeX': { 'src/editor/a.ts': "export { default } from 'katex'\n" },
+      'a type modifier inside the braces (kept by verbatimModuleSyntax)': {
+        'src/editor/a.ts': "import { type KatexOptions } from 'katex'\n",
+      },
+      'a multi-line value import after a type import': {
+        'src/editor/a.ts':
+          "import type {\n  KatexOptions,\n} from 'katex'\nimport {\n  mount,\n} from 'pele'\nvoid mount\n",
+      },
       'katex in the entry chunk': build({
         index: { sources: ['src/main.ts', pkgFile('katex')] },
       }),
@@ -695,6 +706,30 @@ describe('check-arch command line', () => {
       }
       const dir = buildDir(files)
       expect(run(['math-mermaid-lazy', '--dist', join(dir, 'dist')], empty).status).toBe(0)
+    })
+
+    const plainBuild = build(
+      {
+        index: { sources: ['src/main.ts'], lazy: ['math'] },
+        math: { sources: [pkgFile('katex')] },
+      },
+      [],
+      true,
+    )
+
+    it('fails on a build made without source maps, rather than passing it unchecked', () => {
+      const dir = buildDir(plainBuild)
+      for (const rule of ['languages-lazy', 'math-mermaid-lazy']) {
+        const result = run([rule, '--dist', join(dir, 'dist')], empty)
+        expect(result.status).toBe(1)
+        expect(result.out).toContain('no source map')
+      }
+    })
+
+    it('says so, and still passes, when the default build was made without source maps', () => {
+      const result = run(['math-mermaid-lazy'], { ...empty, ...plainBuild })
+      expect(result.status).toBe(0)
+      expect(result.out).toContain('build not inspected')
     })
 
     it('fails when the build it is given does not exist', () => {

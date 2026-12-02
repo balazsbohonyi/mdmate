@@ -125,14 +125,26 @@ function importSpecifiers(text) {
   ]
   for (const pattern of patterns) {
     for (const m of text.matchAll(pattern)) {
+      const dynamic = pattern.source.includes('import\\s*\\(')
       found.push({
         spec: m[1] ?? '',
         index: m.index,
-        kind: pattern.source.includes('import\\s*\\(') ? 'dynamic' : 'static',
+        kind: dynamic ? 'dynamic' : isTypeOnly(text, m.index) ? 'type' : 'static',
       })
     }
   }
   return found
+}
+
+/**
+ * Whether the `from '...'` at `index` ends an `import type ...` or `export type ...` declaration.
+ * Those are erased, so they load nothing. `import { type X } from '...'` is not: under
+ * `verbatimModuleSyntax` it stays as a side-effect import.
+ */
+function isTypeOnly(text, index) {
+  const before = text.slice(0, index)
+  const at = Math.max(before.lastIndexOf('import'), before.lastIndexOf('export'))
+  return at !== -1 && /^(?:import|export)\s+type[\s{*]/.test(before.slice(at))
 }
 
 const rules = []
@@ -599,21 +611,22 @@ function inspectBundle(distDir, explicit, forbidden) {
   const chunks = eagerChunks(distDir)
   if (chunks.length === 0) return missing('index.html loads no script')
   const violations = []
+  const noMap = (chunk) =>
+    missing(
+      `${chunk} has no source map; build with "pnpm exec vite build --sourcemap --outDir <dir>"`,
+    )
+  let mapped = 0
   for (const chunk of chunks) {
     const mapPath = join(distDir, `${chunk}.map`)
-    // The bundler's own runtime stub (`rolldown-runtime-*.js`, about 160 bytes) has no map and no
-    // `sourceMappingURL` line, and no package code. A chunk that names a map and lacks it is a build
-    // made without `--sourcemap`, which stays a failure.
-    if (
-      !existsSync(mapPath) &&
-      !/sourceMappingURL=/.test(readFileSync(join(distDir, chunk), 'utf8'))
-    )
-      continue
     if (!existsSync(mapPath)) {
-      return missing(
-        `${chunk} has no source map; build with "pnpm exec vite build --sourcemap --outDir <dir>"`,
-      )
+      // The bundler's own runtime stub (`rolldown-runtime-*.js`, about 160 bytes) has no map and no
+      // `sourceMappingURL` line, and holds no package code: skip it. A chunk that names a map it
+      // lacks is a broken build. A build where no chunk has a map is a build made without
+      // `--sourcemap`; it is caught after the loop, so it is never passed unchecked.
+      if (/sourceMappingURL=/.test(readFileSync(join(distDir, chunk), 'utf8'))) return noMap(chunk)
+      continue
     }
+    mapped++
     const map = JSON.parse(readFileSync(mapPath, 'utf8'))
     const found = new Set()
     for (const source of map.sources ?? []) {
@@ -628,6 +641,7 @@ function inspectBundle(distDir, explicit, forbidden) {
       })
     }
   }
+  if (mapped === 0) return noMap(chunks[0])
   return { violations, note: '' }
 }
 
