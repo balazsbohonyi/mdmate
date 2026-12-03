@@ -41,6 +41,7 @@ export interface SettingValueMap {
   'editor.stripedTables': boolean
   'editor.math': boolean
   'editor.mermaid': boolean
+  'editor.mermaidLivePreview': boolean
   'editor.stickyHeadings': boolean
   'editor.minimap': boolean
   'editor.limitContentWidth': boolean
@@ -446,6 +447,13 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     key: 'editor.mermaid',
     path: ['editor', 'mermaid'],
     default: DEFAULT_SETTINGS.editor.mermaid,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.mermaidLivePreview': {
+    key: 'editor.mermaidLivePreview',
+    path: ['editor', 'mermaidLivePreview'],
+    default: DEFAULT_SETTINGS.editor.mermaidLivePreview,
     check: isBoolean,
     equals: same,
   },

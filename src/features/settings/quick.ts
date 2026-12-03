@@ -28,6 +28,7 @@ export type ToggleKey =
   | 'editor.minimap'
   | 'editor.math'
   | 'editor.mermaid'
+  | 'editor.mermaidLivePreview'
   | 'editor.limitContentWidth'
 
 /** Whether a toggle is on now. Reads the live settings, so a computed or a command state follows it. */
@@ -45,6 +46,8 @@ export function isToggleOn(key: ToggleKey): boolean {
       return settings.editor.math
     case 'editor.mermaid':
       return settings.editor.mermaid
+    case 'editor.mermaidLivePreview':
+      return settings.editor.mermaidLivePreview
     case 'editor.limitContentWidth':
       return settings.editor.limitContentWidth
   }

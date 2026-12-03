@@ -1289,6 +1289,7 @@ describe('ISC-357: the search box filters the rows of every group', () => {
       'editor.stripedTables',
       'editor.math',
       'editor.mermaid',
+      'editor.mermaidLivePreview',
       'editor.limitContentWidth',
       'editor.contentMaxWidth',
       'editor.highlightExtensions',

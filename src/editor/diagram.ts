@@ -11,6 +11,17 @@
  */
 import type DOMPurifyModule from 'dompurify'
 import type * as PeleModule from 'pele/lazy'
+import { BUILT_IN_BODY_FAMILY, BUILT_IN_CODE_FAMILY } from './documentFonts'
+
+/**
+ * The fonts a drawing is made with, as custom properties for the element that holds it: the document's
+ * body and code fonts, which only the editor's files name (ISC-392), so that the preview panel draws
+ * with the same ones as the page.
+ */
+export const DIAGRAM_FONT_VARIABLES: Readonly<Record<string, string>> = {
+  '--pele-font': `var(--doc-font-body, ${BUILT_IN_BODY_FAMILY})`,
+  '--pele-font-mono': `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
+}
 
 type Purifier = typeof DOMPurifyModule
 type Pele = typeof PeleModule

@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+/**
+ * What the editor tells the preview panel (P9.2-T9): the diagram the caret is in as it moves and as the
+ * text changes (ISC-998), the expand control and the preview button that open it (ISC-1002, ISC-1004),
+ * and that a view with no panel has none of it. The panel itself is `tests/features/diagramPanel.test.ts`.
+ */
+import { EditorView } from '@codemirror/view'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { loadEngines } from '@/editor/diagram'
+import {
+  diagramPanelSupport,
+  mermaidSourceAt,
+  type DiagramPanelHost,
+  type PanelOpening,
+} from '@/editor/livePreview/blocks/diagramPanel'
+import { codeCopy } from '@/editor/livePreview/codeCopy'
+import { refreshMermaid } from '@/editor/mermaid'
+import { resetSettings, settings } from '@/lib/settings'
+import { mountPreview } from '../helpers/blocks'
+
+vi.setConfig({ testTimeout: 30_000 })
+
+type Call =
+  | { readonly kind: 'follow'; readonly code: string | null; readonly entered: boolean }
+  | {
+      readonly kind: 'open'
+      readonly code: string
+      readonly how: PanelOpening
+      readonly owner: object | null
+    }
+
+const calls: Call[] = []
+const host: DiagramPanelHost = {
+  follow: (code, _owner, entered) => {
+    calls.push({ kind: 'follow', code, entered })
+  },
+  open: (code, how, owner) => {
+    calls.push({ kind: 'open', code, how, owner })
+  },
+}
+const copy = codeCopy.of({ write: () => Promise.resolve(), notify: () => undefined })
+
+const views: EditorView[] = []
+const mount = (doc: string, caret: number, panel = true): EditorView => {
+  const view = mountPreview(doc, caret, [copy, panel ? diagramPanelSupport(host) : []])
+  views.push(view)
+  return view
+}
+
+beforeAll(async () => {
+  const empty = { length: 0, item: () => null, [Symbol.iterator]: () => [][Symbol.iterator]() }
+  Range.prototype.getClientRects = () => empty
+  Range.prototype.getBoundingClientRect = () => new DOMRect()
+  await loadEngines()
+})
+
+afterEach(() => {
+  for (const view of views.splice(0)) view.destroy()
+  document.body.replaceChildren()
+  calls.length = 0
+  resetSettings()
+})
+
+afterAll(() => {
+  calls.length = 0
+})
+
+const FIRST = 'flowchart LR\n  A --> B'
+const SECOND = 'sequenceDiagram\n  A->>B: hi'
+const doc = `top\n\n\`\`\`mermaid\n${FIRST}\n\`\`\`\n\nmiddle\n\n\`\`\`mermaid\n${SECOND}\n\`\`\`\n\nbottom\n`
+const inFirst = doc.indexOf('A --> B')
+const inSecond = doc.indexOf('A->>B')
+const inMiddle = doc.indexOf('middle')
+const follows = (): Call[] => calls.filter((call) => call.kind === 'follow')
+
+describe('the diagram the caret is in (ISC-998)', () => {
+  it('tells the panel when the caret enters a Mermaid source, and when it leaves', () => {
+    const view = mount(doc, 0)
+    expect(calls).toEqual([])
+    view.dispatch({ selection: { anchor: inFirst } })
+    expect(follows()).toEqual([{ kind: 'follow', code: FIRST, entered: true }])
+    view.dispatch({ selection: { anchor: inMiddle } })
+    expect(follows().at(-1)).toEqual({ kind: 'follow', code: null, entered: false })
+  })
+
+  it('does not say it again while the caret moves inside the same diagram', () => {
+    const view = mount(doc, inFirst)
+    const before = calls.length
+    view.dispatch({ selection: { anchor: inFirst + 2 } })
+    view.dispatch({ selection: { anchor: inFirst + 5 } })
+    expect(calls).toHaveLength(before)
+  })
+
+  it('says it is another diagram when the caret goes from one to the next, with no gap between', () => {
+    const view = mount(doc, inFirst)
+    view.dispatch({ selection: { anchor: inSecond } })
+    expect(follows().at(-1)).toEqual({ kind: 'follow', code: SECOND, entered: true })
+  })
+
+  it('sends the new text on every edit, as an edit of the same diagram', () => {
+    const view = mount(doc, inFirst)
+    view.dispatch({ changes: { from: inFirst, insert: 'X' }, selection: { anchor: inFirst + 1 } })
+    expect(follows().at(-1)).toEqual({
+      kind: 'follow',
+      code: FIRST.replace('A --> B', 'XA --> B'),
+      entered: false,
+    })
+    view.dispatch({ changes: { from: 0, insert: 'above\n\n' } })
+    // An edit above the diagram moves it but does not make it another one.
+    view.dispatch({ changes: { from: view.state.selection.main.head, insert: 'Y' } })
+    expect(follows().at(-1)?.kind === 'follow' && follows().at(-1)).toMatchObject({
+      entered: false,
+    })
+  })
+
+  it('finds the diagram from the closing fence and from the opening fence too', () => {
+    const open = doc.indexOf('```mermaid')
+    const close = doc.indexOf('```\n', open + 12)
+    const view = mount(doc, 0)
+    expect(mermaidSourceAt(view.state, open)).toBe(FIRST)
+    expect(mermaidSourceAt(view.state, close + 3)).toBe(FIRST)
+    expect(mermaidSourceAt(view.state, inMiddle)).toBeNull()
+  })
+
+  it('says nothing for another language, for a fence in a quote, or with the diagrams off', () => {
+    const text =
+      '```ts\nlet a = 1\n```\n\n> ```mermaid\n> flowchart LR\n> ```\n\n```mermaid\nflowchart LR\n```\n'
+    const view = mount(text, 0)
+    view.dispatch({ selection: { anchor: text.indexOf('let a') } })
+    view.dispatch({ selection: { anchor: text.indexOf('> flowchart') + 3 } })
+    expect(calls).toEqual([])
+    settings.editor.mermaid = false
+    refreshMermaid()
+    view.dispatch({ selection: { anchor: text.lastIndexOf('flowchart') } })
+    expect(calls).toEqual([])
+  })
+
+  it('tells the panel the view is gone, if the caret was in a diagram', () => {
+    const view = mount(doc, inFirst)
+    view.destroy()
+    expect(follows().at(-1)).toEqual({ kind: 'follow', code: null, entered: false })
+  })
+
+  it('with no panel given, the view says nothing and has no preview button', () => {
+    const view = mount(doc, inFirst, false)
+    expect(calls).toEqual([])
+    expect(view.contentDOM.querySelector('.cm-md-preview')).toBeNull()
+  })
+})
+
+describe('the preview button of a Mermaid source (ISC-1002)', () => {
+  const buttons = (view: EditorView): HTMLElement[] => [
+    ...view.contentDOM.querySelectorAll<HTMLElement>('.cm-md-preview'),
+  ]
+
+  it('sits in the raw block, right before its copy button, with a hint and no title', () => {
+    const view = mount(doc, inFirst)
+    const [button] = buttons(view)
+    expect(buttons(view)).toHaveLength(1)
+    expect(button?.dataset.hint).toBe('Preview diagram')
+    expect(button?.hasAttribute('title')).toBe(false)
+    const next = button?.nextElementSibling
+    expect(next?.classList.contains('cm-md-copy')).toBe(true)
+  })
+
+  it('is there without a clipboard too, and not on a block of another language', () => {
+    const parent = document.createElement('div')
+    document.body.append(parent)
+    const view = mountPreview(doc, inFirst, [diagramPanelSupport(host)])
+    views.push(view)
+    expect(buttons(view)).toHaveLength(1)
+    expect(view.contentDOM.querySelector('.cm-md-copy')).toBeNull()
+    const other = mount('```ts\nlet a = 1\n```\n', 4)
+    expect(buttons(other)).toHaveLength(0)
+  })
+
+  it('opens the panel on its diagram when pressed, without taking the caret or the focus', () => {
+    const view = mount(doc, inFirst)
+    const head = view.state.selection.main.head
+    const button = buttons(view)[0]
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    button?.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(true)
+    button?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(calls.at(-1)).toEqual({ kind: 'open', code: FIRST, how: 'preview', owner: view })
+    expect(view.state.selection.main.head).toBe(head)
+  })
+})
+
+describe('the expand control of a drawn diagram (ISC-1004)', () => {
+  it('opens the panel on its diagram, as an expansion of it', async () => {
+    const view = mount(doc, inMiddle)
+    await vi.waitFor(
+      () => {
+        expect(view.dom.querySelectorAll('.cm-md-diagram > svg')).toHaveLength(2)
+      },
+      { timeout: 10_000 },
+    )
+    const expand = view.contentDOM.querySelectorAll<HTMLElement>('[data-control="expand"]')
+    expect(expand).toHaveLength(2)
+    expect(expand[0]?.hasAttribute('data-disabled')).toBe(false)
+    expand[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(calls.at(-1)).toEqual({ kind: 'open', code: SECOND, how: 'expand', owner: null })
+  })
+})

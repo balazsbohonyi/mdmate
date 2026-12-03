@@ -124,6 +124,19 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
     expect(fileObject()).toEqual({})
   })
 
+  it('toggles the Mermaid live preview from the palette, On by default, with no shortcut (ISC-1005)', async () => {
+    await start()
+    expect(paletteState(COMMAND_IDS.toggleMermaidLivePreview)).toBe(true)
+    expect(getCommand(COMMAND_IDS.toggleMermaidLivePreview)?.keybinding).toBeUndefined()
+    expect(await runCommand(COMMAND_IDS.toggleMermaidLivePreview)).toBe(true)
+    expect(settings.editor.mermaidLivePreview).toBe(false)
+    expect(fileObject()).toEqual({ editor: { mermaidLivePreview: false } })
+    expect(paletteState(COMMAND_IDS.toggleMermaidLivePreview)).toBe(false)
+    await runCommand(COMMAND_IDS.toggleMermaidLivePreview)
+    expect(settings.editor.mermaidLivePreview).toBe(true)
+    expect(fileObject()).toEqual({})
+  })
+
   it('toggles line numbers from the palette, Off by default, with no shortcut (ISC-612)', async () => {
     await start()
     expect(paletteState(COMMAND_IDS.toggleLineNumbers)).toBe(false)

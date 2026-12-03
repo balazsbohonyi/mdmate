@@ -24,6 +24,7 @@ import {
   quotePrefix,
   type ItemShift,
 } from './listLayout'
+import { diagramPanel } from './blocks/diagramPanel'
 import { codeCopy } from './codeCopy'
 import { hexColor } from './swatch'
 
@@ -83,6 +84,12 @@ export interface CopyItem {
   readonly at: number
 }
 
+/** The preview button of a Mermaid source, drawn at the start of its opening fence, before the copy button. */
+export interface DiagramPreviewItem {
+  readonly type: 'diagramPreview'
+  readonly at: number
+}
+
 /** The invisible second copy of a list item's indentation, drawn before one of its lines. */
 export interface IndentItem {
   readonly type: 'indent'
@@ -108,6 +115,7 @@ export type PreviewItem =
   | BulletItem
   | SwatchItem
   | CopyItem
+  | DiagramPreviewItem
   | IndentItem
   | MathItem
 
@@ -256,8 +264,11 @@ function fencedCode(
     else if (child.name === 'CodeInfo') info = child
   }
   const shown = touched(state.selection.ranges, node.from, node.to)
-  if (state.facet(codeCopy) !== null) items.push({ type: 'copy', at: node.from })
   const word = info === null ? '' : (/\S+/.exec(doc.sliceString(info.from, info.to))?.[0] ?? '')
+  // The preview button of a Mermaid source comes first, so it sits left of the copy button.
+  if (word === 'mermaid' && state.facet(diagramPanel) !== null)
+    items.push({ type: 'diagramPreview', at: node.from })
+  if (state.facet(codeCopy) !== null) items.push({ type: 'copy', at: node.from })
   const label = shown || word === '' ? undefined : (languageName(word) ?? word)
   items.push(...boxLines(doc, node.from, node.to, visible, { kind: 'code', label }))
   if (shown) return

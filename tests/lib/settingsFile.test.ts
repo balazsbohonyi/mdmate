@@ -47,6 +47,18 @@ describe('the key table', () => {
     expect(BUILT_IN_EXCLUDED_FOLDERS).toHaveLength(21)
   })
 
+  it('ISC-1005: editor.mermaidLivePreview is on by default, and takes a boolean and nothing else', () => {
+    expect(DEFAULT_SETTINGS.editor.mermaidLivePreview).toBe(true)
+    const check = SETTING_DEFS['editor.mermaidLivePreview'].check
+    expect([true, false].map((value) => check(value).ok)).toEqual([true, true])
+    expect(['true', 1, null, undefined].map((value) => check(value).ok)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ])
+  })
+
   it('spells every path as the key spells it', () => {
     for (const key of SETTING_KEYS) expect(SETTING_DEFS[key].path.join('.')).toBe(key)
   })

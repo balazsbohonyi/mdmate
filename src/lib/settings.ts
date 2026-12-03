@@ -147,6 +147,8 @@ export interface Settings {
     math: boolean
     /** Whether a `mermaid` fence is drawn as a diagram while no selection touches it. */
     mermaid: boolean
+    /** Whether the preview panel follows the caret into the source of a Mermaid diagram. */
+    mermaidLivePreview: boolean
     /** Whether the headings over the top visible line stay stacked at the top of an editor. */
     stickyHeadings: boolean
     /** Whether each editor shows the file in small beside the text. */
@@ -215,6 +217,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     stripedTables: true,
     math: true,
     mermaid: true,
+    mermaidLivePreview: true,
     stickyHeadings: true,
     minimap: true,
     // 1024 px of text is about 114 to 124 characters of the built-in monospace body font at the

@@ -258,6 +258,14 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     control: { kind: 'switch' },
   },
   {
+    key: 'editor.mermaidLivePreview',
+    category: 'editor',
+    label: 'Mermaid live preview',
+    description:
+      'Show the diagram in a floating panel while the caret is in the source of a ```mermaid code block, and redraw it as you type.',
+    control: { kind: 'switch' },
+  },
+  {
     key: 'editor.limitContentWidth',
     category: 'editor',
     label: 'Limit content width',

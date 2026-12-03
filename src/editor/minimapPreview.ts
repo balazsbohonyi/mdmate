@@ -202,7 +202,8 @@ function perStretch<T>(
 }
 
 const rangeOf = (item: PreviewItem): readonly [number, number] => {
-  if (item.type === 'swatch' || item.type === 'copy') return [item.at, item.at]
+  if (item.type === 'swatch' || item.type === 'copy' || item.type === 'diagramPreview')
+    return [item.at, item.at]
   if (item.type === 'line' || item.type === 'indent') return [item.from, item.from]
   return [item.from, item.to]
 }

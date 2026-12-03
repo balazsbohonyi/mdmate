@@ -24,6 +24,10 @@ import {
 import { minimap } from '@/editor/minimap'
 import { imageSink, imageStamp } from '@/editor/imagePaste'
 import { imageContext, imagesMoved } from '@/editor/livePreview/blocks'
+import {
+  diagramPanelSupport,
+  type DiagramPanelHost,
+} from '@/editor/livePreview/blocks/diagramPanel'
 import { codeCopy } from '@/editor/livePreview/codeCopy'
 import { brokenLinks, LinkStatus, linkStatus } from '@/editor/brokenLinks'
 import { linkNavigation } from '@/editor/links'
@@ -121,6 +125,8 @@ export interface DocumentOptions {
   readonly notify?: (message: string, level: 'warning' | 'error') => void
   /** Puts text on the clipboard, for the copy button of code blocks. Without it, no button is drawn. */
   readonly copyText?: (text: string) => Promise<void>
+  /** The preview panel of Mermaid diagrams. Without it, no panel, no preview button, and the expand control does nothing. */
+  readonly diagramPanel?: DiagramPanelHost
   /** Says which link targets are missing files, for the broken-link style. Without it, none is drawn. */
   readonly checkLinks?: (hrefs: readonly string[]) => Promise<readonly boolean[]>
   /** The heading scan, for sticky headings. Without it, none are drawn. */
@@ -227,7 +233,7 @@ export class Document implements FollowerHost {
   }
 
   #needingParser(): Extension {
-    return [this.#brokenLinkSupport(), this.#codeCopySupport()]
+    return [this.#brokenLinkSupport(), this.#codeCopySupport(), this.#diagramPanelSupport()]
   }
 
   /** True for a new document that has no file yet. */
@@ -330,6 +336,12 @@ export class Document implements FollowerHost {
     if (write === undefined) return []
     const notify = this.#options.notify
     return codeCopy.of({ write, notify: (message) => notify?.(message, 'error') })
+  }
+
+  /** What the panel needs from the editor: the diagram the caret is in, the expand control, the preview button. */
+  #diagramPanelSupport(): Extension {
+    const host = this.#options.diagramPanel
+    return host === undefined ? [] : diagramPanelSupport(host)
   }
 
   /** Ctrl+click on a link in this tab. Without a `followLink` option, links are only text. */

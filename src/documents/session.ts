@@ -1,6 +1,7 @@
 import { watch } from 'vue'
 import type { Text } from '@codemirror/state'
 import { endingsOf } from '@/editor/lineEndings'
+import { panelRect, restorePanelRect } from '@/features/diagramPanel/rect'
 import { expandedFolderPaths, expandedPlaces, restoreWorkspace } from '@/features/tree/store'
 import {
   currentWindowWidth,
@@ -203,6 +204,8 @@ export function buildSnapshot(): string {
     ...(sidebarPanel.value === 'folders' || sidebarPanel.value === 'references'
       ? {}
       : { sidebarPanel: sidebarPanel.value }),
+    // Where the preview panel was left (P9.2-T9); left out until it has been placed.
+    ...(panelRect.value === null ? {} : { diagramPanel: panelRect.value }),
   })
   // Where the window was, to open it there again (P9.1-T17). Left out until the host has said.
   const shape = windowShape.value === null ? '' : `,"window":${JSON.stringify(windowShape.value)}`
@@ -361,7 +364,7 @@ export async function startJournal(options: JournalOptions = {}): Promise<void> 
   onDocumentsTouched(touch)
   stopLayoutWatch = watch(workbenchLayout, touch)
   stopTreeWatch = watch(expandedPlaces, touch)
-  stopSidebarWatch = watch([sidebarWidth, sidebarVisible, sidebarPanel], touch)
+  stopSidebarWatch = watch([sidebarWidth, sidebarVisible, sidebarPanel, panelRect], touch)
   stopRecordsWatch = watch(tabRecordsVersion, touch)
   stopShapeWatch = watch(windowShape, touch)
   try {
@@ -458,6 +461,8 @@ interface Snapshot {
   readonly sidebarPanel: SidebarPanel
   /** Where the window was, or null for a session from before it was kept. */
   readonly window: WindowGeometry | null
+  /** Where the preview panel was left, or null for a session from before it was kept. */
+  readonly diagramPanel: unknown
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -548,6 +553,7 @@ function readSnapshot(text: string): Snapshot | null {
     sidebarVisible: workspace.sidebarVisible !== false,
     sidebarPanel: isSidebarPanel(workspace.sidebarPanel) ? workspace.sidebarPanel : 'folders',
     window: parseWindowGeometry(value.window),
+    diagramPanel: workspace.diagramPanel,
   }
 }
 
@@ -596,6 +602,7 @@ export async function restoreSession(): Promise<RestoreReport | null> {
   }
   setSidebarWidth(snapshot?.sidebarWidth ?? null, currentWindowWidth())
   restoreSidebar(snapshot?.sidebarVisible ?? true, snapshot?.sidebarPanel ?? 'folders')
+  restorePanelRect(snapshot?.diagramPanel)
   await restoreWorkspace(snapshot?.expanded ?? [], snapshot?.places ?? undefined).catch(
     (error: unknown) => {
       reportError(

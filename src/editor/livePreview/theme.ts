@@ -119,6 +119,24 @@ export const previewTheme = EditorView.baseTheme({
     userSelect: 'none',
   },
   '.cm-md-copy:hover': { color: 'var(--foreground)', backgroundColor: 'var(--accent)' },
+  // The preview button of a Mermaid source (blocks/diagramPanel.ts) is a copy button's twin that sits
+  // left of it, one button's width and a gap over.
+  '.cm-md-preview': {
+    position: 'absolute',
+    top: 'calc(var(--box-gap, 0px) + 0.2em)',
+    right: 'calc(0.5em + 26px)',
+    zIndex: '1',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '24px',
+    height: '24px',
+    borderRadius: 'var(--radius)',
+    color: 'var(--muted-foreground)',
+    cursor: 'pointer',
+    userSelect: 'none',
+  },
+  '.cm-md-preview:hover': { color: 'var(--foreground)', backgroundColor: 'var(--accent)' },
   '.cm-md-copy[data-copied="true"]': { color: 'var(--success)' },
   // Bottom edge 0.15em under the baseline: the middle of the box is then 0.35em over it, the middle
   // of a capital letter or a digit, which `vertical-align: middle` (the x-height) put too low.

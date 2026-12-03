@@ -1,0 +1,529 @@
+// @vitest-environment jsdom
+/**
+ * The preview panel (P9.2-T9): the store that says what it shows and why it is open (ISC-998,
+ * ISC-1002, ISC-1003, ISC-1004), and the mounted panel that draws it: the redraw after the last key,
+ * the last good drawing under an error strip (ISC-999), moving, resizing and remembering its place
+ * (ISC-1000), the wheel and the drag (ISC-1001), and no focus taken (ISC-1006). jsdom has no layout, so
+ * the sizes are stood in for; the look and the real wheel are checked in the real window.
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick, type App } from 'vue'
+import { loadEngines } from '@/editor/diagram'
+import DiagramPanel from '@/features/diagramPanel/DiagramPanel.vue'
+import { panelRect, restorePanelRect, setPanelRect } from '@/features/diagramPanel/rect'
+import {
+  closePanel,
+  diagramPanelHost,
+  panelShown,
+  resetDiagramPanel,
+} from '@/features/diagramPanel/store'
+import { loadSettings, resetSettingsState } from '@/features/settings/store'
+import { resetSettings, settings } from '@/lib/settings'
+import { setHost } from '@/platform'
+import { createMockHost, MOCK_SETTINGS_FILE, type MockHost } from '@/platform/mock'
+import { parseJsonc } from '../helpers/jsonc'
+import { tooltipApp } from '../helpers/tooltips'
+
+vi.setConfig({ testTimeout: 30_000 })
+
+const FIRST = 'flowchart LR\n  A[One] --> B[Two]'
+const SECOND = 'sequenceDiagram\n  A->>B: hi'
+const BROKEN = 'definitely not a diagram'
+const VIEW = { width: 400, height: 300 }
+const DRAWN = { width: 400, height: 200 }
+
+const owner = {}
+let host: MockHost
+let app: App | undefined
+let root: HTMLElement
+
+async function start(file?: string): Promise<void> {
+  host = createMockHost(file === undefined ? {} : { files: { [MOCK_SETTINGS_FILE]: file } })
+  setHost(host)
+  await loadSettings()
+}
+
+const fileObject = (): unknown => {
+  const text = host.files.read(MOCK_SETTINGS_FILE)
+  return text === undefined ? undefined : parseJsonc(text)
+}
+
+beforeAll(async () => {
+  // jsdom has no layout: the viewport is 400 by 300 and a drawing 400 by 200.
+  for (const [name, size] of [
+    ['clientWidth', VIEW.width],
+    ['clientHeight', VIEW.height],
+    ['offsetWidth', DRAWN.width],
+    ['offsetHeight', DRAWN.height],
+  ] as const)
+    Object.defineProperty(HTMLElement.prototype, name, {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (name.startsWith('client')) return this.dataset.panelViewport === undefined ? 0 : size
+        return this.dataset.panelHost === undefined ? 0 : size
+      },
+    })
+  await loadEngines()
+})
+
+afterAll(() => {
+  for (const name of ['clientWidth', 'clientHeight', 'offsetWidth', 'offsetHeight'])
+    Reflect.deleteProperty(HTMLElement.prototype, name)
+})
+
+beforeEach(() => {
+  resetSettings()
+  resetSettingsState()
+  resetDiagramPanel()
+})
+
+afterEach(() => {
+  app?.unmount()
+  app = undefined
+  root?.remove()
+  vi.useRealTimers()
+  closePanel()
+  resetDiagramPanel()
+  setHost(undefined)
+})
+
+describe('what the panel shows, and why it is open', () => {
+  it('follows the caret into a diagram and out again, with the live preview on (ISC-998)', async () => {
+    await start()
+    diagramPanelHost.follow(FIRST, owner, true)
+    expect(panelShown.value).toMatchObject({ code: FIRST, origin: 'live', owner })
+    diagramPanelHost.follow(null, owner, false)
+    expect(panelShown.value).toBeNull()
+  })
+
+  it('counts an edit of the same diagram as the same entry, and another diagram as a new one', async () => {
+    await start()
+    diagramPanelHost.follow(FIRST, owner, true)
+    const first = panelShown.value?.entry
+    diagramPanelHost.follow(`${FIRST}\n  B --> C`, owner, false)
+    expect(panelShown.value?.entry).toBe(first)
+    expect(panelShown.value?.code).toContain('B --> C')
+    diagramPanelHost.follow(SECOND, owner, true)
+    expect(panelShown.value?.entry).not.toBe(first)
+  })
+
+  it('is not opened by a caret with the live preview off, or with diagrams off', async () => {
+    await start('{"editor": {"mermaidLivePreview": false}}')
+    diagramPanelHost.follow(FIRST, owner, true)
+    expect(panelShown.value).toBeNull()
+    await start('{"editor": {"mermaid": false}}')
+    diagramPanelHost.follow(FIRST, owner, true)
+    expect(panelShown.value).toBeNull()
+  })
+
+  it('leaves a panel that another view follows alone when this view’s caret leaves', async () => {
+    await start()
+    diagramPanelHost.follow(FIRST, owner, true)
+    diagramPanelHost.follow(null, {}, false)
+    expect(panelShown.value?.code).toBe(FIRST)
+  })
+
+  it('closing a panel that live preview opened turns the live preview off (ISC-1002)', async () => {
+    await start()
+    diagramPanelHost.follow(FIRST, owner, true)
+    closePanel()
+    await vi.waitFor(() => {
+      expect(settings.editor.mermaidLivePreview).toBe(false)
+    })
+    expect(fileObject()).toEqual({ editor: { mermaidLivePreview: false } })
+    expect(panelShown.value).toBeNull()
+    // The caret still in the diagram and typing does not open it again.
+    diagramPanelHost.follow(`${FIRST}\n  B --> C`, owner, false)
+    expect(panelShown.value).toBeNull()
+  })
+
+  it('the preview button turns it on again and opens the panel on its diagram (ISC-1002)', async () => {
+    await start('{"editor": {"mermaidLivePreview": false}}')
+    diagramPanelHost.open(FIRST, 'preview', owner)
+    expect(panelShown.value).toMatchObject({ code: FIRST, origin: 'live', owner })
+    await vi.waitFor(() => {
+      expect(settings.editor.mermaidLivePreview).toBe(true)
+    })
+    expect(fileObject()).toEqual({})
+    // And from then on the caret is followed.
+    diagramPanelHost.follow(SECOND, owner, true)
+    expect(panelShown.value?.code).toBe(SECOND)
+  })
+
+  it('closing a panel the expand control opened leaves the setting alone (ISC-1003)', async () => {
+    await start()
+    diagramPanelHost.open(FIRST, 'expand', null)
+    expect(panelShown.value).toMatchObject({ code: FIRST, origin: 'expand' })
+    closePanel()
+    expect(panelShown.value).toBeNull()
+    await nextTick()
+    expect(settings.editor.mermaidLivePreview).toBe(true)
+    expect(host.files.read(MOCK_SETTINGS_FILE)).toBeUndefined()
+  })
+
+  it('opens on expand whatever the setting is, and stays when the caret leaves a source (ISC-1004)', async () => {
+    await start('{"editor": {"mermaidLivePreview": false}}')
+    diagramPanelHost.open(SECOND, 'expand', null)
+    expect(panelShown.value).toMatchObject({ code: SECOND, origin: 'expand' })
+    diagramPanelHost.follow(null, owner, false)
+    expect(panelShown.value?.code).toBe(SECOND)
+    closePanel()
+    expect(settings.editor.mermaidLivePreview).toBe(false)
+  })
+
+  it('takes a live panel away when the setting is turned off elsewhere, and brings it back on', async () => {
+    await start()
+    diagramPanelHost.follow(FIRST, owner, true)
+    settings.editor.mermaidLivePreview = false
+    await nextTick()
+    expect(panelShown.value).toBeNull()
+    settings.editor.mermaidLivePreview = true
+    await nextTick()
+    expect(panelShown.value).toMatchObject({ code: FIRST, origin: 'live' })
+  })
+
+  it('does not take an expanded panel away with the setting', async () => {
+    await start()
+    diagramPanelHost.open(FIRST, 'expand', null)
+    settings.editor.mermaidLivePreview = false
+    await nextTick()
+    expect(panelShown.value?.code).toBe(FIRST)
+  })
+})
+
+describe('the mounted panel', () => {
+  const panel = (): HTMLElement | null => root.querySelector<HTMLElement>('[data-diagram-panel]')
+  const svgs = (): SVGElement[] => [...root.querySelectorAll<SVGElement>('[data-panel-host] svg')]
+  const viewportOf = (): HTMLElement => {
+    const found = root.querySelector<HTMLElement>('[data-panel-viewport]')
+    if (found === null) throw new Error('no viewport')
+    return found
+  }
+  const frontHost = (): HTMLElement => {
+    const found = [...root.querySelectorAll<HTMLElement>('[data-panel-host]')].find(
+      (element) => !element.classList.contains('invisible'),
+    )
+    if (found === undefined) throw new Error('no front host')
+    return found
+  }
+  const textOf = (): string =>
+    svgs()
+      .map((svg) => svg.textContent)
+      .join('|')
+
+  async function mountPanel(): Promise<void> {
+    root = document.createElement('div')
+    document.body.append(root)
+    app = tooltipApp(DiagramPanel)
+    app.mount(root)
+    await nextTick()
+  }
+
+  async function openOn(code: string): Promise<void> {
+    await mountPanel()
+    diagramPanelHost.open(code, 'expand', null)
+    await vi.waitFor(() => {
+      expect(svgs()).toHaveLength(1)
+    })
+  }
+
+  const mouse = (
+    target: EventTarget,
+    type: string,
+    x: number,
+    y: number,
+    buttons = type === 'mouseup' ? 0 : 1,
+  ): MouseEvent => {
+    const event = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      buttons,
+      clientX: x,
+      clientY: y,
+    })
+    target.dispatchEvent(event)
+    return event
+  }
+
+  it('shows nothing while no diagram is asked for', async () => {
+    await start()
+    await mountPanel()
+    expect(panel()).toBeNull()
+  })
+
+  it('draws the diagram in a rounded panel with a header, in the first place of the window (ISC-1000)', async () => {
+    await start()
+    await openOn(FIRST)
+    const found = panel()
+    expect(found?.classList.contains('rounded-lg')).toBe(true)
+    expect(found?.getAttribute('role')).toBe('dialog')
+    expect(root.querySelector('[data-panel-header]')?.textContent).toContain('Diagram preview')
+    const left = Number.parseFloat(found?.style.left ?? '')
+    const top = Number.parseFloat(found?.style.top ?? '')
+    const width = Number.parseFloat(found?.style.width ?? '')
+    const height = Number.parseFloat(found?.style.height ?? '')
+    expect(left + width).toBeLessThanOrEqual(window.innerWidth)
+    expect(top + height).toBeLessThanOrEqual(window.innerHeight)
+    // The bottom right of the window (jsdom has no editor pane to put it in).
+    expect(left + width).toBe(window.innerWidth - 16)
+    expect(top + height).toBe(window.innerHeight - 16)
+  })
+
+  it('redraws after the last key, not before, and each key puts it off again (ISC-999)', async () => {
+    await start()
+    await mountPanel()
+    diagramPanelHost.follow(FIRST, owner, true)
+    await vi.waitFor(() => {
+      expect(svgs()).toHaveLength(1)
+    })
+    expect(textOf()).toContain('One')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    diagramPanelHost.follow(FIRST.replace('One', 'Uno'), owner, false)
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(100)
+    diagramPanelHost.follow(FIRST.replace('One', 'Eins'), owner, false)
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(150)
+    // 250 ms after the first edit, but only 150 after the last: not drawn yet.
+    expect(textOf()).toContain('One')
+    await vi.advanceTimersByTimeAsync(150)
+    vi.useRealTimers()
+    await vi.waitFor(() => {
+      expect(textOf()).toContain('Eins')
+    })
+    expect(svgs()).toHaveLength(1)
+  })
+
+  it('keeps the last good drawing and shows the error in a strip while the text is broken (ISC-999)', async () => {
+    await start()
+    await mountPanel()
+    diagramPanelHost.follow(FIRST, owner, true)
+    await vi.waitFor(() => {
+      expect(svgs()).toHaveLength(1)
+    })
+    expect(root.querySelector('[data-panel-error]')).toBeNull()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    diagramPanelHost.follow(BROKEN, owner, false)
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(300)
+    vi.useRealTimers()
+    await vi.waitFor(() => {
+      expect(root.querySelector('[data-panel-error]')).not.toBeNull()
+    })
+    expect(textOf()).toContain('One')
+    expect(svgs()).toHaveLength(1)
+    // Fixing it clears the strip and draws the new text.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    diagramPanelHost.follow(FIRST.replace('One', 'Fixed'), owner, false)
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(300)
+    vi.useRealTimers()
+    await vi.waitFor(() => {
+      expect(textOf()).toContain('Fixed')
+    })
+    expect(root.querySelector('[data-panel-error]')).toBeNull()
+  })
+
+  it('moves by its header and stays inside the window, and remembers where it was left (ISC-1000)', async () => {
+    await start()
+    await openOn(FIRST)
+    const header = root.querySelector<HTMLElement>('[data-panel-header]')
+    if (header === null) throw new Error('no header')
+    const before = panel()
+    const x = Number.parseFloat(before?.style.left ?? '')
+    const y = Number.parseFloat(before?.style.top ?? '')
+    mouse(header, 'mousedown', 500, 500)
+    mouse(window, 'mousemove', 460, 470)
+    await nextTick()
+    expect(Number.parseFloat(panel()?.style.left ?? '')).toBe(x - 40)
+    expect(Number.parseFloat(panel()?.style.top ?? '')).toBe(y - 30)
+    mouse(window, 'mousemove', -9000, -9000)
+    await nextTick()
+    expect(panel()?.style.left).toBe('0px')
+    expect(panel()?.style.top).toBe('0px')
+    mouse(window, 'mouseup', -9000, -9000)
+    expect(panelRect.value).toMatchObject({ x: 0, y: 0 })
+    // Closed and opened again: it is where it was left, at the size it had.
+    closePanel()
+    await nextTick()
+    expect(panel()).toBeNull()
+    diagramPanelHost.open(SECOND, 'expand', null)
+    await nextTick()
+    expect(panel()?.style.left).toBe('0px')
+    expect(panel()?.style.top).toBe('0px')
+  })
+
+  it('resizes from an edge and a corner, and not below its minimum (ISC-1000)', async () => {
+    await start()
+    setPanelRect({ x: 100, y: 100, width: 400, height: 300 })
+    await openOn(FIRST)
+    const edge = (name: string): HTMLElement => {
+      const found = root.querySelector<HTMLElement>(`[data-panel-edge="${name}"]`)
+      if (found === null) throw new Error(`no ${name}`)
+      return found
+    }
+    mouse(edge('e'), 'mousedown', 500, 200)
+    mouse(window, 'mousemove', 560, 200)
+    mouse(window, 'mouseup', 560, 200)
+    await nextTick()
+    expect(panel()?.style.width).toBe('460px')
+    expect(panel()?.style.left).toBe('100px')
+    mouse(edge('nw'), 'mousedown', 100, 100)
+    mouse(window, 'mousemove', 140, 130)
+    mouse(window, 'mouseup', 140, 130)
+    await nextTick()
+    expect(panel()?.style.left).toBe('140px')
+    expect(panel()?.style.top).toBe('130px')
+    expect(panel()?.style.width).toBe('420px')
+    expect(panel()?.style.height).toBe('270px')
+    mouse(edge('se'), 'mousedown', 560, 400)
+    mouse(window, 'mousemove', -9000, -9000)
+    mouse(window, 'mouseup', -9000, -9000)
+    await nextTick()
+    expect(panel()?.style.width).toBe('240px')
+    expect(panel()?.style.height).toBe('160px')
+    expect(panelRect.value).toMatchObject({ x: 140, y: 130, width: 240, height: 160 })
+  })
+
+  it('reads a place saved for a larger window as one inside this window', async () => {
+    await start()
+    restorePanelRect({ x: 5000, y: 5000, width: 400, height: 300 })
+    await openOn(FIRST)
+    expect(Number.parseFloat(panel()?.style.left ?? '') + 400).toBeLessThanOrEqual(
+      window.innerWidth,
+    )
+    expect(Number.parseFloat(panel()?.style.top ?? '') + 300).toBeLessThanOrEqual(
+      window.innerHeight,
+    )
+  })
+
+  it('zooms with the plain wheel about the pointer, and leaves Ctrl+wheel to the app (ISC-1001)', async () => {
+    await start()
+    await openOn(FIRST)
+    const view = viewportOf()
+    const transform = (): string => frontHost().style.transform
+    const wheel = (ctrl: boolean): WheelEvent => {
+      const event = new WheelEvent('wheel', {
+        bubbles: true,
+        cancelable: true,
+        deltaY: -200,
+        ctrlKey: ctrl,
+        clientX: 200,
+        clientY: 150,
+      })
+      view.dispatchEvent(event)
+      return event
+    }
+    // jsdom puts the viewport at (0, 0).
+    expect(transform()).toBe('translate(0px, 50px) scale(1)')
+    const ctrl = wheel(true)
+    expect(ctrl.defaultPrevented).toBe(false)
+    expect(transform()).toBe('translate(0px, 50px) scale(1)')
+    const plain = wheel(false)
+    expect(plain.defaultPrevented).toBe(true)
+    await nextTick()
+    const match = /translate\(([-\d.e]+)px, ([-\d.e]+)px\) scale\(([-\d.e]+)\)/.exec(transform())
+    const scale = Number(match?.[3])
+    expect(scale).toBeGreaterThan(1)
+    // The point under the pointer stays over the same spot of the drawing.
+    expect((200 - Number(match?.[1])) / scale).toBeCloseTo(200, 3)
+    expect((150 - Number(match?.[2])) / scale).toBeCloseTo(100, 3)
+  })
+
+  it('pans with a drag once zoomed, and a double click goes back to the fitted view (ISC-1001)', async () => {
+    await start()
+    await openOn(FIRST)
+    const view = viewportOf()
+    view.dispatchEvent(
+      new WheelEvent('wheel', {
+        bubbles: true,
+        cancelable: true,
+        deltaY: -400,
+        clientX: 200,
+        clientY: 150,
+      }),
+    )
+    const read = (): { x: number; y: number; scale: number } => {
+      const match = /translate\(([-\d.e]+)px, ([-\d.e]+)px\) scale\(([-\d.e]+)\)/.exec(
+        frontHost().style.transform,
+      )
+      return { x: Number(match?.[1]), y: Number(match?.[2]), scale: Number(match?.[3]) }
+    }
+    await nextTick()
+    const zoomed = read()
+    expect(zoomed.scale).toBeGreaterThan(1)
+    mouse(view, 'mousedown', 200, 150)
+    mouse(window, 'mousemove', 190, 140)
+    await nextTick()
+    const moved = read()
+    expect(moved.x).toBeCloseTo(zoomed.x - 10, 6)
+    expect(moved.y).toBeCloseTo(zoomed.y - 10, 6)
+    // A move that arrives with no button down ends the drag.
+    mouse(window, 'mousemove', 100, 100, 0)
+    mouse(window, 'mousemove', 50, 50)
+    await nextTick()
+    expect(read()).toEqual(moved)
+    view.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect(frontHost().style.transform).toBe('translate(0px, 50px) scale(1)')
+  })
+
+  it('takes no focus when it opens, redraws, moves, resizes or is pressed (ISC-1006)', async () => {
+    await start()
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
+    await mountPanel()
+    diagramPanelHost.follow(FIRST, owner, true)
+    await vi.waitFor(() => {
+      expect(svgs()).toHaveLength(1)
+    })
+    expect(document.activeElement).toBe(input)
+    const header = root.querySelector<HTMLElement>('[data-panel-header]')
+    const down = mouse(header ?? root, 'mousedown', 300, 300)
+    // The press is not allowed to move the focus: its default is prevented, on the header and on the body.
+    expect(down.defaultPrevented).toBe(true)
+    mouse(window, 'mouseup', 300, 300)
+    expect(mouse(viewportOf(), 'mousedown', 300, 300).defaultPrevented).toBe(true)
+    mouse(window, 'mouseup', 300, 300)
+    expect(
+      mouse(root.querySelector('[data-panel-edge="se"]') ?? root, 'mousedown', 1, 1)
+        .defaultPrevented,
+    ).toBe(true)
+    mouse(window, 'mouseup', 1, 1)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    diagramPanelHost.follow(FIRST.replace('One', 'Uno'), owner, false)
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(300)
+    vi.useRealTimers()
+    await vi.waitFor(() => {
+      expect(textOf()).toContain('Uno')
+    })
+    expect(document.activeElement).toBe(input)
+    input.remove()
+  })
+
+  it('closes with its close button: a live panel writes false, an expanded one leaves the setting', async () => {
+    await start()
+    await mountPanel()
+    const close = (): void => {
+      root
+        .querySelector<HTMLElement>('[data-panel-close]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    }
+    diagramPanelHost.open(FIRST, 'expand', null)
+    await nextTick()
+    close()
+    await nextTick()
+    expect(panel()).toBeNull()
+    expect(settings.editor.mermaidLivePreview).toBe(true)
+    diagramPanelHost.follow(FIRST, owner, true)
+    await nextTick()
+    close()
+    await vi.waitFor(() => {
+      expect(settings.editor.mermaidLivePreview).toBe(false)
+    })
+    expect(panel()).toBeNull()
+  })
+})

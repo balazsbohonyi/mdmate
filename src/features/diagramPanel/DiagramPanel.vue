@@ -1,0 +1,462 @@
+<script setup lang="ts">
+import { X } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import HoverHint from '@/components/HoverHint.vue'
+import { Button } from '@/components/ui/button'
+import { DIAGRAM_FONT_VARIABLES, drawDiagram } from '@/editor/diagram'
+import {
+  clampRect,
+  firstPlace,
+  moveRect,
+  resizeRect,
+  type Bounds,
+  type PanelArea,
+  type PanelEdge,
+  type PanelRect,
+} from './geometry'
+import {
+  clampPlacement,
+  fitPlacement,
+  isFitted,
+  panPlacement,
+  wheelFactor,
+  zoomPlacement,
+  type Placement,
+  type Size,
+} from './placement'
+import { panelRect, setPanelRect } from './rect'
+import { closePanel, panelShown } from './store'
+
+/**
+ * The preview panel (P9.2-T9): one diagram in a window of its own inside the main window, with a
+ * header to move it by, edges and corners to resize it from, the wheel to zoom it about the pointer
+ * and a drag to pan it. It never takes the focus (a press on it is not allowed to move it), so typing
+ * stays in the editor, and it keeps the last good drawing while the text is wrong.
+ */
+
+/** How long after the last change of the text the diagram is drawn again, in ms. */
+const REDRAW_MS = 200
+const EDGES: readonly PanelEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
+
+const shown = panelShown
+const open = computed(() => shown.value !== null)
+
+const rect = ref<PanelRect>({ x: 0, y: 0, width: 0, height: 0 })
+const transform = ref('')
+const error = ref<string | null>(null)
+const drawn = ref(false)
+/** Which of the two hosts shows the drawing; Pele draws the next one in the other and they swap. */
+const front = ref<0 | 1>(0)
+const gesture = ref<'move' | 'resize' | 'pan' | null>(null)
+
+const viewport = useTemplateRef<HTMLElement>('viewport')
+const hosts = [useTemplateRef<HTMLElement>('hostA'), useTemplateRef<HTMLElement>('hostB')] as const
+const mounted: ({ destroy(): void } | null)[] = [null, null]
+
+/** Null is the fitted placement; it follows the size of the viewport and of the drawing. */
+let placement: Placement | null = null
+let wanted: string | null = null
+let drawing = false
+let timer: ReturnType<typeof setTimeout> | undefined
+let gone = false
+
+/** The window under its title bar and over its status bar, so the panel cannot cover the window's own buttons. */
+function boundsOf(): Bounds {
+  const middle = document.querySelector('main')?.getBoundingClientRect()
+  const usable = middle !== undefined && middle.height > 0
+  return {
+    left: 0,
+    top: usable ? middle.top : 0,
+    right: window.innerWidth,
+    bottom: usable ? middle.bottom : window.innerHeight,
+  }
+}
+
+/** The bottom right of the pane that holds the view the panel follows, or of the editor area. */
+function areaOf(owner: object | null): PanelArea {
+  const dom = (owner as { dom?: unknown } | null)?.dom
+  const box =
+    dom instanceof HTMLElement
+      ? dom.getBoundingClientRect()
+      : (document.querySelector('main')?.getBoundingClientRect() ?? null)
+  return box === null || box.width === 0
+    ? boundsOf()
+    : { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
+}
+
+/** Where the panel is: where it was left, kept inside the window, or the first place. */
+function place(owner: object | null): void {
+  const saved = panelRect.value
+  rect.value = saved === null ? firstPlace(areaOf(owner), boundsOf()) : clampRect(saved, boundsOf())
+}
+
+function sizes(): { viewport: Size; content: Size } | null {
+  const view = viewport.value
+  const host = hosts[front.value].value
+  if (view === null || host === null) return null
+  const content = { width: host.offsetWidth, height: host.offsetHeight }
+  const box = { width: view.clientWidth, height: view.clientHeight }
+  if (box.width === 0 || box.height === 0 || content.width === 0 || content.height === 0)
+    return null
+  return { viewport: box, content }
+}
+
+/** Puts the drawing where its placement says, after the viewport or the drawing changed size. */
+function layout(): void {
+  const found = sizes()
+  if (found === null) return
+  const fit = fitPlacement(found.viewport, found.content)
+  let now = fit
+  if (placement !== null) {
+    now = clampPlacement(placement, found.viewport, found.content, fit)
+    if (isFitted(now, fit)) placement = null
+    else placement = now
+  }
+  transform.value = `translate(${String(now.x)}px, ${String(now.y)}px) scale(${String(now.scale)})`
+}
+
+/** Applies a new placement made from the current one. */
+function change(
+  make: (now: Placement, found: NonNullable<ReturnType<typeof sizes>>, fit: Placement) => Placement,
+): void {
+  const found = sizes()
+  if (found === null) return
+  const fit = fitPlacement(found.viewport, found.content)
+  placement = make(placement ?? fit, found, fit)
+  layout()
+}
+
+function onWheel(event: WheelEvent): void {
+  // Ctrl+wheel is the app's zoom (`workbench/zoomWheel.ts`).
+  if (event.ctrlKey) return
+  event.preventDefault()
+  const box = viewport.value?.getBoundingClientRect()
+  if (box === undefined) return
+  const factor = wheelFactor(event.deltaY, event.deltaMode)
+  change((now, found, fit) =>
+    zoomPlacement(
+      now,
+      factor,
+      event.clientX - box.left,
+      event.clientY - box.top,
+      found.viewport,
+      found.content,
+      fit,
+    ),
+  )
+}
+
+/** Runs a drag: `move` for every mouse move, until the button is up. */
+function drag(
+  kind: 'move' | 'resize' | 'pan',
+  event: MouseEvent,
+  move: (dx: number, dy: number) => void,
+  done?: () => void,
+): void {
+  if (event.button !== 0) return
+  event.preventDefault()
+  const startX = event.clientX
+  const startY = event.clientY
+  gesture.value = kind
+  const finish = (): void => {
+    window.removeEventListener('mousemove', onMove)
+    window.removeEventListener('mouseup', finish)
+    gesture.value = null
+    done?.()
+  }
+  const onMove = (next: MouseEvent): void => {
+    // A release outside the window never reaches us as a mouseup.
+    if (next.buttons === 0) {
+      finish()
+      return
+    }
+    move(next.clientX - startX, next.clientY - startY)
+  }
+  window.addEventListener('mousemove', onMove)
+  window.addEventListener('mouseup', finish)
+}
+
+function startMove(event: MouseEvent): void {
+  const start = rect.value
+  drag(
+    'move',
+    event,
+    (dx, dy) => {
+      rect.value = moveRect(start, dx, dy, boundsOf())
+    },
+    () => {
+      setPanelRect(rect.value)
+    },
+  )
+}
+
+function startResize(edge: PanelEdge, event: MouseEvent): void {
+  const start = rect.value
+  drag(
+    'resize',
+    event,
+    (dx, dy) => {
+      rect.value = resizeRect(start, edge, dx, dy, boundsOf())
+    },
+    () => {
+      setPanelRect(rect.value)
+    },
+  )
+}
+
+function startPan(event: MouseEvent): void {
+  const found = sizes()
+  if (found === null) return
+  const start = placement ?? fitPlacement(found.viewport, found.content)
+  drag('pan', event, (dx, dy) => {
+    const now = sizes()
+    if (now === null) return
+    const fit = fitPlacement(now.viewport, now.content)
+    placement = panPlacement(start, dx, dy, now.viewport, now.content, fit)
+    layout()
+  })
+}
+
+function resetView(): void {
+  placement = null
+  layout()
+}
+
+/** The window got smaller: the panel stays inside it. */
+function keepInside(): void {
+  if (open.value) rect.value = clampRect(rect.value, boundsOf())
+}
+
+/** Draws every text that was asked for, one at a time, newest last; a drawing that fails changes nothing. */
+async function drawWanted(): Promise<void> {
+  if (drawing) return
+  drawing = true
+  try {
+    while (wanted !== null && !gone) {
+      const code = wanted
+      wanted = null
+      const back = front.value === 0 ? 1 : 0
+      const host = hosts[back].value
+      if (host === null) return
+      const outcome = await drawDiagram(host, code)
+      if (gone || !open.value) {
+        if (outcome.state === 'drawn') outcome.mounted.destroy()
+        return
+      }
+      if (outcome.state === 'drawn') {
+        const old = front.value
+        mounted[old]?.destroy()
+        mounted[old] = null
+        hosts[old].value?.replaceChildren()
+        mounted[back] = outcome.mounted
+        front.value = back
+        error.value = null
+        drawn.value = true
+        await nextTick()
+        layout()
+      } else {
+        error.value =
+          outcome.state === 'unsupported' ? 'This diagram type is not supported.' : outcome.message
+      }
+    }
+  } finally {
+    drawing = false
+  }
+}
+
+function ask(code: string, at: number | 'now'): void {
+  wanted = code
+  clearTimeout(timer)
+  if (at === 'now') void drawWanted()
+  else timer = setTimeout(() => void drawWanted(), at)
+}
+
+/** Forgets the drawings, as the panel is shown on another diagram or closed. */
+function clear(): void {
+  clearTimeout(timer)
+  wanted = null
+  for (const index of [0, 1] as const) {
+    mounted[index]?.destroy()
+    mounted[index] = null
+    hosts[index].value?.replaceChildren()
+  }
+  error.value = null
+  drawn.value = false
+  placement = null
+  transform.value = ''
+}
+
+// A new diagram is drawn at once and from the fitted view; an edit of the one shown, after the last key.
+watch(
+  shown,
+  (now, before) => {
+    if (now === null) {
+      clear()
+      return
+    }
+    if (before?.entry !== now.entry) {
+      clear()
+      place(now.owner)
+      ask(now.code, 'now')
+    } else if (now.code !== before.code) {
+      ask(now.code, REDRAW_MS)
+    }
+  },
+  { flush: 'post' },
+)
+
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  window.addEventListener('resize', keepInside)
+  if (typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(layout)
+  }
+})
+watch(
+  () => [viewport.value, hosts[0].value, hosts[1].value],
+  (elements) => {
+    observer?.disconnect()
+    for (const element of elements) if (element !== null) observer?.observe(element)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => {
+  gone = true
+  window.removeEventListener('resize', keepInside)
+  observer?.disconnect()
+  clear()
+})
+
+const style = computed(() => ({
+  left: `${String(rect.value.x)}px`,
+  top: `${String(rect.value.y)}px`,
+  width: `${String(rect.value.width)}px`,
+  height: `${String(rect.value.height)}px`,
+}))
+const edgeClasses: Record<PanelEdge, string> = {
+  n: 'left-2 right-2 top-0 h-1.5 cursor-ns-resize',
+  s: 'bottom-0 left-2 right-2 h-1.5 cursor-ns-resize',
+  e: 'bottom-2 right-0 top-2 w-1.5 cursor-ew-resize',
+  w: 'bottom-2 left-0 top-2 w-1.5 cursor-ew-resize',
+  ne: 'right-0 top-0 size-2.5 cursor-nesw-resize',
+  nw: 'left-0 top-0 size-2.5 cursor-nwse-resize',
+  se: 'bottom-0 right-0 size-2.5 cursor-nwse-resize',
+  sw: 'bottom-0 left-0 size-2.5 cursor-nesw-resize',
+}
+</script>
+
+<template>
+  <section
+    v-if="open"
+    data-diagram-panel
+    :data-origin="shown?.origin"
+    :data-gesture="gesture ?? undefined"
+    role="dialog"
+    aria-label="Diagram preview"
+    class="fixed z-40 flex flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg"
+    :style="style"
+    @mousedown.prevent
+  >
+    <header
+      data-panel-header
+      class="flex h-8 shrink-0 cursor-grab items-center justify-between border-b border-border bg-muted pr-1 pl-3 text-chrome text-muted-foreground select-none active:cursor-grabbing"
+      @mousedown="startMove"
+    >
+      <span>Diagram preview</span>
+      <HoverHint text="Close">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Close the preview"
+          data-panel-close
+          @mousedown.stop
+          @click="closePanel"
+        >
+          <X />
+        </Button>
+      </HoverHint>
+    </header>
+    <div
+      ref="viewport"
+      data-panel-viewport
+      :style="DIAGRAM_FONT_VARIABLES"
+      class="diagram-panel-viewport relative min-h-0 flex-1 cursor-grab overflow-hidden active:cursor-grabbing"
+      @wheel="onWheel"
+      @mousedown="startPan"
+      @dblclick="resetView"
+    >
+      <div
+        ref="hostA"
+        data-panel-host
+        class="diagram-panel-host absolute top-0 left-0 w-full origin-top-left"
+        :class="{ invisible: front !== 0 }"
+        :style="front === 0 ? { transform } : undefined"
+      />
+      <div
+        ref="hostB"
+        data-panel-host
+        class="diagram-panel-host absolute top-0 left-0 w-full origin-top-left"
+        :class="{ invisible: front !== 1 }"
+        :style="front === 1 ? { transform } : undefined"
+      />
+      <p
+        v-if="!drawn && error === null"
+        class="absolute inset-0 flex items-center justify-center text-chrome text-muted-foreground"
+      >
+        Drawing…
+      </p>
+    </div>
+    <p
+      v-if="error !== null"
+      data-panel-error
+      role="status"
+      class="shrink-0 border-t border-border bg-destructive/10 px-3 py-1.5 text-chrome text-destructive"
+    >
+      {{ error }}
+    </p>
+    <div
+      v-for="edge in EDGES"
+      :key="edge"
+      :data-panel-edge="edge"
+      class="absolute z-10"
+      :class="edgeClasses[edge]"
+      @mousedown="startResize(edge, $event)"
+    />
+  </section>
+</template>
+
+<style scoped>
+/*
+ * Pele colours a diagram from these variables, which come from the theme's tokens, as they do for a
+ * diagram in the page (`blocks/theme.ts`): a theme change re-skins a drawing with no redraw.
+ */
+.diagram-panel-viewport {
+  --pele-bg: var(--syntax-code-background);
+  --pele-fg: var(--foreground);
+  --pele-muted: var(--muted-foreground);
+  --pele-line: var(--muted-foreground);
+  --pele-surface: var(--card);
+  --pele-surface-alt: var(--muted);
+  --pele-border: var(--border);
+  --pele-accent: var(--primary);
+  --pele-error: var(--destructive);
+  --pele-critical: var(--destructive);
+  --pele-radius: var(--radius);
+  --pele-series-1: var(--diagram-series-1);
+  --pele-series-2: var(--diagram-series-2);
+  --pele-series-3: var(--diagram-series-3);
+  --pele-series-4: var(--diagram-series-4);
+  --pele-series-5: var(--diagram-series-5);
+  --pele-series-6: var(--diagram-series-6);
+  --pele-series-7: var(--diagram-series-7);
+  --pele-series-8: var(--diagram-series-8);
+  background-color: var(--syntax-code-background);
+  color: var(--foreground);
+  font-family: var(--pele-font);
+}
+.diagram-panel-host :deep(svg) {
+  display: block;
+  margin: 0 auto;
+}
+</style>

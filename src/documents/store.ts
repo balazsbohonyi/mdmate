@@ -1,6 +1,7 @@
 import { computed, nextTick, shallowRef, watch } from 'vue'
 import { uniformEndings, type Endings } from '@/lib/endings'
 import { bumpImageEpoch, refreshPictures } from '@/editor/livePreview/blocks'
+import type { DiagramPanelHost } from '@/editor/livePreview/blocks/diagramPanel'
 import { refreshFullWidth } from '@/editor/documentWidth'
 import { refreshSourceLanguages } from '@/editor/sourceLanguage'
 import { getHost, type OpenedFile, type SaveAsHint } from '@/platform'
@@ -230,6 +231,16 @@ export function provideImageBoundary(find: (path: string) => string | null): voi
   imageBoundaryOf = find
 }
 
+/**
+ * What the preview panel does for a document's views. The panel's own module imports the settings,
+ * which import this store, so it hands itself over (`provideDiagramPanel`); until then the panel is not
+ * there.
+ */
+let diagramPanelHost: DiagramPanelHost | undefined
+export function provideDiagramPanel(host: DiagramPanelHost): void {
+  diagramPanelHost = host
+}
+
 function documentOptions(
   id: number,
   host: Awaited<ReturnType<typeof getHost>>,
@@ -244,6 +255,7 @@ function documentOptions(
     checkLinks: (hrefs) => host.checkLinks(id, hrefs),
     scanOutline: (request) => host.outlineScan(request),
     copyText: (text) => host.writeClipboard(text),
+    ...(diagramPanelHost === undefined ? {} : { diagramPanel: diagramPanelHost }),
     saveImage: async (bytes, stamp) => (await host.savePastedImage(id, bytes, stamp)).link,
     dropImage: async (path, stamp) => (await host.dropImage(id, path, stamp)).link,
     notify: (message, level) => {

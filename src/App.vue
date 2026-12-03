@@ -2,7 +2,8 @@
 import { onMounted } from 'vue'
 import { prepareRestoredTabs } from '@/documents/prepare'
 import { beginJournal, restoreOnStart } from '@/documents/session'
-import { watchDisk } from '@/documents/store'
+import { provideDiagramPanel, watchDisk } from '@/documents/store'
+import { diagramPanelHost } from '@/features/diagramPanel/store'
 import { installFileDrop } from '@/features/drop'
 import { loadFontPresets, watchFontPresetsFolder } from '@/features/fontPresets/store'
 import { loadKeybindings, watchKeybindingsFile } from '@/features/keybindings/store'
@@ -23,6 +24,9 @@ function afterPaint(): Promise<void> {
     })
   })
 }
+
+// Before any document is made, so every view has its preview panel.
+provideDiagramPanel(diagramPanelHost)
 
 onMounted(async () => {
   const host = await getHost()
