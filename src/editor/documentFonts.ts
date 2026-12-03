@@ -149,7 +149,8 @@ export function refreshDocumentFonts(): void {
   for (const view of views) view.requestMeasure()
   // Diagrams measured their labels with the old fonts. They are drawn again once the new ones are in:
   // the page asks for a font when text first uses it, in the frame after the properties changed.
-  const fonts = (document as { fonts?: FontFaceSet }).fonts
+  const fonts =
+    typeof document === 'undefined' ? undefined : (document as { fonts?: FontFaceSet }).fonts
   if (fonts === undefined) redrawDiagrams()
   else requestAnimationFrame(() => void fonts.ready.then(redrawDiagrams, redrawDiagrams))
 }
