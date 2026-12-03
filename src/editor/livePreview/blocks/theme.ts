@@ -122,6 +122,22 @@ export const blockTheme = EditorView.baseTheme({
   },
   // A diagram is never drawn larger than it is; one wider than the column shrinks to fit it.
   '.cm-md-diagram': { display: 'flex', justifyContent: 'center', overflow: 'hidden' },
+  // The figure is as wide as the drawing (so its outline and resize handle sit on the drawing) and
+  // centred in the box; while the drawing is pending, or failed, it is the whole width.
+  '.cm-md-diagram-figure': {
+    position: 'relative',
+    width: 'fit-content',
+    maxWidth: '100%',
+    margin: '0 auto',
+  },
+  '.cm-md-diagram-pending .cm-md-diagram-figure, .cm-md-diagram-failed .cm-md-diagram-figure': {
+    width: 'auto',
+  },
+  // A selected diagram: the outline and, once it is drawn, the handle, in --handle-active like an image.
+  '.cm-md-mermaid-selected .cm-md-diagram-figure': {
+    outline: '2px solid var(--handle-active)',
+    outlineOffset: '1px',
+  },
   '.cm-md-diagram > svg': { display: 'block', maxWidth: '100%', height: 'auto' },
   '.cm-md-diagram-message': {
     whiteSpace: 'pre-wrap',

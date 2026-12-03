@@ -8,12 +8,18 @@
  * drawing for shows its source with a note. The size a diagram came to is remembered by its text,
  * so a rebuilt widget starts at the height it will have and the page does not jump.
  *
- * A press puts the caret in the source (the first line of the diagram), which a selection that
- * touches the block then shows. The native `title` is never used.
+ * A press selects the diagram, as for an image (`imageSelect.ts`): it stays drawn, outlined and with
+ * a resize handle, and the keys act on it. A double press, Enter or an arrow key puts the caret in
+ * the source (the first line of the diagram), which a selection that touches the block shows. A
+ * `width=N` word in the fence's info string sets how wide the drawing is. The native `title` is
+ * never used.
  */
 import { WidgetType, type EditorView } from '@codemirror/view'
 import { drawDiagram } from '../../diagram'
 import { box } from '../box'
+import { createDiagramHandle, drawnSvg } from './diagramHandle'
+import { cancelDrag } from './imageHandle'
+import { reveal, selectImage } from './imageSelect'
 import type { MermaidItem } from './scan'
 import { BlockWidget } from './widgets'
 
@@ -36,9 +42,13 @@ interface Size {
 /** The size each diagram text came to, newest last. */
 const sizes = new Map<string, Size>()
 
-/** A diagram in a list item has a narrower column than one outside, so it may draw to another height. */
+/**
+ * A diagram in a list item has a narrower column than one outside, so it may draw to another
+ * height, and one with a width of its own draws to a height of its own.
+ */
 function sizeKey(item: MermaidItem): string {
-  return `${item.shift + item.indent === '' ? 'top' : 'list'}\n${item.code}`
+  const place = item.shift + item.indent === '' ? 'top' : 'list'
+  return `${place}\n${String(item.width ?? '')}\n${item.code}`
 }
 
 function rememberSize(key: string, size: Size): void {
@@ -55,16 +65,25 @@ function rememberSize(key: string, size: Size): void {
 interface Life {
   gone: boolean
   mounted: { destroy(): void } | null
+  /** The fence's text, which says whether a new widget may reuse this element. */
+  readonly source: string
+  /** Shows or hides the selection (outline and handle) with no redraw. */
+  select(selected: boolean): void
+  /** Whether the diagram is selected now. */
+  selected: boolean
 }
 const lives = new WeakMap<HTMLElement, Life>()
 
 export class MermaidWidget extends BlockWidget {
   readonly kind = 'mermaid'
   readonly item: MermaidItem
+  /** True while the diagram is the selected one (`imageSelect.ts`). */
+  readonly selected: boolean
 
-  constructor(item: MermaidItem) {
+  constructor(item: MermaidItem, selected = false) {
     super()
     this.item = item
+    this.selected = selected
   }
 
   override eq(other: WidgetType): boolean {
@@ -73,8 +92,17 @@ export class MermaidWidget extends BlockWidget {
       other.item.source === this.item.source &&
       other.item.indent === this.item.indent &&
       other.item.shift === this.item.shift &&
-      other.item.listEnd === this.item.listEnd
+      other.item.listEnd === this.item.listEnd &&
+      other.selected === this.selected
     )
+  }
+
+  /** A change of selection alone is shown on the drawing that is there, which is not drawn again. */
+  override updateDOM(dom: HTMLElement): boolean {
+    const life = lives.get(dom)
+    if (life?.source !== this.item.source) return false
+    life.select(this.selected)
+    return true
   }
 
   override get estimatedHeight(): number {
@@ -96,17 +124,38 @@ export class MermaidWidget extends BlockWidget {
       gap.textContent = indent
       shell.append(gap)
     }
+    if (this.selected) shell.classList.add('cm-md-mermaid-selected')
     const frame = document.createElement('div')
     frame.className = `${box.whole} ${box.kind('mermaid')} cm-md-diagram-pending`
+    // The figure is as wide as the drawing, so the selection's outline and handle sit on it.
+    const figure = document.createElement('div')
+    figure.className = 'cm-md-diagram-figure'
     const host = document.createElement('div')
     host.className = 'cm-md-diagram'
     // The height the drawing will have, so the block does not jump when it arrives.
     const known = sizes.get(sizeKey(item))
     host.style.minHeight = `${known === undefined ? DIAGRAM_HEIGHT - FRAME_CHROME : known.host}px`
-    frame.append(host)
+    figure.append(host)
+    frame.append(figure)
     shell.append(frame)
 
-    const life: Life = { gone: false, mounted: null }
+    const life: Life = {
+      gone: false,
+      mounted: null,
+      source: item.source,
+      selected: this.selected,
+      select: (selected) => {
+        life.selected = selected
+        shell.classList.toggle('cm-md-mermaid-selected', selected)
+        const handle = figure.querySelector('.cm-md-image-handle')
+        if (!selected) {
+          cancelDrag(shell)
+          handle?.remove()
+        } else if (life.mounted !== null && handle === null) {
+          figure.append(createDiagramHandle(view, shell, frame, host, item))
+        }
+      },
+    }
     lives.set(shell, life)
     drawDiagram(host, item.code).then(
       (outcome) => {
@@ -118,6 +167,9 @@ export class MermaidWidget extends BlockWidget {
         host.style.minHeight = ''
         if (outcome.state === 'drawn') {
           life.mounted = outcome.mounted
+          const svg = drawnSvg(host)
+          if (svg !== null && item.width !== null) svg.style.width = `${String(item.width)}px`
+          life.select(life.selected)
         } else {
           frame.classList.add('cm-md-diagram-failed')
           if (outcome.state === 'unsupported')
@@ -149,7 +201,10 @@ export class MermaidWidget extends BlockWidget {
       // Where the widget is now: its element can outlive edits that moved it.
       const start = view.posAtDOM(shell)
       event.preventDefault()
-      view.dispatch({ selection: { anchor: start + item.inside }, scrollIntoView: true })
+      // The second press of a double click shows the source; the first has selected the diagram.
+      if (event.detail >= 2) reveal(view, start + item.inside)
+      else
+        view.dispatch({ effects: selectImage.of({ from: start, to: start + item.source.length }) })
       view.focus()
     })
     return shell
@@ -159,6 +214,7 @@ export class MermaidWidget extends BlockWidget {
     const life = lives.get(dom)
     if (life === undefined) return
     life.gone = true
+    cancelDrag(dom)
     life.mounted?.destroy()
     lives.delete(dom)
   }

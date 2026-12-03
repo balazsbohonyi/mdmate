@@ -1,0 +1,89 @@
+/**
+ * The resize handle of a selected diagram (P9.2-T6), the image handle's drag with a diagram's
+ * parts: it measures and sets the width of the drawn `<svg>`, and a release writes `width=N` into
+ * the fence's info string (`commitDiagramWidth`) as one step of history, keeping the diagram
+ * selected. A diagram is centred in its box, so it grows by twice the pointer's travel to keep the
+ * handle under the pointer.
+ */
+import { isolateHistory } from '@codemirror/commands'
+import type { EditorView } from '@codemirror/view'
+import { infoWidthEdit, isNoEdit, MIN_DIAGRAM_WIDTH } from './diagramEdit'
+import { resizeHandle } from './imageHandle'
+import { selectImage } from './imageSelect'
+import type { MermaidItem } from './scan'
+
+/** The drawn diagram inside the host, if there is one. */
+export function drawnSvg(host: HTMLElement): SVGElement | null {
+  const first = host.firstElementChild
+  return first instanceof SVGElement ? first : null
+}
+
+/** The room a diagram has inside its box: the box's width less its padding and border. */
+function roomOf(frame: HTMLElement): number {
+  const style = getComputedStyle(frame)
+  const around =
+    (Number.parseFloat(style.paddingLeft) || 0) +
+    (Number.parseFloat(style.paddingRight) || 0) +
+    (Number.parseFloat(style.borderLeftWidth) || 0) +
+    (Number.parseFloat(style.borderRightWidth) || 0)
+  return frame.getBoundingClientRect().width - around
+}
+
+/** Writes `width` into the info string of the fence whose widget element is `shell`. */
+export function commitDiagramWidth(
+  view: EditorView,
+  shell: HTMLElement,
+  item: MermaidItem,
+  width: number,
+): boolean {
+  const start = view.posAtDOM(shell)
+  const state = view.state
+  const end = start + item.source.length
+  // The text is not what the widget was drawn from: it changed since, so this is no longer its fence.
+  if (end > state.doc.length || state.doc.sliceString(start, end) !== item.source) return false
+  const info = state.doc.sliceString(start + item.infoFrom, start + item.infoTo)
+  const edit = infoWidthEdit(info, width)
+  if (edit === null || isNoEdit(edit)) return false
+  const at = start + item.infoFrom
+  view.dispatch({
+    changes: { from: at + edit.from, to: at + edit.to, insert: edit.insert },
+    effects: selectImage.of({
+      from: start,
+      to: end + edit.insert.length - (edit.to - edit.from),
+    }),
+    annotations: isolateHistory.of('full'),
+    userEvent: 'input.diagram.resize',
+  })
+  return true
+}
+
+/** Builds the handle for the diagram in `host`, inside `frame`, of the widget element `shell`. */
+export function createDiagramHandle(
+  view: EditorView,
+  shell: HTMLElement,
+  frame: HTMLElement,
+  host: HTMLElement,
+  item: MermaidItem,
+): HTMLElement {
+  let was = ''
+  return resizeHandle(view, 'Resize diagram', {
+    wrap: shell,
+    measure: () => {
+      const svg = drawnSvg(host)
+      was = svg?.style.width ?? ''
+      return (svg ?? host).getBoundingClientRect().width
+    },
+    min: MIN_DIAGRAM_WIDTH,
+    limit: () => roomOf(frame),
+    growth: 2,
+    show: (width) => {
+      const svg = drawnSvg(host)
+      if (svg !== null) svg.style.width = `${String(width)}px`
+    },
+    restore: () => {
+      const svg = drawnSvg(host)
+      if (svg !== null) svg.style.width = was
+    },
+    commit: (width) => commitDiagramWidth(view, shell, item, width),
+  })
+}

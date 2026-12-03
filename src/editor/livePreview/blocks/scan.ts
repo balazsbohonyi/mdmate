@@ -19,6 +19,7 @@ import {
   quotePrefix,
 } from '../listLayout'
 import { imageContext, resolveImageAddress, type ImageAddress } from './image'
+import { infoWidth } from './diagramEdit'
 import { parseImgTag } from './imageTag'
 
 type Tree = ReturnType<typeof syntaxTree>
@@ -155,6 +156,11 @@ export interface MermaidItem {
   readonly shift: string
   /** True when a list ends with this block and other content follows directly. */
   readonly listEnd: boolean
+  /** The width in pixels the fence's info string asks for (`width=480`), or null for the natural size. */
+  readonly width: number | null
+  /** Where the info string is, as offsets from `from`: a fence with none has `infoFrom === infoTo`, after the marks. */
+  readonly infoFrom: number
+  readonly infoTo: number
 }
 
 export type BlockItem = TableItem | ImageItem | FrontmatterItem | MathBlockItem | MermaidItem
@@ -469,6 +475,9 @@ function mermaidItem(state: EditorState, node: SyntaxNode, nested: boolean): Mer
   if (code.trim() === '') return null
   const item = nested ? itemOf(node.parent) : null
   const list = nested ? outermostList(node) : null
+  const info = node.getChild('CodeInfo')
+  const infoFrom = info === null ? open.to : info.from
+  const infoTo = info === null ? open.to : info.to
   return {
     kind: 'mermaid',
     from,
@@ -479,6 +488,9 @@ function mermaidItem(state: EditorState, node: SyntaxNode, nested: boolean): Mer
     indent,
     shift: item === null ? '' : itemShift(doc, item).text,
     listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
+    width: info === null ? null : infoWidth(doc.sliceString(infoFrom, infoTo)),
+    infoFrom: infoFrom - from,
+    infoTo: infoTo - from,
   }
 }
 

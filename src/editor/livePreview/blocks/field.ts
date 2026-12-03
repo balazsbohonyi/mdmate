@@ -97,7 +97,7 @@ function decorationFor(
   }
   if (item.kind === 'mermaid') {
     return Decoration.replace({
-      widget: new MermaidWidget(item),
+      widget: new MermaidWidget(item, isSelected(selected, item)),
       block: true,
     }).range(item.from, item.to)
   }
