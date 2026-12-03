@@ -9,8 +9,9 @@ import { readFileSync } from 'node:fs'
 import type { EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadEngines, sanitizeSvg } from '@/editor/diagram'
+import { drawDiagram, loadEngines, sanitizeSvg } from '@/editor/diagram'
 import { blocksOf, scanBlocks, type MermaidItem } from '@/editor/livePreview/blocks'
+import { MermaidWidget } from '@/editor/livePreview/blocks/diagramWidget'
 import { mermaidEnabled, refreshMermaid } from '@/editor/mermaid'
 import { SETTING_ROWS } from '@/features/settings/rows'
 import { applySettingsText, resetSettingsState } from '@/features/settings/store'
@@ -199,6 +200,61 @@ describe('the diagram in the page (ISC-978, ISC-979, ISC-980)', () => {
   })
 })
 
+describe('the height a drawn diagram leaves behind (ISC-985)', () => {
+  const LIST = [
+    '- item',
+    '',
+    '  ```mermaid',
+    '  flowchart LR',
+    '    A --> Heights',
+    '  ```',
+    // Text right under the list, with no blank line, is what gives its end a gap.
+    'after',
+    '',
+  ].join('\n')
+
+  it('counts the gap under the end of a list once, and keeps a list item apart from the top level', async () => {
+    const view = mount(LIST, LIST.length - 1)
+    const [item] = items(view.state)
+    expect(item?.listEnd).toBe(true)
+    // A stand-in layout: the diagram is 100 px high and the block adds 29 around it, and 17 more at
+    // the end of a list.
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const own = this.classList.contains('cm-md-diagram')
+        const shell = this.classList.contains('cm-md-mermaid-block')
+        const height = own
+          ? 100
+          : shell
+            ? 129 + (this.classList.contains('cm-md-list-end') ? 17 : 0)
+            : 0
+        return {
+          height,
+          width: 0,
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => '',
+        }
+      })
+    await vi.waitFor(() => {
+      expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
+    })
+    // The measure runs on the next frame; the gap is counted once, not twice (it was 163).
+    await vi.waitFor(() => {
+      expect(new MermaidWidget(item!).estimatedHeight).toBe(129 + 17)
+    })
+    rect.mockRestore()
+    // The same text outside a list is another key: not yet drawn, so the first guess.
+    const top = { ...item!, shift: '', indent: '', listEnd: false }
+    expect(new MermaidWidget(top).estimatedHeight).toBe(220)
+  })
+})
+
 describe('how a diagram is drawn (ISC-983, ISC-985)', () => {
   it('keeps the colours an author sets with classDef and style', async () => {
     const lines = [
@@ -315,9 +371,126 @@ describe('the look (ISC-981, ISC-982, ISC-984)', () => {
     ])
       expect(names, name).toContain(name)
     for (const rule of rules) expect(rule[2], rule[1]).toMatch(/var\(--/)
+    // The chart colours too: all eight series come from the theme's own tokens, one each.
+    for (let n = 1; n <= 8; n++) {
+      expect(theme, `series ${n}`).toContain(`'--pele-series-${n}': 'var(--diagram-series-${n})'`)
+    }
     // The body font of the document, not a font of its own.
     expect(theme).toMatch(/'--pele-font': `var\(--doc-font-body/)
   })
+})
+
+describe('every colour a drawing reads comes from the theme (ISC-981)', () => {
+  const theme = readFileSync('src/editor/livePreview/blocks/theme.ts', 'utf8')
+  const set = new Set([...theme.matchAll(/'(--pele-[a-z0-9-]+)':/g)].map((rule) => rule[1]))
+  // Font weights, not colours.
+  const NOT_COLOURS = new Set(['--pele-title-weight', '--pele-heading-weight'])
+
+  const slices = Array.from({ length: 10 }, (_, i) => `  "s${i}" : ${10 + i}`).join('\n')
+  const SOURCES: Record<string, string> = {
+    flowchart: 'flowchart LR\n  A[One] --> B{Two}\n  B --> C((Three))',
+    sequence: 'sequenceDiagram\n  A->>B: hi\n  B-->>A: yes',
+    class: 'classDiagram\n  class A {\n    +x\n  }\n  A <|-- B',
+    state: 'stateDiagram-v2\n  [*] --> A\n  A --> [*]',
+    er: 'erDiagram\n  A ||--o{ B : has',
+    gantt: 'gantt\n  dateFormat YYYY-MM-DD\n  section S\n  T :a1, 2026-12-01, 3d',
+    pie: `pie title P\n${slices}`,
+    xychart: 'xychart-beta\n  x-axis [a, b, c]\n  bar [1, 2, 3]\n  line [2, 3, 1]',
+    sankey: 'sankey-beta\n  A,B,10\n  A,C,5\n  B,D,6',
+    mindmap: 'mindmap\n  root((r))\n    a\n    b\n    c',
+  }
+
+  it('sets every --pele-* variable the drawn types read, apart from a font weight', async () => {
+    const read = new Set<string>()
+    for (const [kind, text] of Object.entries(SOURCES)) {
+      const host = document.createElement('div')
+      document.body.append(host)
+      const outcome = await drawDiagram(host, text)
+      expect(outcome.state, kind).toBe('drawn')
+      const markup = host.querySelector('svg')?.outerHTML ?? ''
+      for (const found of markup.matchAll(/var\((--pele-[a-z0-9-]+)/g)) read.add(found[1]!)
+      host.remove()
+    }
+    // Charts read the series; make sure the probe saw them, or this proves nothing.
+    expect([...read].filter((name) => name.startsWith('--pele-series-')).length).toBeGreaterThan(3)
+    const unset = [...read].filter((name) => !set.has(name) && !NOT_COLOURS.has(name))
+    expect(unset).toEqual([])
+  })
+})
+
+describe('no path of a drawing takes markup text into the page (ISC-986)', () => {
+  const HOSTILE = '<img src=x onerror="window.__pwned = 1"><script>window.__pwned = 1</script>'
+  const INPUTS: Record<string, string> = {
+    valid: `flowchart LR\n  A["${HOSTILE}"] --> B`,
+    invalid: `flowchart LR\n  A --> --> ${HOSTILE}`,
+    unsupported: `notadiagramtype\n  ${HOSTILE}`,
+  }
+
+  it('has probes that do fire: a markup write and a planted image are both seen (control)', async () => {
+    const write = vi.spyOn(Element.prototype, 'innerHTML', 'set')
+    const host = document.createElement('div')
+    document.body.append(host)
+    const seen: string[] = []
+    const watch = new MutationObserver((records) => {
+      for (const record of records)
+        for (const node of record.addedNodes) seen.push((node as Element).localName)
+    })
+    watch.observe(host, { subtree: true, childList: true })
+    host.innerHTML = '<img src="x">'
+    await Promise.resolve()
+    watch.disconnect()
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(seen).toContain('img')
+    vi.restoreAllMocks()
+    host.remove()
+  })
+
+  for (const [kind, text] of Object.entries(INPUTS)) {
+    it(`never calls innerHTML, outerHTML, insertAdjacentHTML or createContextualFragment, and never adds a script, image or handler: ${kind}`, async () => {
+      const spies = [
+        vi.spyOn(Element.prototype, 'innerHTML', 'set'),
+        vi.spyOn(Element.prototype, 'outerHTML', 'set'),
+        vi.spyOn(Element.prototype, 'insertAdjacentHTML'),
+        vi.spyOn(Range.prototype, 'createContextualFragment'),
+        vi.spyOn(Document.prototype, 'write'),
+      ]
+      const host = document.createElement('div')
+      document.body.append(host)
+      const arrived: string[] = []
+      const inspect = (records: MutationRecord[]): void => {
+        for (const record of records) {
+          if (record.type === 'attributes' && record.attributeName?.startsWith('on')) {
+            arrived.push(`attribute ${record.attributeName}`)
+          }
+          for (const node of record.addedNodes) {
+            const elements = node instanceof Element ? [node, ...node.querySelectorAll('*')] : []
+            for (const element of elements) {
+              const tag = element.localName.toLowerCase()
+              if (tag === 'script' || tag === 'img' || tag === 'foreignobject') arrived.push(tag)
+              for (const name of element.getAttributeNames())
+                if (name.startsWith('on')) arrived.push(`attribute ${name}`)
+            }
+          }
+        }
+      }
+      const watch = new MutationObserver(inspect)
+      watch.observe(host, { subtree: true, childList: true, attributes: true })
+
+      const outcome = await drawDiagram(host, text)
+      inspect(watch.takeRecords())
+      watch.disconnect()
+
+      expect(outcome.state).toBe(
+        kind === 'valid' ? 'drawn' : kind === 'invalid' ? 'error' : 'unsupported',
+      )
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled()
+      expect(arrived).toEqual([])
+      expect(host.querySelector('script, img')).toBeNull()
+      expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined()
+      vi.restoreAllMocks()
+      host.remove()
+    })
+  }
 })
 
 describe('the setting editor.mermaid (ISC-987)', () => {

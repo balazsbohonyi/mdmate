@@ -110,6 +110,23 @@ export const THEME_TOKEN_USAGE: Readonly<Record<string, string>> = {
   'checkbox-background':
     'The inside of an unchecked task checkbox in a document. A checked one is filled with the primary color.',
 
+  'diagram-series-1':
+    'The first color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-2':
+    'The second color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-3':
+    'The third color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-4':
+    'The fourth color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-5':
+    'The fifth color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-6':
+    'The sixth color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-7':
+    'The seventh color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-8':
+    'The eighth color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+
   // Syntax
   'syntax-heading': 'Markdown headings in the editor.',
   'syntax-link': 'Links in the editor.',

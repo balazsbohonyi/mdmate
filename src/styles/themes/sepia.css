@@ -95,4 +95,13 @@
   --syntax-type: oklch(0.45 0.055 195);
   --syntax-punctuation: #6f5a44;
   --syntax-invalid: #a83232;
+  /* The series of a chart in a diagram (pie, bar, line, mind map branches), in the order Pele uses them. */
+  --diagram-series-1: oklch(0.48 0.1 250);
+  --diagram-series-2: oklch(0.52 0.12 55);
+  --diagram-series-3: oklch(0.47 0.1 150);
+  --diagram-series-4: oklch(0.5 0.14 25);
+  --diagram-series-5: oklch(0.48 0.075 190);
+  --diagram-series-6: oklch(0.52 0.1 90);
+  --diagram-series-7: oklch(0.46 0.1 320);
+  --diagram-series-8: oklch(0.44 0.06 60);
 }

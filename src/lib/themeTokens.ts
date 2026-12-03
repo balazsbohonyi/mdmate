@@ -90,6 +90,14 @@ const NAMES: Readonly<Record<ThemeGroup, readonly string[]>> = {
     'sticky-background',
     'minimap-shade',
     'checkbox-background',
+    'diagram-series-1',
+    'diagram-series-2',
+    'diagram-series-3',
+    'diagram-series-4',
+    'diagram-series-5',
+    'diagram-series-6',
+    'diagram-series-7',
+    'diagram-series-8',
   ],
   syntax: [
     'syntax-heading',
@@ -194,4 +202,13 @@ export const CONTRAST_PAIRS: readonly (readonly [string, string, number])[] = [
   ['syntax-invalid', 'background', 4.5],
   ['syntax-marker', 'background', 3],
   ['syntax-comment', 'background', 3],
+  // A chart slice or bar is a graphic, so 3 is enough.
+  ['diagram-series-1', 'background', 3],
+  ['diagram-series-2', 'background', 3],
+  ['diagram-series-3', 'background', 3],
+  ['diagram-series-4', 'background', 3],
+  ['diagram-series-5', 'background', 3],
+  ['diagram-series-6', 'background', 3],
+  ['diagram-series-7', 'background', 3],
+  ['diagram-series-8', 'background', 3],
 ]

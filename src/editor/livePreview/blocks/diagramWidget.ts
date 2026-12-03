@@ -19,21 +19,35 @@ import { BlockWidget } from './widgets'
 
 /** The height of a diagram not yet drawn, in px, when its text has never been drawn before. */
 const DIAGRAM_HEIGHT = 220
+/** What the block adds around a diagram's own height, for a first guess: padding and border. */
+const FRAME_CHROME = 29
 /** Extra height of the gap below a list that ends in this block, as for the other blocks. */
 const LIST_GAP_EXTRA = 17
 /** How many sizes are remembered; the oldest go first. */
 const REMEMBERED = 200
 
-/** The height each diagram text came to, newest last. */
-const heights = new Map<string, number>()
+/** What a drawn diagram came to: its own height, and what the block adds around it. */
+interface Size {
+  readonly host: number
+  /** The block's padding and border, without the gap below a list's last item. */
+  readonly chrome: number
+}
 
-function rememberHeight(code: string, height: number): void {
-  if (!(height > 0)) return
-  heights.delete(code)
-  heights.set(code, height)
-  if (heights.size > REMEMBERED) {
-    const oldest = heights.keys().next()
-    if (oldest.done !== true) heights.delete(oldest.value)
+/** The size each diagram text came to, newest last. */
+const sizes = new Map<string, Size>()
+
+/** A diagram in a list item has a narrower column than one outside, so it may draw to another height. */
+function sizeKey(item: MermaidItem): string {
+  return `${item.shift + item.indent === '' ? 'top' : 'list'}\n${item.code}`
+}
+
+function rememberSize(key: string, size: Size): void {
+  if (!(size.host > 0)) return
+  sizes.delete(key)
+  sizes.set(key, size)
+  if (sizes.size > REMEMBERED) {
+    const oldest = sizes.keys().next()
+    if (oldest.done !== true) sizes.delete(oldest.value)
   }
 }
 
@@ -64,9 +78,9 @@ export class MermaidWidget extends BlockWidget {
   }
 
   override get estimatedHeight(): number {
-    return (
-      (heights.get(this.item.code) ?? DIAGRAM_HEIGHT) + (this.item.listEnd ? LIST_GAP_EXTRA : 0)
-    )
+    const known = sizes.get(sizeKey(this.item))
+    const own = known === undefined ? DIAGRAM_HEIGHT : known.host + known.chrome
+    return own + (this.item.listEnd ? LIST_GAP_EXTRA : 0)
   }
 
   override toDOM(view: EditorView): HTMLElement {
@@ -86,7 +100,9 @@ export class MermaidWidget extends BlockWidget {
     frame.className = `${box.whole} ${box.kind('mermaid')} cm-md-diagram-pending`
     const host = document.createElement('div')
     host.className = 'cm-md-diagram'
-    host.style.minHeight = `${heights.get(item.code) ?? DIAGRAM_HEIGHT}px`
+    // The height the drawing will have, so the block does not jump when it arrives.
+    const known = sizes.get(sizeKey(item))
+    host.style.minHeight = `${known === undefined ? DIAGRAM_HEIGHT - FRAME_CHROME : known.host}px`
     frame.append(host)
     shell.append(frame)
 
@@ -109,8 +125,15 @@ export class MermaidWidget extends BlockWidget {
           else showFailure(host, item.code, outcome.message, false)
         }
         view.requestMeasure({
-          read: () => shell.getBoundingClientRect().height,
-          write: (height) => rememberHeight(item.code, height),
+          read: () => ({
+            host: host.getBoundingClientRect().height,
+            shell: shell.getBoundingClientRect().height,
+          }),
+          write: ({ host: own, shell: whole }) =>
+            rememberSize(sizeKey(item), {
+              host: own,
+              chrome: whole - own - (item.listEnd ? LIST_GAP_EXTRA : 0),
+            }),
         })
       },
       () => {

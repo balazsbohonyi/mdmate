@@ -81,6 +81,22 @@ describe('Monochrome is gray (ISC-799)', () => {
   })
 })
 
+describe('the chart series stay apart without color (ISC-981)', () => {
+  const series = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => lightnessOf(`diagram-series-${n}`))
+
+  it('are eight grays, each a step of lightness from every other', () => {
+    const sorted = [...series].sort((a, b) => a - b)
+    expect(new Set(series).size).toBe(8)
+    for (let at = 1; at < sorted.length; at++)
+      expect(sorted[at]! - sorted[at - 1]!).toBeGreaterThanOrEqual(0.049)
+  })
+
+  it('differ most between neighbours, which a pie draws side by side', () => {
+    for (let at = 1; at < series.length; at++)
+      expect(Math.abs(series[at]! - series[at - 1]!)).toBeGreaterThanOrEqual(0.1)
+  })
+})
+
 describe('kinds of text stay apart without color (ISC-800)', () => {
   // The rules that give a theme weight and italic, and the highlighter that reads them.
   const shared = read('src/styles/tokens.css')
