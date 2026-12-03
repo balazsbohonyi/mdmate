@@ -21,6 +21,7 @@ import { MermaidWidget } from './livePreview/blocks/diagramWidget'
 import {
   FrontmatterWidget,
   ImageWidget,
+  MathBlockWidget,
   shownSize,
   TableWidget,
   type BlockWidget,
@@ -54,6 +55,10 @@ const LONG = 4000
 const GLYPH = 0.55
 /** The padding above and below a block picture, as in its theme. */
 const PICTURE_PADDING = 14
+/** The room above and below a display formula, as in its theme. */
+const MATH_PADDING = 12
+/** The part of its column a display formula's box takes, in the middle of it: formulas are narrow. */
+const MATH_SHARE = 0.5
 /** The room above and below a table, as in its theme. */
 const TABLE_PADDING = 8
 /** What stands for a picture inside text whose size is not known, in the page's pixels. */
@@ -449,6 +454,19 @@ export function paintPage(
           left,
           y(block.top + padding),
           Math.max(1, across - left),
+          Math.max(1, Math.round((block.height - 2 * padding) * scale)),
+        )
+      } else if (whole instanceof MathBlockWidget) {
+        // A formula is a box in the middle of its column: its glyphs are too fine for the picture.
+        const padding = Math.min(MATH_PADDING, block.height / 4)
+        const left = x((whole.item.shift + whole.item.indent).length)
+        const room = Math.max(1, across - left)
+        const width = Math.max(1, Math.round(room * MATH_SHARE))
+        brush.fill(
+          'muted',
+          left + Math.round((room - width) / 2),
+          y(block.top + padding),
+          width,
           Math.max(1, Math.round((block.height - 2 * padding) * scale)),
         )
       } else if (whole instanceof FrontmatterWidget) {

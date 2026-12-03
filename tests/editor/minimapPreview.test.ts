@@ -244,6 +244,72 @@ describe('what the preview minimap paints (ISC-946 to ISC-949, ISC-953)', () => 
   })
 })
 
+describe('math and diagrams in the preview minimap (ISC-1011)', () => {
+  /** The width of the page's text column here: the mock gives every other element 900 px. */
+  const TEXT_WIDTH = 900
+  /** The muted boxes, which are what stands for a drawn formula or diagram. */
+  const boxes = (): Block[] => color('muted')
+  const blockAt = (view: EditorView, text: string): { top: number; height: number } => {
+    const block = view.lineBlockAt(view.state.doc.toString().indexOf(text))
+    return { top: block.top, height: block.height }
+  }
+
+  it('paints a diagram as a box the width of its column, at the height it takes on the page', async () => {
+    const view = await open([
+      'first',
+      '',
+      '```mermaid',
+      'flowchart LR',
+      '  A --> B',
+      '```',
+      '',
+      ...filler,
+    ])
+    const [found] = boxes()
+    expect(boxes()).toHaveLength(1)
+    const page = blockAt(view, '```mermaid')
+    // The box spans the minimap, so its width is what a pixel of the page is scaled by; its height is
+    // the block's less the room its theme gives above and below (14 px at most, a quarter of the block).
+    const scale = (found?.width ?? 0) / TEXT_WIDTH
+    expect(found?.x).toBe(0)
+    const room = Math.min(14, page.height / 4)
+    expect(found?.height).toBe(Math.round((page.height - 2 * room) * scale))
+  })
+
+  it('paints a display formula as a box in the middle of its column', async () => {
+    const view = await open(['first', '', '$$', 'x^2 + y^2 = z^2', '$$', '', ...filler])
+    const [found] = boxes()
+    expect(boxes()).toHaveLength(1)
+    const page = blockAt(view, '$$')
+    // Half the width of the minimap, with the same room on both sides of it.
+    const across = (found?.x ?? 0) * 2 + (found?.width ?? 0)
+    expect(found?.width).toBe(Math.round(across * 0.5))
+    expect(found?.x).toBeGreaterThan(0)
+    const scale = across / TEXT_WIDTH
+    const room = Math.min(12, page.height / 4)
+    expect(found?.height).toBe(Math.round((page.height - 2 * room) * scale))
+  })
+
+  it('gives a formula of more lines a taller box', async () => {
+    const one = await open(['first', '', '$$', 'a = b', '$$', '', ...filler])
+    const short = boxes()[0]?.height ?? 0
+    one.destroy()
+    views.length = 0
+    document.body.innerHTML = ''
+    painted = []
+    await open(['first', '', '$$', 'a = b', 'c = d', 'e = f', '$$', '', ...filler])
+    expect(boxes()[0]?.height ?? 0).toBeGreaterThan(short)
+  })
+
+  it('paints the lines of a formula or a diagram the caret is in as text, not a box', async () => {
+    const view = await open(['first', '', '$$', 'x^2', '$$', '', ...filler])
+    expect(boxes()).toHaveLength(1)
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('x^2') } })
+    await redraw()
+    expect(boxes()).toHaveLength(0)
+  })
+})
+
 const disk = 'asset://localhost/docs/pic.png'
 
 describe('pictures in the preview minimap (ISC-950 to ISC-952)', () => {
