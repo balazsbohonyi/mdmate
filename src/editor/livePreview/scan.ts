@@ -25,6 +25,7 @@ import {
   type ItemShift,
 } from './listLayout'
 import { diagramPanel } from './blocks/diagramPanel'
+import { mermaidEnabled } from '../mermaid'
 import { codeCopy } from './codeCopy'
 import { hexColor } from './swatch'
 
@@ -266,7 +267,9 @@ function fencedCode(
   const shown = touched(state.selection.ranges, node.from, node.to)
   const word = info === null ? '' : (/\S+/.exec(doc.sliceString(info.from, info.to))?.[0] ?? '')
   // The preview button of a Mermaid source comes first, so it sits left of the copy button.
-  if (word === 'mermaid' && state.facet(diagramPanel) !== null)
+  // Only while diagrams are drawn: with them off the panel does not follow a caret, so a panel opened here
+  // would stand still while the text changed.
+  if (word === 'mermaid' && state.facet(diagramPanel) !== null && mermaidEnabled(state))
     items.push({ type: 'diagramPreview', at: node.from })
   if (state.facet(codeCopy) !== null) items.push({ type: 'copy', at: node.from })
   const label = shown || word === '' ? undefined : (languageName(word) ?? word)

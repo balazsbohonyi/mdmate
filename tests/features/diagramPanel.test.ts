@@ -504,6 +504,39 @@ describe('the mounted panel', () => {
     input.remove()
   })
 
+  it('does not let a press on the close button take the focus from the editor either (ISC-1006)', async () => {
+    await start()
+    const input = document.createElement('input')
+    document.body.append(input)
+    input.focus()
+    await mountPanel()
+    diagramPanelHost.open(FIRST, 'expand', null)
+    await nextTick()
+    const close = root.querySelector<HTMLElement>('[data-panel-close]')
+    expect(mouse(close ?? root, 'mousedown', 5, 5).defaultPrevented).toBe(true)
+    mouse(window, 'mouseup', 5, 5)
+    close?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await nextTick()
+    expect(panel()).toBeNull()
+    expect(document.activeElement).toBe(input)
+    input.remove()
+  })
+
+  it('does not draw a diagram that was asked for before the panel went to another one (ISC-998)', async () => {
+    await start()
+    await mountPanel()
+    diagramPanelHost.follow(FIRST, owner, true)
+    // Another diagram at once, while the first is still being drawn.
+    diagramPanelHost.follow(SECOND, owner, true)
+    await vi.waitFor(() => {
+      expect(textOf()).toContain('hi')
+    })
+    // Give a late drawing of the first the time it would need to show up.
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(svgs()).toHaveLength(1)
+    expect(textOf()).not.toContain('One')
+  })
+
   it('closes with its close button: a live panel writes false, an expanded one leaves the setting', async () => {
     await start()
     await mountPanel()

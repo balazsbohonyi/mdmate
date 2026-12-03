@@ -174,6 +174,17 @@ describe('the preview button of a Mermaid source (ISC-1002)', () => {
     expect(buttons(other)).toHaveLength(0)
   })
 
+  it('is not there while diagrams are off, and comes back when they are on again', () => {
+    const view = mount(doc, inFirst)
+    expect(buttons(view)).toHaveLength(1)
+    settings.editor.mermaid = false
+    refreshMermaid()
+    expect(buttons(view)).toHaveLength(0)
+    settings.editor.mermaid = true
+    refreshMermaid()
+    expect(buttons(view)).toHaveLength(1)
+  })
+
   it('opens the panel on its diagram when pressed, without taking the caret or the focus', () => {
     const view = mount(doc, inFirst)
     const head = view.state.selection.main.head

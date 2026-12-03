@@ -238,10 +238,18 @@ async function drawWanted(): Promise<void> {
       const back = front.value === 0 ? 1 : 0
       const host = hosts[back].value
       if (host === null) return
+      const entry = shown.value?.entry
       const outcome = await drawDiagram(host, code)
       if (gone || !open.value) {
         if (outcome.state === 'drawn') outcome.mounted.destroy()
         return
+      }
+      if (shown.value?.entry !== entry) {
+        // The panel moved to another diagram, or was closed and opened again, while this one was being
+        // drawn: it is not shown, and what was asked for since is drawn next.
+        if (outcome.state === 'drawn') outcome.mounted.destroy()
+        host.replaceChildren()
+        continue
       }
       if (outcome.state === 'drawn') {
         const old = front.value
@@ -370,7 +378,7 @@ const edgeClasses: Record<PanelEdge, string> = {
           size="icon-xs"
           aria-label="Close the preview"
           data-panel-close
-          @mousedown.stop
+          @mousedown.stop.prevent
           @click="closePanel"
         >
           <X />
