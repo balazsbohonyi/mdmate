@@ -441,14 +441,14 @@ const style = computed(() => ({
   height: `${String(rect.value.height)}px`,
 }))
 const edgeClasses: Record<PanelEdge, string> = {
-  n: 'left-3 right-3 top-0 h-1.5 cursor-ns-resize hover:bg-primary/40',
-  s: 'bottom-0 left-3 right-4 h-1.5 cursor-ns-resize hover:bg-primary/40',
-  e: 'bottom-4 right-0 top-3 w-1.5 cursor-ew-resize hover:bg-primary/40',
-  w: 'bottom-3 left-0 top-3 w-1.5 cursor-ew-resize hover:bg-primary/40',
-  ne: 'right-0 top-0 size-3 cursor-nesw-resize hover:bg-primary/40',
-  nw: 'left-0 top-0 size-3 cursor-nwse-resize hover:bg-primary/40',
-  se: 'diagram-panel-grip bottom-0 right-0 size-4 cursor-nwse-resize',
-  sw: 'bottom-0 left-0 size-3 cursor-nesw-resize hover:bg-primary/40',
+  n: 'left-3 right-3 top-0 h-1.5 cursor-ns-resize',
+  s: 'bottom-0 left-3 right-4 h-1.5 cursor-ns-resize',
+  e: 'bottom-4 right-0 top-3 w-1.5 cursor-ew-resize',
+  w: 'bottom-3 left-0 top-3 w-1.5 cursor-ew-resize',
+  ne: 'right-0 top-0 size-3 cursor-nesw-resize',
+  nw: 'left-0 top-0 size-3 cursor-nwse-resize',
+  se: 'bottom-0 right-0 size-4 cursor-nwse-resize',
+  sw: 'bottom-0 left-0 size-3 cursor-nesw-resize',
 }
 const MOVE_HINT =
   'Drag to move. Drag an edge or corner to resize. Double-click to switch between the first size and the whole window.'
@@ -618,21 +618,6 @@ const layoutWidth = `${String(LAYOUT_WIDTH)}px`
   background-color: var(--syntax-code-background);
   color: var(--foreground);
   font-family: var(--pele-font);
-}
-/* The corner to resize from, drawn as two diagonal strokes. */
-.diagram-panel-grip {
-  background: linear-gradient(
-    135deg,
-    transparent 0 52%,
-    var(--muted-foreground) 52% 60%,
-    transparent 60% 74%,
-    var(--muted-foreground) 74% 82%,
-    transparent 82%
-  );
-  opacity: 0.7;
-}
-.diagram-panel-grip:hover {
-  opacity: 1;
 }
 /* The lifelines of a sequence diagram, as in the page (blocks/theme.ts): the line colour, softened. */
 .diagram-panel-host :deep(.pele-lifeline) {
