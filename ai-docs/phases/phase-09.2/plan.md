@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T11`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T12`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -166,6 +166,20 @@
 **Out:** small rendered diagrams in the minimap (a possible later option).
 
 **Done when:** `pnpm check`, `pnpm test:web` and the scroll scenario are green, the real window shows it in four themes, and the owner's combined review of T10 and T11 is done. Closes ISC-1016 to ISC-1026.
+
+## P9.2-T12: Minimap boxes, muted marks, centring setting and the gallery fixture
+
+**Why:** after the owner's "everything looks great" on T10 and T11 (2026-12-03), four follow-ups in one message: the minimap should show diagrams as fill-width boxes like formulas; its marks are too loud; some editors (VS Code) centre diagrams and others (Obsidian) do not, so make it a setting; and a bigger fixture is wanted to judge how every diagram type and heavier math looks.
+
+**The change:**
+
+- **Minimap:** a diagram box takes the formula box's geometry (half the text column, centred, the same padding). The sigma and the flowchart glyph are drawn in `syntax-marker`, the dim punctuation colour of each theme, not the text colour.
+- **Setting:** `editor.centerDiagrams`, off by default, a switch in the Editor category, live. It sets `--doc-diagram-align` (`flex-start` or `center`) with the other document variables; the host and the overlay line up by it, `fitChrome` clips the host to the drawing with half the spare room each side, and the resize handle grows the width twice the pointer's move when centred. The widget's own measure of the drawing's width (`drawnWidth`) was never read and is gone.
+- **Fixture:** `tests/fixtures/math-mermaid-gallery.md`: heavier math (several expressions one under another in one block, aligned, gathered, matrices, cases, arrays, long and nested forms, math in a list, a quote and a table) and all 58 sources of https://pele.run/examples (MIT) in the gallery's order, the beta types last. `galleryFixture.test.ts` keeps it whole.
+
+**Out:** a per-diagram alignment; centring the preview panel's drawing; styling and colour changes the gallery may suggest (the owner judges the look first).
+
+**Done when:** `pnpm check`, `pnpm test:web` and the scroll scenario are green, the real window shows the setting on and off and the minimap in four themes, and the owner has looked at the gallery. Closes ISC-1027 to ISC-1033.
 
 ## Checks for the phase
 

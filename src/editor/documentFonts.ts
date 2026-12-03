@@ -65,6 +65,11 @@ export const FONT_VARIABLES = {
    * reads the same root properties and the views are asked to measure again together.
    */
   tableStripe: '--doc-table-stripe',
+  /**
+   * Where a drawn diagram sits in its row: `center` when `editor.centerDiagrams` is on, else `flex-start`.
+   * Changing it draws the diagrams again, like a change of font, so each one fits its box to the new place.
+   */
+  diagramAlign: '--doc-diagram-align',
   headingScale: (level: number): string => `--doc-heading-${String(level)}`,
 } as const
 
@@ -108,6 +113,7 @@ export function documentFontVariables(
     [FONT_VARIABLES.lineHeight]: String(effective.lineHeight),
     [FONT_VARIABLES.codeLineHeight]: String(effective.codeLineHeight),
     [FONT_VARIABLES.tableStripe]: editor.stripedTables ? 'var(--table-stripe)' : 'transparent',
+    [FONT_VARIABLES.diagramAlign]: editor.centerDiagrams ? 'center' : 'flex-start',
   }
   effective.headingScale.forEach((multiplier, index) => {
     variables[FONT_VARIABLES.headingScale(index + 1)] = String(multiplier)

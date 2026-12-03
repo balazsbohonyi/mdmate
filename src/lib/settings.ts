@@ -149,6 +149,8 @@ export interface Settings {
     mermaid: boolean
     /** Whether the preview panel follows the caret into the source of a Mermaid diagram. */
     mermaidLivePreview: boolean
+    /** Whether a drawn diagram is centered in the text column, as a formula is, rather than at its left edge. */
+    centerDiagrams: boolean
     /** Whether the headings over the top visible line stay stacked at the top of an editor. */
     stickyHeadings: boolean
     /** Whether each editor shows the file in small beside the text. */
@@ -218,6 +220,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     math: true,
     mermaid: true,
     mermaidLivePreview: true,
+    centerDiagrams: false,
     stickyHeadings: true,
     minimap: true,
     // 1024 px of text is about 114 to 124 characters of the built-in monospace body font at the

@@ -8,6 +8,8 @@
  * be sized to the drawing and not to the host: the overlay's box (`createChrome`) is kept as wide as
  * the drawing, and the host is clipped to it, by `fitChrome`.
  */
+import { settings } from '@/lib/settings'
+
 /** The drawn diagram inside the host, if there is one. */
 export function drawnSvg(host: HTMLElement): SVGElement | null {
   const first = host.firstElementChild
@@ -38,6 +40,11 @@ export function drawingWidth(host: HTMLElement): number {
  */
 export const MIN_BOX_WIDTH = 142
 
+/** Whether diagrams are centered in their row (`editor.centerDiagrams`), so the room is left on both sides of one. */
+export function diagramsCentered(): boolean {
+  return settings.editor.centerDiagrams
+}
+
 /** Makes the overlay's box as wide as the drawing (at least `MIN_BOX_WIDTH`), and clips the host to it. */
 export function fitChrome(host: HTMLElement, box: HTMLElement): void {
   if (drawnSvg(host) === null) return
@@ -45,8 +52,10 @@ export function fitChrome(host: HTMLElement, box: HTMLElement): void {
   const wanted = Math.max(drawingWidth(host), MIN_BOX_WIDTH)
   const width = room > 0 ? Math.min(room, wanted) : wanted
   box.style.width = `${String(width)}px`
-  // The drawing is at the left, so what is cut is the room to its right.
-  host.style.clipPath = room - width > 1 ? `inset(0 ${String(room - width)}px 0 0)` : ''
+  // What is cut is the room around the drawing: all to its right at the left, half each side centered.
+  const spare = room - width
+  const side = diagramsCentered() ? spare / 2 : 0
+  host.style.clipPath = spare > 1 ? `inset(0 ${String(spare - side)}px 0 ${String(side)}px)` : ''
 }
 
 /**

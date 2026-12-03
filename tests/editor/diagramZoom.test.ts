@@ -25,7 +25,7 @@ import {
   zoomView,
   type DiagramView,
 } from '@/editor/livePreview/blocks/diagramZoom'
-import { resetSettings } from '@/lib/settings'
+import { resetSettings, settings } from '@/lib/settings'
 import { resetSettingsState } from '@/features/settings/store'
 import { blockStateOf, mountPreview } from '../helpers/blocks'
 
@@ -761,6 +761,40 @@ describe('a diagram at the width its fence gives (ISC-991)', () => {
     mouse(document, 'mousemove', -5000, 0)
     mouse(document, 'mouseup', -5000, 0)
     expect(viewOf(svg).x).toBe(-75)
+  })
+})
+
+describe('a centered diagram (ISC-1030)', () => {
+  it('is clipped by the same room on both sides, and the box is as wide as the drawing', async () => {
+    settings.editor.centerDiagrams = true
+    const { view, shell } = await mount(docOf(bodyOf(), 'mermaid width=300'))
+    const host = shell.querySelector<HTMLElement>('.cm-md-diagram')
+    // 50 px off each side (the engine writes four equal-in-pairs values as two).
+    expect(host?.style.clipPath).toBe('inset(0px 50px)')
+    expect(
+      view.contentDOM.querySelector<HTMLElement>('.cm-md-diagram-chrome-box')?.style.width,
+    ).toBe('300px')
+  })
+
+  it('grows by twice the pointer’s travel, to stay under it, where a left one grows by the travel', async () => {
+    settings.editor.centerDiagrams = true
+    const { view, shell, svg } = await mount(docOf(bodyOf(), 'mermaid width=300'))
+    const frame = view.contentDOM.querySelector<HTMLElement>('.cm-md-diagram-frame')
+    if (frame === null) throw new Error('no box')
+    frame.getBoundingClientRect = () => new DOMRect(0, 0, 800, 200)
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 300, 100)
+    mouse(shell, 'mousedown', 300, 150)
+    const handle = view.contentDOM.querySelector<HTMLElement>('.cm-md-image-handle')
+    if (handle === null) throw new Error('no handle')
+    const send = (type: string, x: number): void => {
+      handle.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x }),
+      )
+    }
+    send('pointerdown', 100)
+    send('pointermove', 130)
+    expect(svg.style.width).toBe('360px')
+    send('pointercancel', 130)
   })
 })
 

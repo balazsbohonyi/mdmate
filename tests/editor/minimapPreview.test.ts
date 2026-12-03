@@ -254,7 +254,7 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
     return { top: block.top, height: block.height }
   }
 
-  it('paints a diagram as a box the width of its column, at the height it takes on the page', async () => {
+  it('paints a diagram as a box in the middle of its column, like a formula, at the height it takes on the page (ISC-1028)', async () => {
     const view = await open([
       'first',
       '',
@@ -268,11 +268,14 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
     const [found] = boxes()
     expect(boxes()).toHaveLength(1)
     const page = blockAt(view, '```mermaid')
-    // The box spans the minimap, so its width is what a pixel of the page is scaled by; its height is
-    // the block's less the room its theme gives above and below (14 px at most, a quarter of the block).
-    const scale = (found?.width ?? 0) / TEXT_WIDTH
-    expect(found?.x).toBe(0)
-    const room = Math.min(14, page.height / 4)
+    // Half the width of the minimap with the same room either side, as a formula's box (the diagram's
+    // own width and where the page puts it do not matter); its height is the block's less the room above
+    // and below (8 px at most, a quarter of the block).
+    const across = (found?.x ?? 0) * 2 + (found?.width ?? 0)
+    expect(found?.width).toBe(Math.round(across * 0.5))
+    expect(found?.x).toBeGreaterThan(0)
+    const scale = across / TEXT_WIDTH
+    const room = Math.min(8, page.height / 4)
     expect(found?.height).toBe(Math.round((page.height - 2 * room) * scale))
   })
 
@@ -326,10 +329,10 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
     expect(boxes()).toHaveLength(0)
   })
 
-  /** What is painted in the foreground inside `box`: the bounds of the mark, or null when there is none. */
+  /** What is painted in the mark colour inside `box`: the bounds of the mark, or null when there is none. */
   const markIn = (found: Block | undefined): Block | null => {
     if (found === undefined) return null
-    const inside = color('foreground').filter(
+    const inside = color('syntax-marker').filter(
       (block) =>
         block.x >= found.x &&
         block.y >= found.y &&
@@ -356,6 +359,21 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
       },
     }
   }
+
+  it('draws the marks in the dim punctuation color, not the text color (ISC-1027)', async () => {
+    await open(['first', '', '```mermaid', 'flowchart LR', '  A --> B', '```', '', ...filler])
+    expect(markIn(boxes()[0])).not.toBeNull()
+    const [found] = boxes()
+    const inBox = color('foreground').filter(
+      (block) =>
+        found !== undefined &&
+        block.x >= found.x &&
+        block.x + block.width <= found.x + found.width &&
+        block.y >= found.y &&
+        block.y + block.height <= found.y + found.height,
+    )
+    expect(inBox).toHaveLength(0)
+  })
 
   it('draws a flowchart mark in the middle of a diagram’s box (ISC-1024)', async () => {
     await open(['first', '', '```mermaid', 'flowchart LR', '  A --> B', '```', '', ...filler])

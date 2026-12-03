@@ -123,7 +123,11 @@ export const blockTheme = EditorView.baseTheme({
     cursor: 'default',
   },
   // A diagram is never drawn larger than it is; one wider than the column shrinks to fit it.
-  '.cm-md-diagram': { display: 'flex', justifyContent: 'flex-start', overflow: 'hidden' },
+  '.cm-md-diagram': {
+    display: 'flex',
+    justifyContent: 'var(--doc-diagram-align, flex-start)',
+    overflow: 'hidden',
+  },
   // Until the drawing arrives the room it will take is a muted patch, as an image's is.
   '.cm-md-diagram-pending .cm-md-diagram': {
     backgroundColor: 'var(--muted)',
@@ -168,7 +172,7 @@ export const blockTheme = EditorView.baseTheme({
     position: 'absolute',
     inset: '0',
     display: 'flex',
-    justifyContent: 'flex-start',
+    justifyContent: 'var(--doc-diagram-align, flex-start)',
     pointerEvents: 'none',
   },
   // The box takes the pointer, so the border and the controls show only over the drawing itself and not

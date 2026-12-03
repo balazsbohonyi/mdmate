@@ -405,9 +405,13 @@ describe('drawn like an image (ISC-1016, ISC-1018, ISC-1022)', () => {
     expect(theme).not.toMatch(/box-whole|--box-background|--box-border/)
   })
 
-  it('puts the drawing at the left, and the overlay with it', () => {
-    expect(rule('.cm-md-diagram')).toContain("justifyContent: 'flex-start'")
-    expect(rule('.cm-md-diagram-chrome')).toContain("justifyContent: 'flex-start'")
+  it('puts the drawing at the left, and the overlay with it, unless the setting centers them', () => {
+    expect(rule('.cm-md-diagram')).toContain(
+      "justifyContent: 'var(--doc-diagram-align, flex-start)'",
+    )
+    expect(rule('.cm-md-diagram-chrome')).toContain(
+      "justifyContent: 'var(--doc-diagram-align, flex-start)'",
+    )
     expect(rule('.cm-md-diagram-chrome-box')).not.toContain('center')
   })
 

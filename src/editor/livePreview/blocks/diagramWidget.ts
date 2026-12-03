@@ -20,7 +20,7 @@
 import { WidgetType, type EditorView } from '@codemirror/view'
 import { drawDiagram, type DiagramOutcome } from '../../diagram'
 import { countDiagramOnPage, currentDrawEpoch } from '../../mermaid'
-import { createChrome, drawingWidth, drawnSvg, fitChrome, watchDrawing } from './diagramDrawing'
+import { createChrome, drawnSvg, fitChrome, watchDrawing } from './diagramDrawing'
 import { createDiagramHandle } from './diagramHandle'
 import { attachZoom, type DiagramZoom } from './diagramZoom'
 import { cancelDrag } from './imageHandle'
@@ -37,11 +37,9 @@ const LIST_GAP_EXTRA = 17
 /** How many sizes are remembered; the oldest go first. */
 const REMEMBERED = 200
 
-/** What a drawn diagram came to: its own height and width, and what the block adds around it. */
+/** What a drawn diagram came to: its own height, and what the block adds around it. */
 interface Size {
   readonly host: number
-  /** The width of the drawing, which the minimap draws its box at. */
-  readonly width: number
   /** The block's padding and border, without the gap below a list's last item. */
   readonly chrome: number
 }
@@ -119,11 +117,6 @@ export class MermaidWidget extends BlockWidget {
     if (life?.drawing !== drawingOf(this.item, this.epoch)) return false
     life.select(this.selected)
     return true
-  }
-
-  /** The width the drawing came to in px, once it has been drawn in this session, or null. */
-  get drawnWidth(): number | null {
-    return sizes.get(sizeKey(this.item))?.width ?? null
   }
 
   override get estimatedHeight(): number {
@@ -246,12 +239,10 @@ export class MermaidWidget extends BlockWidget {
               read: () => ({
                 host: host.getBoundingClientRect().height,
                 shell: shell.getBoundingClientRect().height,
-                width: drawingWidth(host),
               }),
-              write: ({ host: own, shell: whole, width }) =>
+              write: ({ host: own, shell: whole }) =>
                 rememberSize(sizeKey(item), {
                   host: own,
-                  width,
                   chrome: whole - own - (item.listEnd ? LIST_GAP_EXTRA : 0),
                 }),
             })

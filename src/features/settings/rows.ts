@@ -266,6 +266,14 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     control: { kind: 'switch' },
   },
   {
+    key: 'editor.centerDiagrams',
+    category: 'editor',
+    label: 'Center diagrams',
+    description:
+      'Draw a Mermaid diagram in the middle of the text column, as a formula is, instead of at its left edge.',
+    control: { kind: 'switch' },
+  },
+  {
     key: 'editor.limitContentWidth',
     category: 'editor',
     label: 'Limit content width',

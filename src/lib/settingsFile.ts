@@ -42,6 +42,7 @@ export interface SettingValueMap {
   'editor.math': boolean
   'editor.mermaid': boolean
   'editor.mermaidLivePreview': boolean
+  'editor.centerDiagrams': boolean
   'editor.stickyHeadings': boolean
   'editor.minimap': boolean
   'editor.limitContentWidth': boolean
@@ -454,6 +455,13 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     key: 'editor.mermaidLivePreview',
     path: ['editor', 'mermaidLivePreview'],
     default: DEFAULT_SETTINGS.editor.mermaidLivePreview,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.centerDiagrams': {
+    key: 'editor.centerDiagrams',
+    path: ['editor', 'centerDiagrams'],
+    default: DEFAULT_SETTINGS.editor.centerDiagrams,
     check: isBoolean,
     equals: same,
   },

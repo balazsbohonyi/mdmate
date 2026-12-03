@@ -64,6 +64,8 @@ const MATH_SHARE = 0.5
 const MARK_SIZE = 18
 /** The room a mark leaves around itself in its box, in the page's pixels, below which the box has none. */
 const MARK_ROOM = 2
+/** The color of the mark: the dim one of punctuation, so the box reads as a placeholder and not as text. */
+const MARK_TOKEN = 'syntax-marker'
 /** The room above and below a table, as in its theme. */
 const TABLE_PADDING = 8
 /** What stands for a picture inside text whose size is not known, in the page's pixels. */
@@ -374,7 +376,7 @@ export function paintPage(
     if (width < size + room || height < size + room) return
     const at = left + Math.round((width - size) / 2)
     const from = top + Math.round((height - size) / 2)
-    for (const [dx, dy, w, h] of rects(size)) brush.fill('foreground', at + dx, from + dy, w, h)
+    for (const [dx, dy, w, h] of rects(size)) brush.fill(MARK_TOKEN, at + dx, from + dy, w, h)
   }
 
   /** A thumbnail of `widget`, or a box where there is none yet. */
@@ -471,20 +473,9 @@ export function paintPage(
       else if (whole instanceof ImageWidget) {
         const padding = Math.min(PICTURE_PADDING, block.height / 4)
         picture(whole, 0, block.top + padding, read.textWidth, block.height - 2 * padding)
-      } else if (whole instanceof MermaidWidget) {
-        // A diagram is a box, as wide as its drawing once that is known, with a mark in it: its drawing is
-        // too fine for the picture, and its text is not on the page.
-        const padding = Math.min(PICTURE_PADDING, block.height / 4)
-        const left = x(whole.item.indent.length)
-        const room = Math.max(1, across - left)
-        const drawn = whole.drawnWidth
-        const width = drawn === null ? room : Math.max(1, Math.min(room, Math.round(drawn * scale)))
-        const top = y(block.top + padding)
-        const height = Math.max(1, Math.round((block.height - 2 * padding) * scale))
-        brush.fill('muted', left, top, width, height)
-        mark(flowchartRects, left, top, width, height)
-      } else if (whole instanceof MathBlockWidget) {
-        // A formula is a box in the middle of its column: its glyphs are too fine for the picture.
+      } else if (whole instanceof MermaidWidget || whole instanceof MathBlockWidget) {
+        // A formula or a diagram is a box in the middle of its column, whatever the page does with it:
+        // its glyphs and lines are too fine for the picture, and its text is not on the page.
         const padding = Math.min(MATH_PADDING, block.height / 4)
         const left = x((whole.item.shift + whole.item.indent).length)
         const room = Math.max(1, across - left)
@@ -493,7 +484,13 @@ export function paintPage(
         const top = y(block.top + padding)
         const height = Math.max(1, Math.round((block.height - 2 * padding) * scale))
         brush.fill('muted', boxLeft, top, width, height)
-        mark(sigmaRects, boxLeft, top, width, height)
+        mark(
+          whole instanceof MermaidWidget ? flowchartRects : sigmaRects,
+          boxLeft,
+          top,
+          width,
+          height,
+        )
       } else if (whole instanceof FrontmatterWidget) {
         const height = Math.max(1, Math.round(read.lineHeight * scale))
         brush.fill('muted', 0, y(block.top + block.height / 4), x(14), height)
