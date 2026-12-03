@@ -2,11 +2,12 @@ import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
+import { katexWoff2Only } from './scripts/vite/katexFonts'
 
 const devHost = process.env.TAURI_DEV_HOST
 
 export default defineConfig({
-  plugins: [vue(), tailwindcss()],
+  plugins: [katexWoff2Only(), vue(), tailwindcss()],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
