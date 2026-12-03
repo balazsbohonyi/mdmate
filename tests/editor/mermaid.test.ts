@@ -12,6 +12,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { drawDiagram, loadEngines, sanitizeSvg } from '@/editor/diagram'
 import { blocksOf, scanBlocks, type MermaidItem } from '@/editor/livePreview/blocks'
 import { MermaidWidget } from '@/editor/livePreview/blocks/diagramWidget'
+import { resetDocumentFonts, updateDocumentFonts } from '@/editor/documentFonts'
 import { mermaidEnabled, refreshMermaid } from '@/editor/mermaid'
 import { SETTING_ROWS } from '@/features/settings/rows'
 import { applySettingsText, resetSettingsState } from '@/features/settings/store'
@@ -34,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const view of views.splice(0)) view.destroy()
   document.body.replaceChildren()
+  resetDocumentFonts()
   resetSettings()
   resetSettingsState()
 })
@@ -147,6 +149,27 @@ describe('the diagram in the page (ISC-978, ISC-979, ISC-980)', () => {
         ([spec]) => typeof (spec as { write?: unknown } | undefined)?.write === 'function',
       ),
     ).toBe(true)
+  })
+
+  it('draws a drawn diagram again when the document fonts change, since its labels were measured with the old ones', async () => {
+    // The first apply of the fonts is the start of the app, before any view is made.
+    updateDocumentFonts()
+    const view = mount(DOC, AWAY)
+    await settle(() => {
+      expect(view.dom.querySelector('.cm-md-diagram > svg.pele')).not.toBeNull()
+    })
+    const first = view.dom.querySelector('.cm-md-diagram > svg.pele')
+    applySettingsText(JSON.stringify({ fonts: { size: 21 } }))
+    await settle(() => {
+      const now = view.dom.querySelector('.cm-md-diagram > svg.pele')
+      expect(now).not.toBeNull()
+      expect(now).not.toBe(first)
+    })
+    // The same fonts again change nothing, so nothing is drawn again.
+    const second = view.dom.querySelector('.cm-md-diagram > svg.pele')
+    applySettingsText(JSON.stringify({ fonts: { size: 21 } }))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(view.dom.querySelector('.cm-md-diagram > svg.pele')).toBe(second)
   })
 
   it('draws a diagram of a type each of the fixture types', async () => {

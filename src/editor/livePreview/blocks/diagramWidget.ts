@@ -16,6 +16,7 @@
  */
 import { WidgetType, type EditorView } from '@codemirror/view'
 import { drawDiagram, type DiagramOutcome } from '../../diagram'
+import { countDiagramOnPage, currentDrawEpoch } from '../../mermaid'
 import { box } from '../box'
 import { createChrome, drawnSvg, fitChrome, watchDrawing } from './diagramDrawing'
 import { createDiagramHandle } from './diagramHandle'
@@ -81,8 +82,8 @@ interface Life {
 const lives = new WeakMap<HTMLElement, Life>()
 
 /** What a diagram's element is drawn from, selection aside: its text, its indent and its place at the end of a list. */
-function drawingOf(item: MermaidItem): string {
-  return JSON.stringify([item.source, item.indent, item.shift, item.listEnd])
+function drawingOf(item: MermaidItem, epoch: number): string {
+  return JSON.stringify([item.source, item.indent, item.shift, item.listEnd, epoch])
 }
 
 export class MermaidWidget extends BlockWidget {
@@ -90,17 +91,20 @@ export class MermaidWidget extends BlockWidget {
   readonly item: MermaidItem
   /** True while the diagram is the selected one (`imageSelect.ts`). */
   readonly selected: boolean
+  /** How often every diagram had been drawn again when this widget was made (`redrawDiagrams`). */
+  readonly epoch: number
 
   constructor(item: MermaidItem, selected = false) {
     super()
     this.item = item
     this.selected = selected
+    this.epoch = currentDrawEpoch()
   }
 
   override eq(other: WidgetType): boolean {
     return (
       other instanceof MermaidWidget &&
-      drawingOf(other.item) === drawingOf(this.item) &&
+      drawingOf(other.item, other.epoch) === drawingOf(this.item, this.epoch) &&
       other.selected === this.selected
     )
   }
@@ -108,7 +112,7 @@ export class MermaidWidget extends BlockWidget {
   /** A change of selection alone is shown on the drawing that is there, which is not drawn again. */
   override updateDOM(dom: HTMLElement): boolean {
     const life = lives.get(dom)
-    if (life?.drawing !== drawingOf(this.item)) return false
+    if (life?.drawing !== drawingOf(this.item, this.epoch)) return false
     life.select(this.selected)
     return true
   }
@@ -161,7 +165,7 @@ export class MermaidWidget extends BlockWidget {
       mounted: null,
       zoom: null,
       unwatch: null,
-      drawing: drawingOf(item),
+      drawing: drawingOf(item, this.epoch),
       selected: this.selected,
       select: (selected) => {
         life.selected = selected
@@ -176,6 +180,7 @@ export class MermaidWidget extends BlockWidget {
       },
     }
     lives.set(shell, life)
+    countDiagramOnPage(1)
     /**
      * What happens when the drawing is ready, which changes the height of the block. It runs in the view's
      * own measure cycle, with the line it would move held where it is: CodeMirror makes up for a height
@@ -279,6 +284,7 @@ export class MermaidWidget extends BlockWidget {
     const life = lives.get(dom)
     if (life === undefined) return
     life.gone = true
+    countDiagramOnPage(-1)
     cancelDrag(dom)
     life.zoom?.destroy()
     life.unwatch?.()

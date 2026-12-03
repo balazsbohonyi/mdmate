@@ -18,3 +18,28 @@ export const mermaidSetting = mermaidSwitch.extension
 
 /** Gives every view a transaction that carries the setting as it is now. */
 export const refreshMermaid = mermaidSwitch.refresh
+
+/** Counts the times every drawn diagram had to be drawn again; a widget made at another count is another widget. */
+let drawEpoch = 0
+
+/** The count a diagram widget is made at. */
+export const currentDrawEpoch = (): number => drawEpoch
+
+/**
+ * Draws every diagram again. Pele measures its labels with the fonts the page has when it draws, and
+ * the colours follow a theme through variables but the widths of the text do not follow a font, so a
+ * change of the document fonts leaves labels that no longer fit their boxes until this is called.
+ */
+export function redrawDiagrams(): void {
+  // With no diagram on a page there is nothing to draw again, and one made later is made at the new count.
+  drawEpoch++
+  if (onPage > 0) mermaidSwitch.refresh()
+}
+
+/** How many diagram widgets have an element on a page now. */
+let onPage = 0
+
+/** A diagram widget made its element (`1`) or lost it (`-1`). */
+export function countDiagramOnPage(change: 1 | -1): void {
+  onPage += change
+}

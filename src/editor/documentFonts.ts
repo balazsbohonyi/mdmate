@@ -10,6 +10,7 @@ import {
 } from '@/lib/fontPresets'
 import type { Settings } from '@/lib/settings'
 import { settings } from '@/lib/settings'
+import { redrawDiagrams } from './mermaid'
 
 export { cssFamilyList }
 
@@ -146,6 +147,11 @@ export const documentFonts = [tracker]
 /** Asks every open view to measure its text again: a new font changes every width and height. */
 export function refreshDocumentFonts(): void {
   for (const view of views) view.requestMeasure()
+  // Diagrams measured their labels with the old fonts. They are drawn again once the new ones are in:
+  // the page asks for a font when text first uses it, in the frame after the properties changed.
+  const fonts = (document as { fonts?: FontFaceSet }).fonts
+  if (fonts === undefined) redrawDiagrams()
+  else requestAnimationFrame(() => void fonts.ready.then(redrawDiagrams, redrawDiagrams))
 }
 
 /** What was last set, so a change of another setting does not make every view measure again. */
