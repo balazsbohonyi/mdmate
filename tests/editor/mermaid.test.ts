@@ -406,6 +406,43 @@ describe('the look (ISC-981, ISC-982, ISC-984)', () => {
     )
   })
 
+  it('draws a Gantt task that is under way in the fifth chart colour, solid, in the page and in the panel', async () => {
+    const panel = readFileSync('src/features/diagramPanel/DiagramPanel.vue', 'utf8')
+    expect(theme).toMatch(
+      /'\.cm-md-box-mermaid \.pele-gantt \.pele-active rect': \{\s*fill: 'var\(--diagram-series-5\)',\s*fillOpacity: '1',\s*stroke: 'var\(--diagram-series-5\)',/,
+    )
+    expect(theme).toMatch(
+      /'\.cm-md-box-mermaid \.pele-gantt \.pele-active \.pele-label': \{ fill: 'var\(--background\)' \}/,
+    )
+    expect(panel).toMatch(
+      /\.diagram-panel-host :deep\(\.pele-gantt \.pele-active rect\) \{\s*fill: var\(--diagram-series-5\);\s*fill-opacity: 1;\s*stroke: var\(--diagram-series-5\);/,
+    )
+    expect(panel).toMatch(
+      /\.diagram-panel-host :deep\(\.pele-gantt \.pele-active \.pele-label\) \{\s*fill: var\(--background\);/,
+    )
+    // A task that is done keeps its fill and gets an outline that can be seen.
+    expect(theme).toMatch(
+      /'\.cm-md-box-mermaid \.pele-gantt \.pele-done rect': \{\s*stroke: 'var\(--pele-line\)',\s*strokeOpacity: '0\.6',/,
+    )
+    expect(panel).toMatch(
+      /\.diagram-panel-host :deep\(\.pele-gantt \.pele-done rect\) \{\s*stroke: var\(--pele-line\);\s*stroke-opacity: 0\.6;/,
+    )
+    // The classes the rules name are the ones Pele puts on a task that is active or done.
+    await loadEngines()
+    const host = document.createElement('div')
+    document.body.append(host)
+    const outcome = await drawDiagram(
+      host,
+      'gantt\n  dateFormat YYYY-MM-DD\n  section S\n  Was :done, a0, 2026-11-30, 1d\n  Now :active, a1, 2026-12-01, 3d',
+    )
+    expect(outcome.state).toBe('drawn')
+    expect(host.querySelector('svg.pele-gantt .pele-active rect')).not.toBeNull()
+    expect(host.querySelector('svg.pele-gantt .pele-active text.pele-label')).not.toBeNull()
+    expect(host.querySelector('svg.pele-gantt .pele-done rect')).not.toBeNull()
+    if (outcome.state === 'drawn') outcome.mounted.destroy()
+    host.remove()
+  })
+
   it('takes every Pele variable it sets from a theme token or the document font', () => {
     const rules = [...theme.matchAll(/'(--pele-[a-z-]+)':\s*([^\n]+)/g)]
     const names = rules.map((rule) => rule[1])

@@ -631,6 +631,20 @@ const layoutWidth = `${String(LAYOUT_WIDTH)}px`
   stroke: var(--pele-line);
   stroke-opacity: 0.75;
 }
+/* A Gantt task that is under way, as in the page (blocks/theme.ts): the fifth chart colour, solid. */
+.diagram-panel-host :deep(.pele-gantt .pele-active rect) {
+  fill: var(--diagram-series-5);
+  fill-opacity: 1;
+  stroke: var(--diagram-series-5);
+}
+.diagram-panel-host :deep(.pele-gantt .pele-active .pele-label) {
+  fill: var(--background);
+}
+/* A task that is done: the outline in the line colour, softened (blocks/theme.ts). */
+.diagram-panel-host :deep(.pele-gantt .pele-done rect) {
+  stroke: var(--pele-line);
+  stroke-opacity: 0.6;
+}
 .diagram-panel-host :deep(svg) {
   display: block;
   margin: 0 auto;

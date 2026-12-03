@@ -127,6 +127,22 @@ export const blockTheme = EditorView.baseTheme({
   // they can be followed from a participant down: 2.5 to 4.2 against the box. The panel has the same rule
   // (DiagramPanel.vue).
   '.cm-md-box-mermaid .pele-lifeline': { stroke: 'var(--pele-line)', strokeOpacity: '0.75' },
+  // A Gantt task that is under way. Pele fills it with the accent at a quarter of its strength, which is
+  // 1.35:1 to 1.9:1 against the box in the four themes, and Sepia's accent is brown. It is the fifth chart
+  // colour instead (a teal in Dark, Light and Sepia, held to 3:1 against the background by every theme),
+  // solid, with its label in the background colour. The panel has the same rule (DiagramPanel.vue).
+  '.cm-md-box-mermaid .pele-gantt .pele-active rect': {
+    fill: 'var(--diagram-series-5)',
+    fillOpacity: '1',
+    stroke: 'var(--diagram-series-5)',
+  },
+  '.cm-md-box-mermaid .pele-gantt .pele-active .pele-label': { fill: 'var(--background)' },
+  // A task that is done keeps its quiet fill, but its outline was the border colour, 1.2:1 to 1.5:1 against
+  // the section band: in Dark and Monochrome the bar could hardly be seen. It is the line colour, softened.
+  '.cm-md-box-mermaid .pele-gantt .pele-done rect': {
+    stroke: 'var(--pele-line)',
+    strokeOpacity: '0.6',
+  },
   // The figure, and the host in it, are the whole width of the box, so Pele lays a diagram out for that
   // width whatever width the drawing is given. Over the host lies the chrome, a box as wide as the drawing
   // (diagramDrawing.ts) that carries the outline of a selected diagram, its handle and its controls.
