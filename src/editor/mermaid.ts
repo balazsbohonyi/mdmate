@@ -34,6 +34,17 @@ export function redrawDiagrams(): void {
   // With no diagram on a page there is nothing to draw again, and one made later is made at the new count.
   drawEpoch++
   if (onPage > 0) mermaidSwitch.refresh()
+  for (const listener of redrawListeners) listener()
+}
+
+const redrawListeners = new Set<() => void>()
+
+/** Calls `listener` whenever every diagram is to be drawn again (the preview panel, which is not an editor view). Returns the way to stop. */
+export function onDiagramsRedraw(listener: () => void): () => void {
+  redrawListeners.add(listener)
+  return () => {
+    redrawListeners.delete(listener)
+  }
 }
 
 /** How many diagram widgets have an element on a page now. */

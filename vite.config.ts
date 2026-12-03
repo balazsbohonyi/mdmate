@@ -2,7 +2,7 @@ import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
-import { katexWoff2Only } from './scripts/vite/katexFonts'
+import { katexWoff2Only } from './scripts/vite/katexFonts.ts'
 
 const devHost = process.env.TAURI_DEV_HOST
 

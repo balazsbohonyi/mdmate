@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import HoverHint from '@/components/HoverHint.vue'
 import { Button } from '@/components/ui/button'
 import { DIAGRAM_FONT_VARIABLES, drawDiagram } from '@/editor/diagram'
+import { onDiagramsRedraw } from '@/editor/mermaid'
 import {
   clampRect,
   firstPlace,
@@ -407,7 +408,12 @@ watch(
 )
 
 let observer: ResizeObserver | undefined
+let stopRedraws: (() => void) | undefined
 onMounted(() => {
+  // A change of the document fonts: Pele measured its labels with the old ones, so the one shown is drawn again.
+  stopRedraws = onDiagramsRedraw(() => {
+    if (open.value && shown.value !== null) ask(shown.value.code, 'now')
+  })
   // A panel opened before this one was mounted (a view restored at the start follows its caret at once).
   const now = shown.value
   if (now !== null) {
@@ -429,6 +435,7 @@ watch(
 )
 onBeforeUnmount(() => {
   gone = true
+  stopRedraws?.()
   window.removeEventListener('resize', keepInside)
   observer?.disconnect()
   clear()

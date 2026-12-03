@@ -9,6 +9,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, type App } from 'vue'
 import { loadEngines } from '@/editor/diagram'
+import { redrawDiagrams } from '@/editor/mermaid'
 import DiagramPanel from '@/features/diagramPanel/DiagramPanel.vue'
 import { panelRect, restorePanelRect, setPanelRect } from '@/features/diagramPanel/rect'
 import {
@@ -303,6 +304,18 @@ describe('the mounted panel', () => {
       expect(textOf()).toContain('Eins')
     })
     expect(svgs()).toHaveLength(1)
+  })
+
+  it('draws the diagram it shows again when the document fonts change, as the page does', async () => {
+    await start()
+    await openOn(FIRST)
+    const first = svgs()[0]
+    redrawDiagrams()
+    await vi.waitFor(() => {
+      expect(svgs()).toHaveLength(1)
+      expect(svgs()[0]).not.toBe(first)
+    })
+    expect(textOf()).toContain('One')
   })
 
   it('keeps the last good drawing and shows the error in a strip while the text is broken (ISC-999)', async () => {
