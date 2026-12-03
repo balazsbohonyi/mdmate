@@ -24,6 +24,9 @@ beforeAll(async () => {
   await loadEngines()
 })
 
+/** A drawing arrives when Pele has loaded, which a busy machine may take longer over than the default second. */
+const settle = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 10_000 })
+
 const views: EditorView[] = []
 beforeEach(() => {
   resetSettings()
@@ -55,7 +58,7 @@ const block = (view: EditorView): HTMLElement | null =>
 
 /** The diagram has been drawn. */
 async function drawnIn(view: EditorView): Promise<SVGElement> {
-  await vi.waitFor(() => {
+  await settle(() => {
     expect(svgOf(view)).not.toBeNull()
   })
   const svg = svgOf(view)
@@ -217,7 +220,7 @@ describe('a press selects a diagram (ISC-988)', () => {
     press(view)
     expect(handleOf(view)).toBeNull()
     await drawnIn(view)
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(handleOf(view)).not.toBeNull()
     })
   })
@@ -225,7 +228,7 @@ describe('a press selects a diagram (ISC-988)', () => {
   it('a diagram that failed to draw can be selected, and has no handle', async () => {
     const doc = '```mermaid\nnotadiagram\n  foo\n```\n\nafter\n'
     const view = mount(doc)
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram-note')).not.toBeNull()
     })
     press(view)
@@ -252,7 +255,7 @@ describe('a press selects a diagram (ISC-988)', () => {
   it('a press on another diagram moves the selection to it', async () => {
     const doc = `${fence()}\n\nmiddle\n\n${fence()}\n\nend\n`
     const view = mount(doc)
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelectorAll('.cm-md-diagram > svg')).toHaveLength(2)
     })
     press(view)
@@ -532,5 +535,46 @@ describe('a fence with a width opens at that width (ISC-991)', () => {
     expect(
       drawn(blockStateOf(docOf('mermaid width=480'), 0)).some((e) => e.startsWith('mermaid')),
     ).toBe(true)
+  })
+})
+
+describe('a drawing is kept only when nothing but the selection changed', () => {
+  const lines = [
+    '- item',
+    '',
+    '  ```mermaid',
+    '  flowchart LR',
+    '    A --> B',
+    '  ```',
+    '',
+    'after',
+    '',
+  ]
+
+  it('is drawn again when text comes to follow its list directly', async () => {
+    const doc = lines.join('\n')
+    const view = mount(doc)
+    const svg = await drawnIn(view)
+    expect(block(view)?.classList.contains('cm-md-list-end')).toBe(false)
+    // Take out the blank line under the fence, so the text follows the list with no gap between.
+    const at = doc.indexOf('  ```\n\n') + '  ```\n'.length
+    view.dispatch({ changes: { from: at, to: at + 1 } })
+    expect(items(view.state.doc.toString())[0]?.listEnd).toBe(true)
+    await settle(() => {
+      expect(block(view)?.classList.contains('cm-md-list-end')).toBe(true)
+    })
+    await settle(() => {
+      expect(svgOf(view)).not.toBeNull()
+      expect(svgOf(view)).not.toBe(svg)
+    })
+  })
+
+  it('keeps the drawing when only the selection changes', async () => {
+    const view = mount(lines.join('\n'))
+    const svg = await drawnIn(view)
+    press(view)
+    expect(svgOf(view)).toBe(svg)
+    key(view, 'Escape')
+    expect(svgOf(view)).toBe(svg)
   })
 })

@@ -23,6 +23,9 @@ beforeAll(async () => {
   await loadEngines()
 })
 
+/** A drawing arrives when Pele has loaded, which a busy machine may take longer over than the default second. */
+const settle = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 10_000 })
+
 const views: EditorView[] = []
 beforeEach(() => {
   resetSettings()
@@ -115,7 +118,7 @@ describe('the diagram in the page (ISC-978, ISC-979, ISC-980)', () => {
 
   it('is drawn by Pele inside the shared container', async () => {
     const view = mount(DOC, AWAY)
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram > svg.pele')).not.toBeNull()
     })
     const frame = view.dom.querySelector('.cm-md-mermaid-block > .cm-md-box')
@@ -142,19 +145,16 @@ describe('the diagram in the page (ISC-978, ISC-979, ISC-980)', () => {
     for (const [name, text] of Object.entries(types)) {
       const doc = `\`\`\`mermaid\n${text}\n\`\`\`\n\nafter\n`
       const view = mount(doc, doc.length - 1)
-      await vi.waitFor(
-        () => {
-          expect(view.dom.querySelector('.cm-md-diagram > svg'), name).not.toBeNull()
-        },
-        { timeout: 3000 },
-      )
+      await settle(() => {
+        expect(view.dom.querySelector('.cm-md-diagram > svg'), name).not.toBeNull()
+      })
     }
   })
 
   it('shows the error above the source, in the error colour class', async () => {
     const doc = '```mermaid\nflowchart LR\n  A --> -->\n```\n\nafter\n'
     const view = mount(doc, doc.length - 1)
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram-message')).not.toBeNull()
     })
     const host = view.dom.querySelector('.cm-md-diagram')
@@ -168,7 +168,7 @@ describe('the diagram in the page (ISC-978, ISC-979, ISC-980)', () => {
   it('shows the source with a note for a type it cannot draw', async () => {
     const doc = '```mermaid\nnotadiagram\n  foo\n```\n\nafter\n'
     const view = mount(doc, doc.length - 1)
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram-note')).not.toBeNull()
     })
     expect(view.dom.querySelector('.cm-md-diagram-note')?.textContent).toBe(
@@ -180,14 +180,14 @@ describe('the diagram in the page (ISC-978, ISC-979, ISC-980)', () => {
 
   it('gives way to its source when the caret enters, and draws again when it leaves', async () => {
     const view = mount(DOC, AWAY)
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
     })
     view.dispatch({ selection: { anchor: DOC.indexOf('flowchart') + 3 } })
     expect(view.dom.querySelector('.cm-md-mermaid-block')).toBeNull()
     expect(view.dom.textContent).toContain('```mermaid')
     view.dispatch({ selection: { anchor: AWAY } })
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
     })
   })
@@ -241,11 +241,11 @@ describe('the height a drawn diagram leaves behind (ISC-985)', () => {
           toJSON: () => '',
         }
       })
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
     })
     // The measure runs on the next frame; the gap is counted once, not twice (it was 163).
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(new MermaidWidget(item!).estimatedHeight).toBe(129 + 17)
     })
     rect.mockRestore()
@@ -271,7 +271,7 @@ describe('how a diagram is drawn (ISC-983, ISC-985)', () => {
     ]
     const doc = lines.join('\n')
     const view = mount(doc, doc.length - 1)
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
     })
     const svg = view.dom.querySelector('.cm-md-diagram > svg')?.outerHTML ?? ''
@@ -281,7 +281,7 @@ describe('how a diagram is drawn (ISC-983, ISC-985)', () => {
 
   it('draws at its natural size and only ever shrinks to the column', async () => {
     const view = mount(DOC_FLOW, DOC_FLOW.length - 1)
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
     })
     const svg = view.dom.querySelector('.cm-md-diagram > svg')
@@ -323,7 +323,7 @@ describe('what a diagram cannot do (ISC-986)', () => {
     const doc =
       '```mermaid\nflowchart LR\n  A["<script>window.__pwned=7</script><img src=x onerror=window.__pwned=8>"] --> B\n```\n\nafter\n'
     const view = mount(doc, doc.length - 1)
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
     })
     expect(view.dom.querySelector('.cm-md-diagram script')).toBeNull()
@@ -510,7 +510,7 @@ describe('the setting editor.mermaid (ISC-987)', () => {
     const first = mount(DOC, DOC.length - 1)
     const second = mount(DOC, DOC.length - 1)
     for (const view of [first, second]) {
-      await vi.waitFor(() => {
+      await settle(() => {
         expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
       })
     }
@@ -524,7 +524,7 @@ describe('the setting editor.mermaid (ISC-987)', () => {
     }
     applySettingsText(JSON.stringify({ editor: { mermaid: true } }))
     for (const view of [first, second]) {
-      await vi.waitFor(() => {
+      await settle(() => {
         expect(view.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
       })
     }
@@ -536,7 +536,7 @@ describe('the setting editor.mermaid (ISC-987)', () => {
     expect(off.dom.querySelector('.cm-md-mermaid-block')).toBeNull()
     settings.editor.mermaid = true
     refreshMermaid()
-    await vi.waitFor(() => {
+    await settle(() => {
       expect(off.dom.querySelector('.cm-md-diagram > svg')).not.toBeNull()
     })
   })

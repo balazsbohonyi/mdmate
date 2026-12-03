@@ -65,14 +65,19 @@ function rememberSize(key: string, size: Size): void {
 interface Life {
   gone: boolean
   mounted: { destroy(): void } | null
-  /** The fence's text, which says whether a new widget may reuse this element. */
-  readonly source: string
+  /** All the element is drawn from but the selection: whether a new widget may reuse it. */
+  readonly drawing: string
   /** Shows or hides the selection (outline and handle) with no redraw. */
   select(selected: boolean): void
   /** Whether the diagram is selected now. */
   selected: boolean
 }
 const lives = new WeakMap<HTMLElement, Life>()
+
+/** What a diagram's element is drawn from, selection aside: its text, its indent and its place at the end of a list. */
+function drawingOf(item: MermaidItem): string {
+  return JSON.stringify([item.source, item.indent, item.shift, item.listEnd])
+}
 
 export class MermaidWidget extends BlockWidget {
   readonly kind = 'mermaid'
@@ -89,10 +94,7 @@ export class MermaidWidget extends BlockWidget {
   override eq(other: WidgetType): boolean {
     return (
       other instanceof MermaidWidget &&
-      other.item.source === this.item.source &&
-      other.item.indent === this.item.indent &&
-      other.item.shift === this.item.shift &&
-      other.item.listEnd === this.item.listEnd &&
+      drawingOf(other.item) === drawingOf(this.item) &&
       other.selected === this.selected
     )
   }
@@ -100,7 +102,7 @@ export class MermaidWidget extends BlockWidget {
   /** A change of selection alone is shown on the drawing that is there, which is not drawn again. */
   override updateDOM(dom: HTMLElement): boolean {
     const life = lives.get(dom)
-    if (life?.source !== this.item.source) return false
+    if (life?.drawing !== drawingOf(this.item)) return false
     life.select(this.selected)
     return true
   }
@@ -142,7 +144,7 @@ export class MermaidWidget extends BlockWidget {
     const life: Life = {
       gone: false,
       mounted: null,
-      source: item.source,
+      drawing: drawingOf(item),
       selected: this.selected,
       select: (selected) => {
         life.selected = selected
