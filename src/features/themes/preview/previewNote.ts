@@ -5,8 +5,9 @@ import { EditorSelection } from '@codemirror/state'
  * thing the editor draws, so a color has something to land on wherever it is used. The front matter,
  * the six heading levels, bold, italic, strikethrough, a link to a file that is there and one to a
  * file that is not, inline code, fenced code in several languages, a quote, nested lists, a task
- * list, a table, a picture, and a rule. The html block holds a closing tag that closes nothing,
- * which is the one thing in a note that reads as invalid code.
+ * list, a table, a picture, a rule, a formula inline and one on its own line, and a diagram. The
+ * html block holds a closing tag that closes nothing, which is the one thing in a note that reads
+ * as invalid code.
  *
  * Two links are told apart by their targets: the preview answers "missing" for the file whose name
  * says so (`PREVIEW_MISSING`) and "there" for the others, with no folder open and no host call.
@@ -93,6 +94,19 @@ export const PREVIEW_NOTE = [
   '',
   FENCE + 'html',
   '<p class="tide">High at 14:05</div>',
+  FENCE,
+  '',
+  '## How it works',
+  '',
+  'Each tide is a sum of moon and sun cycles, so the water level at time $t$ is $h(t) = \\sum_i a_i \\cos(\\omega_i t + \\phi_i)$, and the next high comes when it stops rising:',
+  '',
+  '$$',
+  "h'(t) = 0",
+  '$$',
+  '',
+  FENCE + 'mermaid',
+  'flowchart LR',
+  '  A[Tide tables] --> B[Disk cache] --> C[Next high]',
   FENCE,
   '',
   '## Roadmap',

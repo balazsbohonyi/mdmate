@@ -5,10 +5,12 @@
  * view that follows a color change at once with no copy of any token (ISC-523).
  */
 import { EditorView } from '@codemirror/view'
+import { Text } from '@codemirror/state'
 import { highlightTree } from '@lezer/highlight'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick, type App } from 'vue'
 import { codeLanguage } from '@/editor/codeLanguages'
+import { createFollowerState, createView } from '@/editor/create'
 import { FIND_COUNT_EVENT } from '@/editor/find'
 import { tokenHighlight } from '@/editor/highlight'
 import { changeThemeColor } from '@/features/themes/customize'
@@ -216,6 +218,48 @@ describe('every syntax color shows on something in the note (ISC-519)', () => {
     const used = tokensOf(classes, 'syntax-')
     expect(names.filter((name) => !used.has(name))).toEqual([])
   })
+})
+
+describe('the sample note draws a formula and a diagram (ISC-1012)', () => {
+  // jsdom has no layout, so the editor draws only the first screenful of the note (the first 540 or so
+  // characters). The section of the note that holds the formulas and the diagram is drawn on its own,
+  // from the note's own text, in the same editor.
+  const section = (): string => {
+    const from = PREVIEW_NOTE.indexOf('## How it works')
+    const to = PREVIEW_NOTE.indexOf('## Roadmap')
+    expect(from).toBeGreaterThan(0)
+    expect(to).toBeGreaterThan(from)
+    return PREVIEW_NOTE.slice(from, to)
+  }
+
+  it(
+    'has an inline formula, a display formula and a diagram that are drawn',
+    { timeout: 30000 },
+    async () => {
+      const parent = document.createElement('div')
+      document.body.append(parent)
+      const view = createView(
+        parent,
+        createFollowerState({ doc: Text.of(section().split('\n')), extensions: [] }),
+      )
+      try {
+        await until(
+          () =>
+            parent.querySelectorAll('.katex').length >= 2 &&
+            parent.querySelector('.cm-md-diagram > svg') !== null,
+          20000,
+        )
+        // Both kinds of formula: the one in the sentence and the one on its own line.
+        expect(parent.querySelector('.cm-md-math-block .katex')).not.toBeNull()
+        expect(parent.querySelector('.cm-line .katex')).not.toBeNull()
+        expect(parent.querySelector('.cm-md-diagram > svg')?.textContent).toContain('Disk cache')
+        expect(parent.querySelector('.cm-md-box-mermaid')).not.toBeNull()
+      } finally {
+        view.destroy()
+        parent.remove()
+      }
+    },
+  )
 })
 
 describe('nothing can change the sample note (ISC-520)', () => {
