@@ -415,7 +415,7 @@ function firstVisibleLine(view: EditorView): { line: HTMLElement; top: number } 
  * Several images can load in one frame, and the first one to grow can push lines into view that
  * were hidden, so the line is picked here, before any of them has changed.
  */
-function lineItWouldMove(view: EditorView, element: HTMLElement): HTMLElement | undefined {
+export function lineItWouldMove(view: EditorView, element: HTMLElement): HTMLElement | undefined {
   const box = element.getBoundingClientRect()
   if (box.bottom <= view.scrollDOM.getBoundingClientRect().top + ANCHOR_PROBE_PX) return undefined
   const first = firstVisibleLine(view)
@@ -426,7 +426,7 @@ function lineItWouldMove(view: EditorView, element: HTMLElement): HTMLElement | 
  * Runs `change`, then scrolls so `line` is exactly where it was just before. The position is read
  * now, not earlier, so it leaves out whatever other images already did in this same cycle.
  */
-function keepLine(view: EditorView, line: HTMLElement, change: () => void): void {
+export function keepLine(view: EditorView, line: HTMLElement, change: () => void): void {
   const top = line.getBoundingClientRect().top
   change()
   if (!line.isConnected) return

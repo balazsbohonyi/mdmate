@@ -15,7 +15,7 @@
  * never used.
  */
 import { WidgetType, type EditorView } from '@codemirror/view'
-import { drawDiagram } from '../../diagram'
+import { drawDiagram, type DiagramOutcome } from '../../diagram'
 import { box } from '../box'
 import { createChrome, drawnSvg, fitChrome, watchDrawing } from './diagramDrawing'
 import { createDiagramHandle } from './diagramHandle'
@@ -23,7 +23,7 @@ import { attachZoom, type DiagramZoom } from './diagramZoom'
 import { cancelDrag } from './imageHandle'
 import { reveal, selectImage } from './imageSelect'
 import type { MermaidItem } from './scan'
-import { BlockWidget } from './widgets'
+import { BlockWidget, keepLine, lineItWouldMove } from './widgets'
 
 /** The height of a diagram not yet drawn, in px, when its text has never been drawn before. */
 const DIAGRAM_HEIGHT = 220
@@ -144,7 +144,10 @@ export class MermaidWidget extends BlockWidget {
     host.className = 'cm-md-diagram'
     // The height the drawing will have, so the block does not jump when it arrives.
     const known = sizes.get(sizeKey(item))
-    host.style.minHeight = `${known === undefined ? DIAGRAM_HEIGHT - FRAME_CHROME : known.host}px`
+    // A fixed height, not a minimum: the drawing is put in the host while it is still this tall (the host
+    // clips), and the height is let go in the view's own measure cycle, where the line at the top of the
+    // view can be held still (see `arrive` below).
+    host.style.height = `${known === undefined ? DIAGRAM_HEIGHT - FRAME_CHROME : known.host}px`
     const { chrome, box: chromeBox } = createChrome()
     figure.append(host, chrome)
     frame.append(figure)
@@ -173,54 +176,83 @@ export class MermaidWidget extends BlockWidget {
       },
     }
     lives.set(shell, life)
+    /**
+     * What happens when the drawing is ready, which changes the height of the block. It runs in the view's
+     * own measure cycle, with the line it would move held where it is: CodeMirror makes up for a height
+     * change only above the block that holds a point just under the top of the view, so a diagram that
+     * arrives in the zone below it would push the text down by all its growth (ISC-72, ISC-1009).
+     */
+    const arrive = (outcome: DiagramOutcome): void => {
+      frame.classList.remove('cm-md-diagram-pending')
+      host.style.height = ''
+      if (outcome.state === 'drawn') {
+        life.mounted = outcome.mounted
+        // The width the fence asks for, put on the drawing now and again whenever Pele draws it anew.
+        // A drawing that has a width of its own (a drag of the handle) keeps it.
+        const size = (): void => {
+          const svg = drawnSvg(host)
+          if (svg !== null && item.width !== null && svg.style.width === '')
+            svg.style.width = `${String(item.width)}px`
+          fit()
+        }
+        size()
+        if (drawnSvg(host) !== null) {
+          life.zoom = attachZoom(view, shell, chromeBox, host, item.code)
+          life.unwatch = watchDrawing(host, size, fit)
+        }
+        life.select(life.selected)
+      } else {
+        frame.classList.add('cm-md-diagram-failed')
+        if (outcome.state === 'unsupported')
+          showFailure(host, item.code, 'This diagram type is not supported.', true)
+        else showFailure(host, item.code, outcome.message, false)
+      }
+    }
     drawDiagram(host, item.code).then(
       (outcome) => {
         if (life.gone) {
           if (outcome.state === 'drawn') outcome.mounted.destroy()
           return
         }
-        frame.classList.remove('cm-md-diagram-pending')
-        host.style.minHeight = ''
-        if (outcome.state === 'drawn') {
-          life.mounted = outcome.mounted
-          // The width the fence asks for, put on the drawing now and again whenever Pele draws it anew.
-          // A drawing that has a width of its own (a drag of the handle) keeps it.
-          const size = (): void => {
-            const svg = drawnSvg(host)
-            if (svg !== null && item.width !== null && svg.style.width === '')
-              svg.style.width = `${String(item.width)}px`
-            fit()
-          }
-          size()
-          if (drawnSvg(host) !== null) {
-            life.zoom = attachZoom(view, shell, chromeBox, host, item.code)
-            life.unwatch = watchDrawing(host, size, fit)
-          }
-          life.select(life.selected)
-        } else {
-          frame.classList.add('cm-md-diagram-failed')
-          if (outcome.state === 'unsupported')
-            showFailure(host, item.code, 'This diagram type is not supported.', true)
-          else showFailure(host, item.code, outcome.message, false)
-        }
         view.requestMeasure({
-          read: () => ({
-            host: host.getBoundingClientRect().height,
-            shell: shell.getBoundingClientRect().height,
-          }),
-          write: ({ host: own, shell: whole }) =>
-            rememberSize(sizeKey(item), {
-              host: own,
-              chrome: whole - own - (item.listEnd ? LIST_GAP_EXTRA : 0),
-            }),
+          read: () => (shell.isConnected ? lineItWouldMove(view, shell) : undefined),
+          write: (line: HTMLElement | undefined) => {
+            if (life.gone) {
+              if (outcome.state === 'drawn') outcome.mounted.destroy()
+              return
+            }
+            if (line !== undefined) keepLine(view, line, () => arrive(outcome))
+            else arrive(outcome)
+            // The size it came to is read in the next pass, once the height has been let go.
+            view.requestMeasure({
+              read: () => ({
+                host: host.getBoundingClientRect().height,
+                shell: shell.getBoundingClientRect().height,
+              }),
+              write: ({ host: own, shell: whole }) =>
+                rememberSize(sizeKey(item), {
+                  host: own,
+                  chrome: whole - own - (item.listEnd ? LIST_GAP_EXTRA : 0),
+                }),
+            })
+          },
         })
       },
       () => {
         if (life.gone) return
-        frame.classList.remove('cm-md-diagram-pending')
-        frame.classList.add('cm-md-diagram-failed')
-        host.style.minHeight = ''
-        showFailure(host, item.code, 'The diagram renderer could not be loaded.', false)
+        view.requestMeasure({
+          read: () => (shell.isConnected ? lineItWouldMove(view, shell) : undefined),
+          write: (line: HTMLElement | undefined) => {
+            const failed = (): void => {
+              frame.classList.remove('cm-md-diagram-pending')
+              frame.classList.add('cm-md-diagram-failed')
+              host.style.height = ''
+              showFailure(host, item.code, 'The diagram renderer could not be loaded.', false)
+            }
+            if (line !== undefined) keepLine(view, line, failed)
+            else failed()
+          },
+        })
       },
     )
     shell.addEventListener('mousedown', (event) => {

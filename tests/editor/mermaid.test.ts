@@ -130,6 +130,25 @@ describe('the diagram in the page (ISC-978, ISC-979, ISC-980)', () => {
     expect(view.dom.textContent).not.toContain('```mermaid')
   })
 
+  it('holds its height until the view lets it go, so the top line can be held still (ISC-1009)', async () => {
+    const view = mount(DOC, AWAY)
+    const host = view.dom.querySelector<HTMLElement>('.cm-md-diagram')
+    // Reserved from the first draw as a fixed height, which the drawing cannot change.
+    expect(host?.style.height).toMatch(/^\d+px$/)
+    expect(host?.style.minHeight).toBe('')
+    const asked = vi.spyOn(view, 'requestMeasure')
+    await settle(() => {
+      expect(view.dom.querySelector('.cm-md-diagram > svg.pele')).not.toBeNull()
+      expect(host?.style.height).toBe('')
+    })
+    // The height was let go in a measure cycle of the view (a request with a write), not in a bare callback.
+    expect(
+      asked.mock.calls.some(
+        ([spec]) => typeof (spec as { write?: unknown } | undefined)?.write === 'function',
+      ),
+    ).toBe(true)
+  })
+
   it('draws a diagram of a type each of the fixture types', async () => {
     const types: Record<string, string> = {
       flowchart: 'flowchart LR\n  A --> B',
