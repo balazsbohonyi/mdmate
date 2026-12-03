@@ -634,6 +634,11 @@ const layoutWidth = `${String(LAYOUT_WIDTH)}px`
 .diagram-panel-grip:hover {
   opacity: 1;
 }
+/* The lifelines of a sequence diagram, as in the page (blocks/theme.ts): the line colour, softened. */
+.diagram-panel-host :deep(.pele-lifeline) {
+  stroke: var(--pele-line);
+  stroke-opacity: 0.75;
+}
 .diagram-panel-host :deep(svg) {
   display: block;
   margin: 0 auto;

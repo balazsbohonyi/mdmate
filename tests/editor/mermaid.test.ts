@@ -353,6 +353,17 @@ describe('the look (ISC-981, ISC-982, ISC-984)', () => {
     expect(theme).not.toContain('!important')
   })
 
+  it('draws the lifelines of a sequence diagram in the line colour, in the page and in the panel', () => {
+    // Pele strokes them with its border colour, which every theme keeps within 1.2:1 of the box.
+    const panel = readFileSync('src/features/diagramPanel/DiagramPanel.vue', 'utf8')
+    expect(theme).toMatch(
+      /'\.cm-md-box-mermaid \.pele-lifeline': \{ stroke: 'var\(--pele-line\)', strokeOpacity: '0\.75' \}/,
+    )
+    expect(panel).toMatch(
+      /\.diagram-panel-host :deep\(\.pele-lifeline\) \{\s*stroke: var\(--pele-line\);\s*stroke-opacity: 0\.75;/,
+    )
+  })
+
   it('takes every Pele variable it sets from a theme token or the document font', () => {
     const rules = [...theme.matchAll(/'(--pele-[a-z-]+)':\s*([^\n]+)/g)]
     const names = rules.map((rule) => rule[1])

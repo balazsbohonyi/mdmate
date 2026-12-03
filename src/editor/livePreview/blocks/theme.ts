@@ -122,6 +122,11 @@ export const blockTheme = EditorView.baseTheme({
   },
   // A diagram is never drawn larger than it is; one wider than the column shrinks to fit it.
   '.cm-md-diagram': { display: 'flex', justifyContent: 'center', overflow: 'hidden' },
+  // A sequence diagram's lifelines are drawn in the border colour, which a theme keeps close to the box's
+  // own background (a contrast of 1.1 to 1.2 in all four themes). They are the line colour, softened, so
+  // they can be followed from a participant down: 2.5 to 4.2 against the box. The panel has the same rule
+  // (DiagramPanel.vue).
+  '.cm-md-box-mermaid .pele-lifeline': { stroke: 'var(--pele-line)', strokeOpacity: '0.75' },
   // The figure, and the host in it, are the whole width of the box, so Pele lays a diagram out for that
   // width whatever width the drawing is given. Over the host lies the chrome, a box as wide as the drawing
   // (diagramDrawing.ts) that carries the outline of a selected diagram, its handle and its controls.
