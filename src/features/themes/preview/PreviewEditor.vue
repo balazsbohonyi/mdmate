@@ -5,6 +5,7 @@ import { onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { brokenLinks, LinkStatus, linkStatus } from '@/editor/brokenLinks'
 import { createFollowerState, createView, drawnSelection } from '@/editor/create'
 import { EMPTY_FIND, FIND_COUNT_EVENT, findEffect } from '@/editor/find'
+import { keepPressesOut } from './pressGuard'
 import { PREVIEW_FIND, PREVIEW_MISSING, PREVIEW_NOTE, previewSelection } from './previewNote'
 
 /**
@@ -17,6 +18,7 @@ import { PREVIEW_FIND, PREVIEW_MISSING, PREVIEW_NOTE, previewSelection } from '.
 
 const host = useTemplateRef<HTMLElement>('host')
 let view: EditorView | undefined
+let releasePresses: (() => void) | undefined
 
 /** A target is missing when its name says so: the preview has no folder to look in. */
 const status = new LinkStatus((hrefs) =>
@@ -35,6 +37,7 @@ onMounted(() => {
   const parent = host.value
   if (parent === null) return
   parent.addEventListener(FIND_COUNT_EVENT, keepFindCount)
+  releasePresses = keepPressesOut(parent)
   const state = createFollowerState({
     doc: Text.of(PREVIEW_NOTE.split('\n')),
     selection: previewSelection(),
@@ -68,6 +71,8 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  releasePresses?.()
+  releasePresses = undefined
   host.value?.removeEventListener(FIND_COUNT_EVENT, keepFindCount)
   view?.destroy()
   view = undefined

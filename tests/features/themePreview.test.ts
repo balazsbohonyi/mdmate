@@ -5,11 +5,12 @@
  * view that follows a color change at once with no copy of any token (ISC-523).
  */
 import { EditorView } from '@codemirror/view'
-import { Text } from '@codemirror/state'
+import { EditorSelection, EditorState, Text } from '@codemirror/state'
 import { highlightTree } from '@lezer/highlight'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick, type App } from 'vue'
 import { codeLanguage } from '@/editor/codeLanguages'
+import { selectedImageOf } from '@/editor/livePreview/blocks'
 import { createFollowerState, createView } from '@/editor/create'
 import { FIND_COUNT_EVENT } from '@/editor/find'
 import { tokenHighlight } from '@/editor/highlight'
@@ -22,6 +23,7 @@ import {
   watchThemesFolder,
 } from '@/features/themes/store'
 import ThemePreview from '@/features/themes/preview/ThemePreview.vue'
+import { keepPressesOut } from '@/features/themes/preview/pressGuard'
 import { PREVIEW_FIND, PREVIEW_MISSING, PREVIEW_NOTE } from '@/features/themes/preview/previewNote'
 import { resetSettings } from '@/lib/settings'
 import { THEME_TOKENS } from '@/lib/themeTokens'
@@ -255,6 +257,70 @@ describe('the sample note draws a formula and a diagram (ISC-1012)', () => {
         expect(parent.querySelector('.cm-md-diagram > svg')?.textContent).toContain('Disk cache')
         expect(parent.querySelector('.cm-md-box-mermaid')).not.toBeNull()
       } finally {
+        view.destroy()
+        parent.remove()
+      }
+    },
+  )
+})
+
+describe('pressing what the sample draws moves nothing (ISC-520, ISC-521, ISC-1012)', () => {
+  it(
+    'leaves the selection and the selected picture as they were when a formula or a diagram is pressed',
+    { timeout: 30000 },
+    async () => {
+      const note = PREVIEW_NOTE.slice(
+        PREVIEW_NOTE.indexOf('## How it works'),
+        PREVIEW_NOTE.indexOf('## Roadmap'),
+      )
+      const parent = document.createElement('div')
+      document.body.append(parent)
+      // The guard the preview puts on its container, as the preview does.
+      const release = keepPressesOut(parent)
+      // The preview's own setting: nothing in it can be edited, and it keeps three ranges as it was given them.
+      // Two ranges in the prose, away from every drawing: a drawing the selection touches shows its source.
+      const prose = note.indexOf('Each tide')
+      const selection = EditorSelection.create(
+        [EditorSelection.range(prose, prose + 4), EditorSelection.cursor(prose + 7)],
+        0,
+      )
+      const view = createView(
+        parent,
+        createFollowerState({
+          doc: Text.of(note.split('\n')),
+          selection,
+          extensions: [
+            EditorState.readOnly.of(true),
+            EditorView.editable.of(false),
+            EditorState.allowMultipleSelections.of(true),
+          ],
+        }),
+      )
+      try {
+        await until(
+          () =>
+            parent.querySelectorAll('.katex').length >= 2 &&
+            parent.querySelector('.cm-md-diagram > svg') !== null,
+          20000,
+        )
+        const before: unknown = view.state.selection.toJSON()
+        const targets = [
+          parent.querySelector('.cm-line .katex'),
+          parent.querySelector('.cm-md-math-block .katex'),
+          parent.querySelector('.cm-md-diagram > svg'),
+        ]
+        for (const target of targets) {
+          expect(target).not.toBeNull()
+          for (const detail of [1, 2]) {
+            target?.dispatchEvent(
+              new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, detail }),
+            )
+          }
+        }
+        expect(view.state.selection.toJSON()).toEqual(before)
+        expect(selectedImageOf(view.state)).toBeNull()
+      } finally {
+        release()
         view.destroy()
         parent.remove()
       }
