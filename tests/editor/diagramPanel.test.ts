@@ -7,6 +7,7 @@
 import { EditorView } from '@codemirror/view'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createState, createView } from '@/editor/create'
+import { selectedImageOf } from '@/editor/livePreview/blocks'
 import { loadEngines } from '@/editor/diagram'
 import {
   diagramPanelSupport,
@@ -222,6 +223,54 @@ describe('the preview button of a Mermaid source (ISC-1002)', () => {
     button?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
     expect(calls.at(-1)).toEqual({ kind: 'open', code: FIRST, how: 'preview', owner: view })
     expect(view.state.selection.main.head).toBe(head)
+  })
+})
+
+describe('the show-rendered button of a Mermaid source (ISC-1021)', () => {
+  const buttons = (view: EditorView): HTMLElement[] => [
+    ...view.contentDOM.querySelectorAll<HTMLElement>('.cm-md-rendered'),
+  ]
+  const FROM = doc.indexOf('```mermaid')
+  const TO = FROM + '```mermaid\n'.length + FIRST.length + '\n```'.length
+
+  it('sits right before the preview button, with a hint and no title', () => {
+    const view = mount(doc, inFirst)
+    const [button] = buttons(view)
+    expect(buttons(view)).toHaveLength(1)
+    expect(button?.dataset.hint).toBe('Show rendered diagram')
+    expect(button?.getAttribute('aria-label')).toBe('Show rendered diagram')
+    expect(button?.hasAttribute('title')).toBe(false)
+    expect(button?.nextElementSibling?.classList.contains('cm-md-preview')).toBe(true)
+  })
+
+  it('is there with no panel too, and not on another language, in a quote, or with diagrams off', () => {
+    expect(buttons(mount(doc, inFirst, false))).toHaveLength(1)
+    expect(buttons(mount('```ts\nlet a = 1\n```\n', 4))).toHaveLength(0)
+    const quoted = `> \`\`\`mermaid\n> ${FIRST.replace('\n', '\n> ')}\n> \`\`\`\n`
+    expect(buttons(mount(quoted, quoted.indexOf('A -->')))).toHaveLength(0)
+    const view = mount(doc, inFirst)
+    expect(buttons(view)).toHaveLength(1)
+    settings.editor.mermaid = false
+    refreshMermaid()
+    expect(buttons(view)).toHaveLength(0)
+    settings.editor.mermaid = true
+    refreshMermaid()
+    expect(buttons(view)).toHaveLength(1)
+  })
+
+  it('moves the caret out of the source and shows the diagram, selected', () => {
+    const view = mount(doc, inFirst)
+    const button = buttons(view)[0]
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    button?.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(true)
+    button?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(view.state.selection.main.head).toBe(FROM - 1)
+    expect(selectedImageOf(view.state)).toEqual({ from: FROM, to: TO })
+    expect(view.contentDOM.querySelector('.cm-md-mermaid-block')).not.toBeNull()
+    expect(buttons(view)).toHaveLength(0)
+    // Only that diagram: the other one is still drawn, and its source was never shown.
+    expect(view.contentDOM.querySelectorAll('.cm-md-mermaid-block')).toHaveLength(2)
   })
 })
 

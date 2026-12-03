@@ -7,7 +7,8 @@
  * are checked in the real window.
  */
 import { history, undo } from '@codemirror/commands'
-import { EditorView, runScopeHandlers } from '@codemirror/view'
+import { Prec } from '@codemirror/state'
+import { EditorView, keymap, runScopeHandlers } from '@codemirror/view'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadEngines } from '@/editor/diagram'
 import { scanBlocks, selectedImageOf, type MermaidItem } from '@/editor/livePreview/blocks'
@@ -326,6 +327,103 @@ describe('showing the source (ISC-989)', () => {
   })
 })
 
+describe('leaving the source with Escape (ISC-1019)', () => {
+  const doc = docOf()
+  const FROM = doc.indexOf('```mermaid')
+  const TO = FROM + fence().length
+  const inside = doc.indexOf('flowchart')
+  const isDrawn = (view: EditorView): boolean =>
+    drawn(view.state).includes(`mermaid ${String(FROM)}-${String(TO)}`)
+
+  it('moves the caret out, draws the diagram and selects it', async () => {
+    const view = mount(doc, inside)
+    expect(isDrawn(view)).toBe(false)
+    expect(key(view, 'Escape')).toBe(true)
+    // The caret is on the line above, which touches nothing.
+    expect(view.state.selection.main.head).toBe(FROM - 1)
+    expect(isDrawn(view)).toBe(true)
+    expect(selectedImageOf(view.state)).toEqual({ from: FROM, to: TO })
+    await drawnIn(view)
+    await settle(() => {
+      expect(block(view)?.classList.contains('cm-md-mermaid-selected')).toBe(true)
+      expect(handleOf(view)).not.toBeNull()
+    })
+    expect(view.state.doc.toString()).toBe(doc)
+  })
+
+  it('a second Escape deselects it and leaves it drawn', async () => {
+    const view = mount(doc, inside)
+    key(view, 'Escape')
+    await drawnIn(view)
+    expect(key(view, 'Escape')).toBe(true)
+    expect(selectedImageOf(view.state)).toBeNull()
+    expect(isDrawn(view)).toBe(true)
+    expect(key(view, 'Escape')).toBe(false)
+  })
+
+  it('then Delete removes the fence, and Enter or an arrow puts the caret back in the source', async () => {
+    const view = mount(doc, inside)
+    key(view, 'Escape')
+    await drawnIn(view)
+    expect(key(view, 'Enter')).toBe(true)
+    expect(view.state.selection.main.head).toBe(TO)
+    expect(isDrawn(view)).toBe(false)
+    const other = mount(doc, inside)
+    key(other, 'Escape')
+    expect(key(other, 'Delete')).toBe(true)
+    expect(other.state.doc.toString()).not.toContain('mermaid')
+  })
+
+  it('works from the first and the last line of the fence too', () => {
+    for (const at of [FROM, TO, doc.indexOf('A[Start]')]) {
+      const view = mount(doc, at)
+      expect(key(view, 'Escape'), String(at)).toBe(true)
+      expect(isDrawn(view), String(at)).toBe(true)
+    }
+  })
+
+  it('comes after any other use of the key: search marks and the like take it first', () => {
+    let taken = 0
+    const first = keymap.of([{ key: 'Escape', run: () => ((taken += 1), true) }])
+    const second = mountPreview(doc, inside, Prec.low(first))
+    views.push(second)
+    expect(key(second, 'Escape')).toBe(true)
+    expect(taken).toBe(1)
+    // The diagram is still in source: the key did not reach this far.
+    expect(second.state.selection.main.head).toBe(inside)
+    expect(isDrawn(second)).toBe(false)
+  })
+
+  it('does nothing outside a diagram, in a quote, or when the text is nothing but the diagram', () => {
+    expect(key(mount(doc, 1), 'Escape')).toBe(false)
+    const quoted = `> \`\`\`mermaid
+> flowchart LR
+>   A --> B
+> \`\`\`
+`
+    expect(key(mount(quoted, quoted.indexOf('flowchart')), 'Escape')).toBe(false)
+    const alone = fence()
+    expect(key(mount(alone, alone.indexOf('flowchart')), 'Escape')).toBe(false)
+  })
+
+  it('does not turn its neighbour into source: the caret goes to the side that touches nothing', () => {
+    const stacked = `| a | b |
+| - | - |
+| 1 | 2 |
+${fence()}
+
+after
+`
+    const view = mount(stacked, stacked.indexOf('flowchart'))
+    const from = stacked.indexOf('```mermaid')
+    expect(key(view, 'Escape')).toBe(true)
+    // The end of the table's last row would show the table's source; the line below the fence does not.
+    expect(view.state.selection.main.head).toBe(from + fence().length + 1)
+    expect(drawn(view.state).some((entry) => entry.startsWith('table'))).toBe(true)
+    expect(drawn(view.state).some((entry) => entry.startsWith('mermaid'))).toBe(true)
+  })
+})
+
 describe('the keys and the clipboard on a selected diagram (ISC-990)', () => {
   const doc = docOf()
   const FROM = doc.indexOf('```mermaid')
@@ -400,7 +498,7 @@ describe('the handle (ISC-991, ISC-992)', () => {
     const view = mount(doc)
     const svg = await drawnIn(view)
     svg.getBoundingClientRect = () => new DOMRect(0, 0, 300, 100)
-    const frame = view.contentDOM.querySelector<HTMLElement>('.cm-md-box-mermaid')
+    const frame = view.contentDOM.querySelector<HTMLElement>('.cm-md-diagram-frame')
     if (frame === null) throw new Error('no box')
     frame.getBoundingClientRect = () => new DOMRect(0, 0, 800, 200)
     press(view)
@@ -420,19 +518,19 @@ describe('the handle (ISC-991, ISC-992)', () => {
     const { view, svg, handle } = await ready(doc)
     send(handle, 'pointerdown', 100)
     send(handle, 'pointermove', 160)
-    // A centred drawing grows at both edges, so by twice the pointer's travel.
-    expect(svg.style.width).toBe('420px')
+    // A left-aligned drawing grows at its right edge, by the pointer's travel, as an image does.
+    expect(svg.style.width).toBe('360px')
     // While the pointer is down it is no text and no history.
     expect(view.state.doc.toString()).toBe(doc)
     send(handle, 'pointermove', 180)
-    expect(svg.style.width).toBe('460px')
+    expect(svg.style.width).toBe('380px')
     send(handle, 'pointerup', 180)
-    const written = docOf('mermaid width=460')
+    const written = docOf('mermaid width=380')
     expect(view.state.doc.toString()).toBe(written)
     const from = written.indexOf('```mermaid')
     expect(selectedImageOf(view.state)).toEqual({
       from,
-      to: from + fence('mermaid width=460').length,
+      to: from + fence('mermaid width=380').length,
     })
     // One step of history gives back the old text.
     expect(undo(view)).toBe(true)
@@ -445,10 +543,8 @@ describe('the handle (ISC-991, ISC-992)', () => {
     send(handle, 'pointerdown', 100)
     send(handle, 'pointermove', 5000)
     send(handle, 'pointerup', 5000)
-    // The box is 800 wide, less its padding and border: no wider than what is inside it.
-    const widest = items(view.state.doc.toString())[0]?.width ?? 0
-    expect(widest).toBeLessThan(800)
-    expect(widest).toBeGreaterThan(700)
+    // The box is 800 wide and has no padding or border: the drawing may fill it, and no more.
+    expect(items(view.state.doc.toString())[0]?.width).toBe(800)
     const second = await ready(docOf())
     send(second.handle, 'pointerdown', 100)
     send(second.handle, 'pointermove', -5000)
@@ -462,7 +558,7 @@ describe('the handle (ISC-991, ISC-992)', () => {
     svg.style.width = '300px'
     send(handle, 'pointerdown', 100)
     send(handle, 'pointermove', 140)
-    expect(svg.style.width).toBe('380px')
+    expect(svg.style.width).toBe('340px')
     handle.dispatchEvent(new MouseEvent('pointercancel', { bubbles: true }))
     expect(svg.style.width).toBe('300px')
     send(handle, 'pointerdown', 100)
@@ -488,7 +584,7 @@ describe('the handle (ISC-991, ISC-992)', () => {
       const after = view.state.doc.toString()
       const [item, ...rest] = items(after)
       expect(rest, info).toEqual([])
-      expect(item?.width, info).toBe(400)
+      expect(item?.width, info).toBe(350)
       // The text outside the info string is the same bytes.
       const was = items(doc)[0]
       expect(after.slice(0, (was?.from ?? 0) + (was?.infoFrom ?? 0)), info).toBe(

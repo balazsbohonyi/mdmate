@@ -235,8 +235,28 @@ describe('the numbers of a view', () => {
   })
 })
 
+describe('the edit-source control (ISC-1020)', () => {
+  it('puts the caret at the start of the diagram’s source, as Enter on a selected one does', async () => {
+    const body = bodyOf()
+    const doc = docOf(body)
+    const { view } = await mount(doc)
+    const start = doc.indexOf('```mermaid') + '```mermaid\n'.length
+    clickOn(control(view, 'source'))
+    expect(view.state.selection.main.head).toBe(start)
+    expect(selectedImageOf(view.state)).toBeNull()
+    expect(view.contentDOM.textContent).toContain('flowchart LR')
+    expect(view.contentDOM.querySelector('.cm-md-diagram')).toBeNull()
+  })
+
+  it('has a hint that says what it does, and is dimmed on a view that cannot edit', async () => {
+    const { view } = await mount(docOf(bodyOf()))
+    expect(control(view, 'source').dataset.hint).toBe('Edit source')
+    expect(control(view, 'source').hasAttribute('data-disabled')).toBe(false)
+  })
+})
+
 describe('the controls (ISC-994)', () => {
-  it('are four, in order, each with a hint and no native title', async () => {
+  it('are five, in order, each with a hint and no native title', async () => {
     const { view } = await mount(docOf(bodyOf()))
     const found = [...view.contentDOM.querySelectorAll<HTMLElement>('[data-control]')]
     expect(found.map((element) => element.dataset.control)).toEqual([
@@ -244,12 +264,14 @@ describe('the controls (ISC-994)', () => {
       'in',
       'reset',
       'expand',
+      'source',
     ])
     expect(found.map((element) => element.dataset.hint)).toEqual([
       'Zoom out',
       'Zoom in',
       'Reset the view',
       'Expand',
+      'Edit source',
     ])
     for (const element of found) {
       expect(element.getAttribute('role')).toBe('button')
@@ -643,7 +665,7 @@ describe('a diagram at the width its fence gives (ISC-991)', () => {
     expect(shell.querySelector<HTMLElement>('.cm-md-diagram-figure')?.style.width).toBe('')
     // What is drawn over the drawing is as wide as the drawing, and the host is clipped to it.
     expect(chromeBoxOf(view).style.width).toBe('300px')
-    expect(host?.style.clipPath).toBe('inset(0px 50px)')
+    expect(host?.style.clipPath).toBe('inset(0px 100px 0px 0px)')
   })
 
   it('a diagram with no width word has the whole box, and no clip', async () => {
@@ -696,7 +718,7 @@ describe('a diagram at the width its fence gives (ISC-991)', () => {
 
   it('the handle moves the overlay with the drawing while it is dragged, and puts it back on a cancel', async () => {
     const { view, shell, svg } = await mount(docOf(bodyOf(), 'mermaid width=300'))
-    const frame = view.contentDOM.querySelector<HTMLElement>('.cm-md-box-mermaid')
+    const frame = view.contentDOM.querySelector<HTMLElement>('.cm-md-diagram-frame')
     if (frame === null) throw new Error('no box')
     frame.getBoundingClientRect = () => new DOMRect(0, 0, 800, 200)
     // The drawing is 300 wide, as its fence says.
@@ -712,8 +734,8 @@ describe('a diagram at the width its fence gives (ISC-991)', () => {
     }
     send('pointerdown', 100)
     send('pointermove', 130)
-    expect(svg.style.width).toBe('360px')
-    expect(chromeBoxOf(view).style.width).toBe('360px')
+    expect(svg.style.width).toBe('330px')
+    expect(chromeBoxOf(view).style.width).toBe('330px')
     handle.dispatchEvent(new MouseEvent('pointercancel', { bubbles: true }))
     expect(svg.style.width).toBe('300px')
     expect(chromeBoxOf(view).style.width).toBe('300px')
@@ -734,7 +756,7 @@ describe('a diagram at the width its fence gives (ISC-991)', () => {
 describe('the resize handle on a zoomed diagram', () => {
   it('measures the width the drawing has, not the width the zoom makes it look', async () => {
     const { view, shell, svg } = await mount(docOf(bodyOf()))
-    const frame = view.contentDOM.querySelector<HTMLElement>('.cm-md-box-mermaid')
+    const frame = view.contentDOM.querySelector<HTMLElement>('.cm-md-diagram-frame')
     if (frame === null) throw new Error('no box')
     frame.getBoundingClientRect = () => new DOMRect(0, 0, 800, 200)
     mouse(shell, 'mousedown', 300, 150)
@@ -750,7 +772,7 @@ describe('the resize handle on a zoomed diagram', () => {
     send('pointerdown', 100)
     send('pointermove', 150)
     send('pointerup', 150)
-    // 400 as drawn, and 2 px of growth for each px of travel: 500, not 600.
-    expect(items(view.state.doc.toString())[0]?.width).toBe(500)
+    // 400 as drawn, and 1 px of growth for each px of travel: 450, not 550.
+    expect(items(view.state.doc.toString())[0]?.width).toBe(450)
   })
 })

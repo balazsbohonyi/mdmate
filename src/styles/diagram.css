@@ -1,0 +1,9 @@
+/*
+ * The edge of a drawn diagram's shapes: the border colour is 1.3:1 to 1.4:1 against the page, so this is
+ * the line colour mixed 70% into the page, 3.1:1 to 4.0:1 in the four themes. Read by
+ * `editor/livePreview/blocks/theme.ts`. Not in tokens.css, which keeps every color out (a theme file is the
+ * only place a color changes); this one is derived from two theme colors, never chosen.
+ */
+:root {
+  --diagram-outline: color-mix(in srgb, var(--muted-foreground) 70%, var(--background));
+}

@@ -4,7 +4,7 @@
  * `diagramPanel` facet, as `codeCopy` knows the clipboard: a view without one has no panel, no preview
  * button, and an expand control that does nothing.
  *
- * Three things reach the panel from here:
+ * Three things reach the panel from here (and the show-rendered button, which does not go to it):
  * - the diagram the caret is in, as the caret moves and the text changes (`follow`), for the live preview;
  * - the expand control of a drawn diagram (`diagramExpand`, T8), which opens the panel on that diagram;
  * - the preview button of a diagram's source, which opens it on that one.
@@ -15,6 +15,7 @@ import { Facet, type EditorState, type Extension } from '@codemirror/state'
 import { ViewPlugin, WidgetType, type EditorView, type ViewUpdate } from '@codemirror/view'
 import { mermaidEnabled } from '../../mermaid'
 import { codeBlockText, icon } from '../codeCopy'
+import { diagramAt, showDrawing } from './diagramSource'
 import { diagramExpand } from './diagramZoom'
 
 /** How a panel came to be opened by the diagram itself: its expand control, or the preview button. */
@@ -139,6 +140,13 @@ const previewIcon = (): SVGElement =>
     { tag: 'circle', cx: '12', cy: '12', r: '3' },
   ])
 
+const renderedIcon = (): SVGElement =>
+  icon([
+    { tag: 'rect', width: '18', height: '18', x: '3', y: '3', rx: '2', ry: '2' },
+    { tag: 'circle', cx: '9', cy: '9', r: '2' },
+    { d: 'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21' },
+  ])
+
 /**
  * The preview button of a Mermaid source, drawn before its copy button: it opens the panel on the
  * diagram and turns the live preview on. All buttons are alike; the block is found when one is pressed.
@@ -166,6 +174,42 @@ export class PreviewWidget extends WidgetType {
       if (host === null || !button.isConnected) return
       const code = mermaidSourceAt(view.state, view.posAtDOM(button))
       if (code !== null) host.open(code, 'preview', view)
+    })
+    return button
+  }
+
+  override ignoreEvent(): boolean {
+    return true
+  }
+}
+
+/**
+ * The show-rendered button of a Mermaid source, drawn before its preview button: it moves the caret out
+ * of the source and shows the drawn diagram, selected (`diagramSource.ts`). Only a fence that is drawn
+ * when no selection touches it has one.
+ */
+export class RenderedWidget extends WidgetType {
+  override eq(other: WidgetType): boolean {
+    return other instanceof RenderedWidget
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const button = document.createElement('span')
+    button.className = 'cm-md-rendered'
+    button.setAttribute('role', 'button')
+    button.setAttribute('aria-label', 'Show rendered diagram')
+    // Hints in the editor are drawn from this attribute (hoverHints.ts), never from `title`.
+    button.dataset.hint = 'Show rendered diagram'
+    button.append(renderedIcon())
+    // A press must not move the caret, start a selection or take the focus from the text.
+    button.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+    })
+    button.addEventListener('click', (event) => {
+      event.preventDefault()
+      if (!button.isConnected) return
+      const item = diagramAt(view.state, view.posAtDOM(button))
+      if (item !== null) showDrawing(view, item)
     })
     return button
   }

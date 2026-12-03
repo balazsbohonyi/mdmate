@@ -87,21 +87,23 @@ export const blockTheme = EditorView.baseTheme({
     borderLeft: '3px solid var(--syntax-quote)',
     paddingLeft: '0.75em',
   },
-  // A Mermaid diagram: the shared container, in a row with the item's invisible indent, the room
-  // around it padding (no margin). Pele colours itself from the --pele-* variables, which come from
+  // A Mermaid diagram: drawn like an image, with no box, in a row with the item's invisible indent, the
+  // room around it padding (no margin). Pele colours itself from the --pele-* variables, which come from
   // the theme's tokens, so a theme change re-skins a drawn diagram with no redraw.
   '.cm-md-mermaid-block': { display: 'flex', alignItems: 'flex-start', padding: '0.55em 0' },
   '.cm-md-mermaid-block.cm-md-list-end': { paddingBottom: LIST_GAP },
-  '.cm-md-mermaid-block > .cm-md-box-mermaid': {
+  '.cm-md-mermaid-block > .cm-md-diagram-frame': {
     flex: '1 1 auto',
     minWidth: '0',
-    '--pele-bg': 'var(--box-background)',
+    '--pele-bg': 'var(--background)',
     '--pele-fg': 'var(--foreground)',
     '--pele-muted': 'var(--muted-foreground)',
     '--pele-line': 'var(--muted-foreground)',
     '--pele-surface': 'var(--card)',
     '--pele-surface-alt': 'var(--muted)',
-    '--pele-border': 'var(--border)',
+    // Shape outlines and dividers: the border colour is 1.3:1 to 1.4:1 against the page, so a node's edge
+    // is the line colour mixed 70% into the page (3.1:1 to 4.0:1 in the four themes; styles/diagram.css).
+    '--pele-border': 'var(--diagram-outline)',
     '--pele-accent': 'var(--primary)',
     '--pele-error': 'var(--destructive)',
     '--pele-critical': 'var(--destructive)',
@@ -121,27 +123,42 @@ export const blockTheme = EditorView.baseTheme({
     cursor: 'default',
   },
   // A diagram is never drawn larger than it is; one wider than the column shrinks to fit it.
-  '.cm-md-diagram': { display: 'flex', justifyContent: 'center', overflow: 'hidden' },
-  // A sequence diagram's lifelines are drawn in the border colour, which a theme keeps close to the box's
-  // own background (a contrast of 1.1 to 1.2 in all four themes). They are the line colour, softened, so
-  // they can be followed from a participant down: 2.5 to 4.2 against the box. The panel has the same rule
+  '.cm-md-diagram': { display: 'flex', justifyContent: 'flex-start', overflow: 'hidden' },
+  // Until the drawing arrives the room it will take is a muted patch, as an image's is.
+  '.cm-md-diagram-pending .cm-md-diagram': {
+    backgroundColor: 'var(--muted)',
+    borderRadius: 'var(--radius)',
+  },
+  '.cm-md-diagram-pending .cm-md-diagram-chrome': { display: 'none' },
+  // A sequence diagram's lifelines are drawn in the border colour, which a theme keeps close to its
+  // background (1.3:1 to 1.4:1 against the page). They are the line colour, softened, so they can be
+  // followed from a participant down: 3.5:1 to 4.3:1 against the page. The panel has the same rule
   // (DiagramPanel.vue).
-  '.cm-md-box-mermaid .pele-lifeline': { stroke: 'var(--pele-line)', strokeOpacity: '0.75' },
+  '.cm-md-diagram-frame .pele-lifeline': { stroke: 'var(--pele-line)', strokeOpacity: '0.75' },
   // A Gantt task that is under way. Pele fills it with the accent at a quarter of its strength, which is
-  // 1.35:1 to 1.9:1 against the box in the four themes, and Sepia's accent is brown. It is the fifth chart
-  // colour instead (a teal in Dark, Light and Sepia, held to 3:1 against the background by every theme),
-  // solid, with its label in the background colour. The panel has the same rule (DiagramPanel.vue).
-  '.cm-md-box-mermaid .pele-gantt .pele-active rect': {
+  // 1.35:1 to 1.9:1 in the four themes, and Sepia's accent is brown. It is the fifth chart colour instead (a
+  // teal in Dark, Light and Sepia, held to 3:1 against the background by every theme: 4.6:1 to 12.7:1
+  // against the page), solid, with its label in the background colour. The panel has the same rule
+  // (DiagramPanel.vue).
+  '.cm-md-diagram-frame .pele-gantt .pele-active rect': {
     fill: 'var(--diagram-series-5)',
     fillOpacity: '1',
     stroke: 'var(--diagram-series-5)',
   },
-  '.cm-md-box-mermaid .pele-gantt .pele-active .pele-label': { fill: 'var(--background)' },
-  // A task that is done keeps its quiet fill, but its outline was the border colour, 1.2:1 to 1.5:1 against
-  // the section band: in Dark and Monochrome the bar could hardly be seen. It is the line colour, softened.
-  '.cm-md-box-mermaid .pele-gantt .pele-done rect': {
+  '.cm-md-diagram-frame .pele-gantt .pele-active .pele-label': { fill: 'var(--background)' },
+  // Pele fills every other section band of a Gantt chart with the card colour and leaves the rest unfilled.
+  // The box used to show the unfilled bands, and the card is only 1.03:1 to 1.08:1 against the page. The
+  // filled bands are the muted colour (1.09:1 to 1.15:1 against the page in the four themes), so the
+  // stripes can be told apart. The panel has the same rule (DiagramPanel.vue).
+  '.cm-md-diagram-frame .pele-gantt .pele-section-0': { fill: 'var(--muted)' },
+  // A task that is done keeps its quiet fill, but its outline was the border colour, 1.3:1 to 1.4:1 against
+  // the page: the bar could hardly be seen. The done fill is the muted colour too, the same as the filled
+  // band, so the outline alone marks the bar. It is the line colour, softened only to 0.9: it has to stay at
+  // 3:1 and over against both the page and the filled band in the four themes (at 0.75 it was 2.4:1 to
+  // 2.6:1 against the band in Light and Sepia).
+  '.cm-md-diagram-frame .pele-gantt .pele-done rect': {
     stroke: 'var(--pele-line)',
-    strokeOpacity: '0.6',
+    strokeOpacity: '0.9',
   },
   // The figure, and the host in it, are the whole width of the box, so Pele lays a diagram out for that
   // width whatever width the drawing is given. Over the host lies the chrome, a box as wide as the drawing
@@ -151,11 +168,24 @@ export const blockTheme = EditorView.baseTheme({
     position: 'absolute',
     inset: '0',
     display: 'flex',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     pointerEvents: 'none',
   },
-  '.cm-md-diagram-chrome-box': { position: 'relative', width: '100%', height: '100%' },
-  '.cm-md-diagram-chrome-box > *': { pointerEvents: 'auto' },
+  // The box takes the pointer, so the border and the controls show only over the drawing itself and not
+  // over the empty room to its right; the press goes on to the block (diagramWidget.ts).
+  '.cm-md-diagram-chrome-box': {
+    position: 'relative',
+    width: '100%',
+    height: '100%',
+    pointerEvents: 'auto',
+  },
+  '.cm-md-diagram-figure:has([data-zoomed]) .cm-md-diagram-chrome-box': { cursor: 'grab' },
+  '.cm-md-diagram-figure:has([data-panning]) .cm-md-diagram-chrome-box': { cursor: 'grabbing' },
+  // A faint border while the pointer is over a drawn diagram.
+  '.cm-md-diagram-chrome-box:hover': {
+    outline: '1px solid var(--border)',
+    outlineOffset: '1px',
+  },
   // A selected diagram: the outline and, once it is drawn, the handle, in --handle-active like an image.
   '.cm-md-mermaid-selected .cm-md-diagram-chrome-box': {
     outline: '2px solid var(--handle-active)',
@@ -185,9 +215,7 @@ export const blockTheme = EditorView.baseTheme({
     opacity: '0',
     transition: 'opacity 120ms',
   },
-  '.cm-md-diagram-figure:hover .cm-md-diagram-controls, .cm-md-diagram-controls:hover': {
-    opacity: '1',
-  },
+  '.cm-md-diagram-chrome-box:hover .cm-md-diagram-controls': { opacity: '1' },
   '.cm-md-diagram-control': {
     display: 'inline-flex',
     alignItems: 'center',
@@ -211,8 +239,17 @@ export const blockTheme = EditorView.baseTheme({
     paddingBottom: '0.5em',
   },
   '.cm-md-diagram-note': { color: 'var(--muted-foreground)' },
-  // The reason over the source, left-aligned, not centred like a drawing.
-  '.cm-md-diagram-failed > .cm-md-diagram': { display: 'block' },
+  // A diagram that cannot be drawn is a small bordered note, the one box a diagram has: the reason over
+  // the source, left-aligned.
+  '.cm-md-diagram-failed': {
+    boxSizing: 'border-box',
+    padding: '0.4em 0.8em',
+    border: '1px solid var(--border)',
+    borderRadius: 'var(--radius)',
+    backgroundColor: 'var(--syntax-code-background)',
+  },
+  '.cm-md-diagram-failed .cm-md-diagram': { display: 'block' },
+  '.cm-md-diagram-failed .cm-md-diagram-chrome': { display: 'none' },
   '.cm-md-diagram-source': {
     margin: '0',
     whiteSpace: 'pre-wrap',

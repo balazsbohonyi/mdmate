@@ -188,7 +188,10 @@ describe('the inline layer leaves the block alone', () => {
     const end = doc.indexOf('\n\n# Real')
     for (const item of scanAll(state)) {
       const from =
-        item.type === 'swatch' || item.type === 'copy' || item.type === 'diagramPreview'
+        item.type === 'swatch' ||
+        item.type === 'copy' ||
+        item.type === 'diagramPreview' ||
+        item.type === 'diagramRendered'
           ? item.at
           : item.from
       expect(from, `${item.type} at ${String(from)}`).toBeGreaterThan(end)

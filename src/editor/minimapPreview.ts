@@ -27,6 +27,7 @@ import {
   type BlockWidget,
 } from './livePreview/blocks/widgets'
 import { classes, scanPreview, type PreviewItem } from './livePreview/scan'
+import { flowchartRects, sigmaRects, type GlyphRect } from './minimapGlyphs'
 import { rowRuns } from './minimapModel'
 import {
   fitted,
@@ -59,6 +60,10 @@ const PICTURE_PADDING = 14
 const MATH_PADDING = 8
 /** The part of its column a display formula's box takes, in the middle of it: formulas are narrow. */
 const MATH_SHARE = 0.5
+/** The side of the mark in the box of a formula or a diagram, in the page's pixels (it does not scale with the page). */
+const MARK_SIZE = 18
+/** The room a mark leaves around itself in its box, in the page's pixels, below which the box has none. */
+const MARK_ROOM = 2
 /** The room above and below a table, as in its theme. */
 const TABLE_PADDING = 8
 /** What stands for a picture inside text whose size is not known, in the page's pixels. */
@@ -207,7 +212,12 @@ function perStretch<T>(
 }
 
 const rangeOf = (item: PreviewItem): readonly [number, number] => {
-  if (item.type === 'swatch' || item.type === 'copy' || item.type === 'diagramPreview')
+  if (
+    item.type === 'swatch' ||
+    item.type === 'copy' ||
+    item.type === 'diagramPreview' ||
+    item.type === 'diagramRendered'
+  )
     return [item.at, item.at]
   if (item.type === 'line' || item.type === 'indent') return [item.from, item.from]
   return [item.from, item.to]
@@ -351,6 +361,22 @@ export function paintPage(
   ]
   const end = read.top + down / scale
 
+  /** The mark `rects` draws, in the middle of the box at (`left`, `top`), unless the box is too small for it. */
+  const mark = (
+    rects: (size: number) => readonly GlyphRect[],
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+  ): void => {
+    const size = Math.max(6, Math.round(MARK_SIZE * ratio))
+    const room = Math.round(MARK_ROOM * ratio) * 2
+    if (width < size + room || height < size + room) return
+    const at = left + Math.round((width - size) / 2)
+    const from = top + Math.round((height - size) / 2)
+    for (const [dx, dy, w, h] of rects(size)) brush.fill('foreground', at + dx, from + dy, w, h)
+  }
+
   /** A thumbnail of `widget`, or a box where there is none yet. */
   const picture = (
     widget: ImageWidget,
@@ -446,29 +472,28 @@ export function paintPage(
         const padding = Math.min(PICTURE_PADDING, block.height / 4)
         picture(whole, 0, block.top + padding, read.textWidth, block.height - 2 * padding)
       } else if (whole instanceof MermaidWidget) {
-        // A diagram is a box: its drawing is too fine for the picture, and its text is not on the page.
+        // A diagram is a box, as wide as its drawing once that is known, with a mark in it: its drawing is
+        // too fine for the picture, and its text is not on the page.
         const padding = Math.min(PICTURE_PADDING, block.height / 4)
         const left = x(whole.item.indent.length)
-        brush.fill(
-          'muted',
-          left,
-          y(block.top + padding),
-          Math.max(1, across - left),
-          Math.max(1, Math.round((block.height - 2 * padding) * scale)),
-        )
+        const room = Math.max(1, across - left)
+        const drawn = whole.drawnWidth
+        const width = drawn === null ? room : Math.max(1, Math.min(room, Math.round(drawn * scale)))
+        const top = y(block.top + padding)
+        const height = Math.max(1, Math.round((block.height - 2 * padding) * scale))
+        brush.fill('muted', left, top, width, height)
+        mark(flowchartRects, left, top, width, height)
       } else if (whole instanceof MathBlockWidget) {
         // A formula is a box in the middle of its column: its glyphs are too fine for the picture.
         const padding = Math.min(MATH_PADDING, block.height / 4)
         const left = x((whole.item.shift + whole.item.indent).length)
         const room = Math.max(1, across - left)
         const width = Math.max(1, Math.round(room * MATH_SHARE))
-        brush.fill(
-          'muted',
-          left + Math.round((room - width) / 2),
-          y(block.top + padding),
-          width,
-          Math.max(1, Math.round((block.height - 2 * padding) * scale)),
-        )
+        const boxLeft = left + Math.round((room - width) / 2)
+        const top = y(block.top + padding)
+        const height = Math.max(1, Math.round((block.height - 2 * padding) * scale))
+        brush.fill('muted', boxLeft, top, width, height)
+        mark(sigmaRects, boxLeft, top, width, height)
       } else if (whole instanceof FrontmatterWidget) {
         const height = Math.max(1, Math.round(read.lineHeight * scale))
         brush.fill('muted', 0, y(block.top + block.height / 4), x(14), height)

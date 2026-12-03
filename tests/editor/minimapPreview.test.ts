@@ -325,6 +325,62 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
     await redraw()
     expect(boxes()).toHaveLength(0)
   })
+
+  /** What is painted in the foreground inside `box`: the bounds of the mark, or null when there is none. */
+  const markIn = (found: Block | undefined): Block | null => {
+    if (found === undefined) return null
+    const inside = color('foreground').filter(
+      (block) =>
+        block.x >= found.x &&
+        block.y >= found.y &&
+        block.x + block.width <= found.x + found.width &&
+        block.y + block.height <= found.y + found.height,
+    )
+    if (inside.length === 0) return null
+    const left = Math.min(...inside.map((block) => block.x))
+    const top = Math.min(...inside.map((block) => block.y))
+    const right = Math.max(...inside.map((block) => block.x + block.width))
+    const bottom = Math.max(...inside.map((block) => block.y + block.height))
+    return { ...inside[0]!, x: left, y: top, width: right - left, height: bottom - top }
+  }
+  /** The mark of the one box, whose square is 18 px (ISC-1024), with how far off the middle it is. */
+  const markOf = (): { mark: Block; off: { x: number; y: number } } => {
+    const [found] = boxes()
+    const mark = markIn(found)
+    if (found === undefined || mark === null) throw new Error('no mark')
+    return {
+      mark,
+      off: {
+        x: mark.x - found.x - (found.width - mark.width) / 2,
+        y: mark.y - found.y - (found.height - mark.height) / 2,
+      },
+    }
+  }
+
+  it('draws a flowchart mark in the middle of a diagram’s box (ISC-1024)', async () => {
+    await open(['first', '', '```mermaid', 'flowchart LR', '  A --> B', '```', '', ...filler])
+    const { mark, off } = markOf()
+    expect(mark.width).toBe(18)
+    expect(mark.height).toBe(18)
+    expect(Math.abs(off.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(off.y)).toBeLessThanOrEqual(1)
+  })
+
+  it('draws a sigma in the middle of the box of a formula tall enough for it (ISC-1024)', async () => {
+    const lines = Array.from({ length: 30 }, (_, at) => `x_${String(at)} = y_${String(at)}`)
+    await open(['first', '', '$$', ...lines, '$$', '', ...filler])
+    const { mark, off } = markOf()
+    expect(mark.width).toBe(18)
+    expect(mark.height).toBe(18)
+    expect(Math.abs(off.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(off.y)).toBeLessThanOrEqual(1)
+  })
+
+  it('leaves a box with no room for the mark bare (ISC-1024)', async () => {
+    await open(['first', '', '$$', 'x^2', '$$', '', ...filler])
+    expect(boxes()).toHaveLength(1)
+    expect(markIn(boxes()[0])).toBeNull()
+  })
 })
 
 const disk = 'asset://localhost/docs/pic.png'

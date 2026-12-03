@@ -137,6 +137,23 @@ export const previewTheme = EditorView.baseTheme({
     userSelect: 'none',
   },
   '.cm-md-preview:hover': { color: 'var(--foreground)', backgroundColor: 'var(--accent)' },
+  // The show-rendered button (blocks/diagramPanel.ts) sits left of the preview button, a second step over.
+  '.cm-md-rendered': {
+    position: 'absolute',
+    top: 'calc(var(--box-gap, 0px) + 0.2em)',
+    right: 'calc(0.5em + 52px)',
+    zIndex: '1',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '24px',
+    height: '24px',
+    borderRadius: 'var(--radius)',
+    color: 'var(--muted-foreground)',
+    cursor: 'pointer',
+    userSelect: 'none',
+  },
+  '.cm-md-rendered:hover': { color: 'var(--foreground)', backgroundColor: 'var(--accent)' },
   '.cm-md-copy[data-copied="true"]': { color: 'var(--success)' },
   // Bottom edge 0.15em under the baseline: the middle of the box is then 0.35em over it, the middle
   // of a capital letter or a digit, which `vertical-align: middle` (the x-height) put too low.

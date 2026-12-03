@@ -5,8 +5,8 @@
  * `zoomAbout` of `workbench/imageView.ts` kept here, since that module belongs to the workbench's
  * store, with the limits of a diagram and a pan that never leaves the box empty.
  *
- * Four controls appear at the top right while the pointer is over the diagram (zoom out, zoom in,
- * reset, expand), Alt+wheel zooms about the pointer (the plain wheel scrolls the editor and
+ * Five controls appear at the top right while the pointer is over the diagram (zoom out, zoom in,
+ * reset, expand, and edit source, which puts the caret in the diagram's text), Alt+wheel zooms about the pointer (the plain wheel scrolls the editor and
  * Ctrl+wheel zooms the app, `workbench/zoomWheel.ts`), and a drag pans a diagram that is not at its
  * fitted view. A press that moves less than `PAN_THRESHOLD` px is a click. The view of each diagram
  * is kept by its text for the session and never written to the file.
@@ -130,7 +130,7 @@ interface Control {
   readonly shapes: readonly Record<string, string>[]
 }
 
-/** Lucide's `zoom-out`, `zoom-in`, `rotate-ccw` and `maximize-2`. */
+/** Lucide's `zoom-out`, `zoom-in`, `rotate-ccw`, `maximize-2` and `code-xml`. */
 const CONTROLS: readonly Control[] = [
   {
     name: 'out',
@@ -166,12 +166,17 @@ const CONTROLS: readonly Control[] = [
       { tag: 'line', x1: '3', x2: '10', y1: '21', y2: '14' },
     ],
   },
+  {
+    name: 'source',
+    hint: 'Edit source',
+    shapes: [{ d: 'm18 16 4-4-4-4' }, { d: 'm6 8-4 4 4 4' }, { d: 'm14.5 4-5 16' }],
+  },
 ]
 
 /**
  * Gives the drawing in `host` its zoom: restores the view remembered for `code`, draws the controls in
  * `chrome` (the box over the drawing, `diagramDrawing.ts`), and listens for Alt+wheel on `shell`. `code`, the diagram's text, is the key of its view and
- * what the expand control hands on.
+ * what the expand control hands on; `edit`, if there is one, is what the edit-source control does.
  */
 export function attachZoom(
   view: EditorView,
@@ -179,6 +184,7 @@ export function attachZoom(
   chrome: HTMLElement,
   host: HTMLElement,
   code: string,
+  edit?: () => void,
 ): DiagramZoom {
   let current = FIT
   let stopDrag: (() => void) | null = null
@@ -201,6 +207,7 @@ export function attachZoom(
     buttons.get('in')?.toggleAttribute('data-disabled', current.scale >= MAX_ZOOM)
     buttons.get('reset')?.toggleAttribute('data-disabled', isFit(current))
     buttons.get('expand')?.toggleAttribute('data-disabled', !expand)
+    buttons.get('source')?.toggleAttribute('data-disabled', edit === undefined)
   }
   const apply = (next: DiagramView): void => {
     current = next
@@ -247,6 +254,7 @@ export function attachZoom(
       if (control.name === 'out') zoomAtCentre(1 / ZOOM_STEP)
       else if (control.name === 'in') zoomAtCentre(ZOOM_STEP)
       else if (control.name === 'reset') apply(FIT)
+      else if (control.name === 'source') edit?.()
       else view.state.facet(diagramExpand)?.(code)
     })
     buttons.set(control.name, button)

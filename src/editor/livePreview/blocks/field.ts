@@ -32,6 +32,7 @@ import { mathChanged, mathSetting } from '../../math'
 import { mermaidChanged, mermaidSetting } from '../../mermaid'
 import { MermaidWidget } from './diagramWidget'
 import { imageRefresh } from './imageRefresh'
+import { diagramEscape } from './diagramSource'
 import { imageSelection, isSelected, selectedImageOf, type SelectedImage } from './imageSelect'
 import { scanBlocks, touchesRange, type BlockItem } from './scan'
 import { blockTheme } from './theme'
@@ -453,6 +454,7 @@ export function blockLayer(): Extension {
     mathSetting,
     mermaidSetting,
     imageSelection(),
+    diagramEscape(),
     imageRefresh(),
     blockField,
     stepIntoBlock,

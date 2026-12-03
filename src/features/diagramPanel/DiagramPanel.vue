@@ -640,10 +640,14 @@ const layoutWidth = `${String(LAYOUT_WIDTH)}px`
 .diagram-panel-host :deep(.pele-gantt .pele-active .pele-label) {
   fill: var(--background);
 }
+/* The filled section bands of a Gantt chart: the muted colour, as on the page (blocks/theme.ts). */
+.diagram-panel-host :deep(.pele-gantt .pele-section-0) {
+  fill: var(--muted);
+}
 /* A task that is done: the outline in the line colour, softened (blocks/theme.ts). */
 .diagram-panel-host :deep(.pele-gantt .pele-done rect) {
   stroke: var(--pele-line);
-  stroke-opacity: 0.6;
+  stroke-opacity: 0.9;
 }
 .diagram-panel-host :deep(svg) {
   display: block;

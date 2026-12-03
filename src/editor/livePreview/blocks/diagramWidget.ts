@@ -1,24 +1,26 @@
 /**
- * A Mermaid diagram as a block widget: the shared container (`cm-md-box cm-md-box-whole`) with
- * Pele's drawing inside it.
+ * A Mermaid diagram as a block widget: Pele's drawing, with no box around it. It is drawn like an
+ * image: left-aligned at its natural width on the page, outlined when the pointer is over it and when
+ * it is selected. The container with the fences shows only while its source is shown. A diagram that
+ * cannot be drawn is the one case with a box: a small bordered note.
  *
  * Pele and DOMPurify load lazily (`../../mermaid`), so a diagram met before they have loaded shows
- * an empty box of the size it is guessed to have, and draws when the load ends. A diagram Pele
+ * an empty space of the size it is guessed to have, and draws when the load ends. A diagram Pele
  * cannot read shows the reason above its source in the error colour; one of a type it has no
  * drawing for shows its source with a note. The size a diagram came to is remembered by its text,
  * so a rebuilt widget starts at the height it will have and the page does not jump.
  *
  * A press selects the diagram, as for an image (`imageSelect.ts`): it stays drawn, outlined and with
- * a resize handle, and the keys act on it. A double press, Enter or an arrow key puts the caret in
- * the source (the first line of the diagram), which a selection that touches the block shows. A
+ * a resize handle, and the keys act on it. A double press, Enter, an arrow key or the edit-source
+ * control puts the caret in the source (the first line of the diagram), which a selection that touches
+ * the block shows; Escape there comes back (`diagramSource.ts`). A
  * `width=N` word in the fence's info string sets how wide the drawing is. The native `title` is
  * never used.
  */
 import { WidgetType, type EditorView } from '@codemirror/view'
 import { drawDiagram, type DiagramOutcome } from '../../diagram'
 import { countDiagramOnPage, currentDrawEpoch } from '../../mermaid'
-import { box } from '../box'
-import { createChrome, drawnSvg, fitChrome, watchDrawing } from './diagramDrawing'
+import { createChrome, drawingWidth, drawnSvg, fitChrome, watchDrawing } from './diagramDrawing'
 import { createDiagramHandle } from './diagramHandle'
 import { attachZoom, type DiagramZoom } from './diagramZoom'
 import { cancelDrag } from './imageHandle'
@@ -28,16 +30,18 @@ import { BlockWidget, keepLine, lineItWouldMove } from './widgets'
 
 /** The height of a diagram not yet drawn, in px, when its text has never been drawn before. */
 const DIAGRAM_HEIGHT = 220
-/** What the block adds around a diagram's own height, for a first guess: padding and border. */
-const FRAME_CHROME = 29
+/** What the block adds around a diagram's own height, for a first guess: its padding above and below. */
+const FRAME_CHROME = 18
 /** Extra height of the gap below a list that ends in this block, as for the other blocks. */
 const LIST_GAP_EXTRA = 17
 /** How many sizes are remembered; the oldest go first. */
 const REMEMBERED = 200
 
-/** What a drawn diagram came to: its own height, and what the block adds around it. */
+/** What a drawn diagram came to: its own height and width, and what the block adds around it. */
 interface Size {
   readonly host: number
+  /** The width of the drawing, which the minimap draws its box at. */
+  readonly width: number
   /** The block's padding and border, without the gap below a list's last item. */
   readonly chrome: number
 }
@@ -117,6 +121,11 @@ export class MermaidWidget extends BlockWidget {
     return true
   }
 
+  /** The width the drawing came to in px, once it has been drawn in this session, or null. */
+  get drawnWidth(): number | null {
+    return sizes.get(sizeKey(this.item))?.width ?? null
+  }
+
   override get estimatedHeight(): number {
     const known = sizes.get(sizeKey(this.item))
     const own = known === undefined ? DIAGRAM_HEIGHT : known.host + known.chrome
@@ -138,7 +147,7 @@ export class MermaidWidget extends BlockWidget {
     }
     if (this.selected) shell.classList.add('cm-md-mermaid-selected')
     const frame = document.createElement('div')
-    frame.className = `${box.whole} ${box.kind('mermaid')} cm-md-diagram-pending`
+    frame.className = 'cm-md-diagram-frame cm-md-diagram-pending'
     // The host is as wide as the block's room, so that Pele lays the diagram out for that width whatever
     // width the drawing is given; the outline, the handle and the controls sit in a box over the host
     // that is as wide as the drawing (`diagramDrawing.ts`).
@@ -202,7 +211,11 @@ export class MermaidWidget extends BlockWidget {
         }
         size()
         if (drawnSvg(host) !== null) {
-          life.zoom = attachZoom(view, shell, chromeBox, host, item.code)
+          const edit = (): void => {
+            reveal(view, view.posAtDOM(shell) + item.inside)
+            view.focus()
+          }
+          life.zoom = attachZoom(view, shell, chromeBox, host, item.code, edit)
           life.unwatch = watchDrawing(host, size, fit)
         }
         life.select(life.selected)
@@ -233,10 +246,12 @@ export class MermaidWidget extends BlockWidget {
               read: () => ({
                 host: host.getBoundingClientRect().height,
                 shell: shell.getBoundingClientRect().height,
+                width: drawingWidth(host),
               }),
-              write: ({ host: own, shell: whole }) =>
+              write: ({ host: own, shell: whole, width }) =>
                 rememberSize(sizeKey(item), {
                   host: own,
+                  width,
                   chrome: whole - own - (item.listEnd ? LIST_GAP_EXTRA : 0),
                 }),
             })

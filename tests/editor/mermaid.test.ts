@@ -118,14 +118,16 @@ describe('the diagram in the page (ISC-978, ISC-979, ISC-980)', () => {
   const DOC = `before\n\n${FLOW}\n\nafter\n`
   const AWAY = DOC.length - 1
 
-  it('is drawn by Pele inside the shared container', async () => {
+  it('is drawn by Pele with no box around it (ISC-1016)', async () => {
     const view = mount(DOC, AWAY)
     await settle(() => {
       expect(view.dom.querySelector('.cm-md-diagram > svg.pele')).not.toBeNull()
     })
-    const frame = view.dom.querySelector('.cm-md-mermaid-block > .cm-md-box')
-    expect(frame?.classList.contains('cm-md-box-whole')).toBe(true)
-    expect(frame?.classList.contains('cm-md-box-mermaid')).toBe(true)
+    const frame = view.dom.querySelector('.cm-md-mermaid-block > .cm-md-diagram-frame')
+    expect(frame).not.toBeNull()
+    // The shared container (its border, fill and padding) is for source lines, not for a drawing.
+    expect(frame?.classList.contains('cm-md-box')).toBe(false)
+    expect(frame?.classList.contains('cm-md-box-whole')).toBe(false)
     expect(frame?.classList.contains('cm-md-diagram-pending')).toBe(false)
     expect(view.dom.querySelector('.cm-md-diagram')?.textContent).toContain('Start')
     // The source is gone from the page while the diagram is drawn.
@@ -388,6 +390,51 @@ describe('what a diagram cannot do (ISC-986)', () => {
   })
 })
 
+describe('drawn like an image (ISC-1016, ISC-1018, ISC-1022)', () => {
+  const theme = readFileSync('src/editor/livePreview/blocks/theme.ts', 'utf8')
+  const rule = (selector: string): string => {
+    const at = theme.indexOf(`'${selector}': {`)
+    if (at < 0) throw new Error(`no rule for ${selector}`)
+    return theme.slice(at, theme.indexOf('\n  },', at) + 1 || theme.indexOf('},', at) + 2)
+  }
+
+  it('has no border, fill or padding around the drawing, and the page behind it', () => {
+    const frame = rule('.cm-md-mermaid-block > .cm-md-diagram-frame')
+    expect(frame).not.toMatch(/\b(border|backgroundColor|padding|boxShadow)\w*:/)
+    expect(frame).toContain("'--pele-bg': 'var(--background)'")
+    expect(theme).not.toMatch(/box-whole|--box-background|--box-border/)
+  })
+
+  it('puts the drawing at the left, and the overlay with it', () => {
+    expect(rule('.cm-md-diagram')).toContain("justifyContent: 'flex-start'")
+    expect(rule('.cm-md-diagram-chrome')).toContain("justifyContent: 'flex-start'")
+    expect(rule('.cm-md-diagram-chrome-box')).not.toContain('center')
+  })
+
+  it('shows a faint border while the pointer is over the drawing, and the controls with it', () => {
+    expect(rule('.cm-md-diagram-chrome-box:hover')).toMatch(/outline: '1px solid var\(--border\)'/)
+    expect(theme).toMatch(
+      /'\.cm-md-diagram-chrome-box:hover \.cm-md-diagram-controls': \{ opacity: '1' \}/,
+    )
+    // The selection keeps its own outline, which comes later and so wins.
+    expect(theme.indexOf("'.cm-md-diagram-chrome-box:hover'")).toBeLessThan(
+      theme.indexOf("'.cm-md-mermaid-selected .cm-md-diagram-chrome-box'"),
+    )
+  })
+
+  it('holds the place of a drawing that has not arrived as a muted patch', () => {
+    expect(rule('.cm-md-diagram-pending .cm-md-diagram')).toContain(
+      "backgroundColor: 'var(--muted)'",
+    )
+  })
+
+  it('draws a diagram that cannot be drawn as a small bordered note, the one box it has', () => {
+    const note = rule('.cm-md-diagram-failed')
+    expect(note).toContain("border: '1px solid var(--border)'")
+    expect(note).toContain("padding: '0.4em 0.8em'")
+  })
+})
+
 describe('the look (ISC-981, ISC-982, ISC-984)', () => {
   const theme = readFileSync('src/editor/livePreview/blocks/theme.ts', 'utf8')
 
@@ -399,7 +446,7 @@ describe('the look (ISC-981, ISC-982, ISC-984)', () => {
     // Pele strokes them with its border colour, which every theme keeps within 1.2:1 of the box.
     const panel = readFileSync('src/features/diagramPanel/DiagramPanel.vue', 'utf8')
     expect(theme).toMatch(
-      /'\.cm-md-box-mermaid \.pele-lifeline': \{ stroke: 'var\(--pele-line\)', strokeOpacity: '0\.75' \}/,
+      /'\.cm-md-diagram-frame \.pele-lifeline': \{ stroke: 'var\(--pele-line\)', strokeOpacity: '0\.75' \}/,
     )
     expect(panel).toMatch(
       /\.diagram-panel-host :deep\(\.pele-lifeline\) \{\s*stroke: var\(--pele-line\);\s*stroke-opacity: 0\.75;/,
@@ -409,10 +456,10 @@ describe('the look (ISC-981, ISC-982, ISC-984)', () => {
   it('draws a Gantt task that is under way in the fifth chart colour, solid, in the page and in the panel', async () => {
     const panel = readFileSync('src/features/diagramPanel/DiagramPanel.vue', 'utf8')
     expect(theme).toMatch(
-      /'\.cm-md-box-mermaid \.pele-gantt \.pele-active rect': \{\s*fill: 'var\(--diagram-series-5\)',\s*fillOpacity: '1',\s*stroke: 'var\(--diagram-series-5\)',/,
+      /'\.cm-md-diagram-frame \.pele-gantt \.pele-active rect': \{\s*fill: 'var\(--diagram-series-5\)',\s*fillOpacity: '1',\s*stroke: 'var\(--diagram-series-5\)',/,
     )
     expect(theme).toMatch(
-      /'\.cm-md-box-mermaid \.pele-gantt \.pele-active \.pele-label': \{ fill: 'var\(--background\)' \}/,
+      /'\.cm-md-diagram-frame \.pele-gantt \.pele-active \.pele-label': \{ fill: 'var\(--background\)' \}/,
     )
     expect(panel).toMatch(
       /\.diagram-panel-host :deep\(\.pele-gantt \.pele-active rect\) \{\s*fill: var\(--diagram-series-5\);\s*fill-opacity: 1;\s*stroke: var\(--diagram-series-5\);/,
@@ -420,12 +467,19 @@ describe('the look (ISC-981, ISC-982, ISC-984)', () => {
     expect(panel).toMatch(
       /\.diagram-panel-host :deep\(\.pele-gantt \.pele-active \.pele-label\) \{\s*fill: var\(--background\);/,
     )
-    // A task that is done keeps its fill and gets an outline that can be seen.
+    // The filled section bands are the muted colour, so the stripes show against the page (ISC-1023).
     expect(theme).toMatch(
-      /'\.cm-md-box-mermaid \.pele-gantt \.pele-done rect': \{\s*stroke: 'var\(--pele-line\)',\s*strokeOpacity: '0\.6',/,
+      /'\.cm-md-diagram-frame \.pele-gantt \.pele-section-0': \{ fill: 'var\(--muted\)' \}/,
     )
     expect(panel).toMatch(
-      /\.diagram-panel-host :deep\(\.pele-gantt \.pele-done rect\) \{\s*stroke: var\(--pele-line\);\s*stroke-opacity: 0\.6;/,
+      /\.diagram-panel-host :deep\(\.pele-gantt \.pele-section-0\) \{\s*fill: var\(--muted\);/,
+    )
+    // A task that is done keeps its fill and gets an outline that can be seen.
+    expect(theme).toMatch(
+      /'\.cm-md-diagram-frame \.pele-gantt \.pele-done rect': \{\s*stroke: 'var\(--pele-line\)',\s*strokeOpacity: '0\.9',/,
+    )
+    expect(panel).toMatch(
+      /\.diagram-panel-host :deep\(\.pele-gantt \.pele-done rect\) \{\s*stroke: var\(--pele-line\);\s*stroke-opacity: 0\.9;/,
     )
     // The classes the rules name are the ones Pele puts on a task that is active or done.
     await loadEngines()

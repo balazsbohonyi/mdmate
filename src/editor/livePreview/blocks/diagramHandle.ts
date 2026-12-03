@@ -2,8 +2,7 @@
  * The resize handle of a selected diagram (P9.2-T6), the image handle's drag with a diagram's
  * parts: it measures and sets the width of the drawn `<svg>`, and a release writes `width=N` into
  * the fence's info string (`commitDiagramWidth`) as one step of history, keeping the diagram
- * selected. A diagram is centred in its box, so it grows by twice the pointer's travel to keep the
- * handle under the pointer.
+ * selected. A diagram is at the left of its box, so it grows by the pointer's travel, as an image does.
  */
 import { isolateHistory } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
@@ -75,7 +74,7 @@ export function createDiagramHandle(
     },
     min: MIN_DIAGRAM_WIDTH,
     limit: () => roomOf(frame),
-    growth: 2,
+    growth: 1,
     show: (width) => {
       const svg = drawnSvg(host)
       if (svg !== null) svg.style.width = `${String(width)}px`

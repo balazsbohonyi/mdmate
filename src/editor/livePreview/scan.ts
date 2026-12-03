@@ -25,6 +25,7 @@ import {
   type ItemShift,
 } from './listLayout'
 import { diagramPanel } from './blocks/diagramPanel'
+import { drawsAsDiagram } from './blocks/scan'
 import { mermaidEnabled } from '../mermaid'
 import { codeCopy } from './codeCopy'
 import { hexColor } from './swatch'
@@ -91,6 +92,12 @@ export interface DiagramPreviewItem {
   readonly at: number
 }
 
+/** The show-rendered button of a Mermaid source, drawn at the start of its opening fence, before the preview button. */
+export interface DiagramRenderedItem {
+  readonly type: 'diagramRendered'
+  readonly at: number
+}
+
 /** The invisible second copy of a list item's indentation, drawn before one of its lines. */
 export interface IndentItem {
   readonly type: 'indent'
@@ -116,6 +123,7 @@ export type PreviewItem =
   | BulletItem
   | SwatchItem
   | CopyItem
+  | DiagramRenderedItem
   | DiagramPreviewItem
   | IndentItem
   | MathItem
@@ -266,7 +274,10 @@ function fencedCode(
   }
   const shown = touched(state.selection.ranges, node.from, node.to)
   const word = info === null ? '' : (/\S+/.exec(doc.sliceString(info.from, info.to))?.[0] ?? '')
-  // The preview button of a Mermaid source comes first, so it sits left of the copy button.
+  // The show-rendered button comes first of the three, so it sits left of the preview button.
+  if (word === 'mermaid' && drawsAsDiagram(state, node))
+    items.push({ type: 'diagramRendered', at: node.from })
+  // The preview button of a Mermaid source comes next, so it sits left of the copy button.
   // Only while diagrams are drawn: with them off the panel does not follow a caret, so a panel opened here
   // would stand still while the text changed.
   if (word === 'mermaid' && state.facet(diagramPanel) !== null && mermaidEnabled(state))

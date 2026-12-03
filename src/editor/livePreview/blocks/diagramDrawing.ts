@@ -37,8 +37,8 @@ export function fitChrome(host: HTMLElement, box: HTMLElement): void {
   const width = drawingWidth(host)
   const room = host.clientWidth
   box.style.width = `${String(width)}px`
-  // The drawing is centred, so the same is cut from both sides.
-  host.style.clipPath = room - width > 1 ? `inset(0 ${String((room - width) / 2)}px)` : ''
+  // The drawing is at the left, so what is cut is the room to its right.
+  host.style.clipPath = room - width > 1 ? `inset(0 ${String(room - width)}px 0 0)` : ''
 }
 
 /**

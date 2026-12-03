@@ -494,6 +494,16 @@ function mermaidItem(state: EditorState, node: SyntaxNode, nested: boolean): Mer
   }
 }
 
+/**
+ * True when `node`, a fenced block, is drawn as a diagram whenever no selection touches it: a closed
+ * `mermaid` fence with text, with diagrams on, in the body or in list items (never in a quote).
+ */
+export function drawsAsDiagram(state: EditorState, node: SyntaxNode): boolean {
+  const top = node.parent?.name === 'Document'
+  if (!top && !inListsOnly(node)) return false
+  return mermaidItem(state, node, !top) !== null
+}
+
 /** The text inside the quotes or parentheses of a link title. */
 function titleText(raw: string): string {
   return raw.length >= 2 ? raw.slice(1, -1) : raw

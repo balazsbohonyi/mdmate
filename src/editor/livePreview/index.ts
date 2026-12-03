@@ -21,7 +21,7 @@ import { blockLayer } from './blocks'
 import { boxTheme } from './box'
 import { BulletWidget } from './bullet'
 import { CheckboxWidget } from './checkbox'
-import { PreviewWidget } from './blocks/diagramPanel'
+import { PreviewWidget, RenderedWidget } from './blocks/diagramPanel'
 import { CopyWidget } from './codeCopy'
 import { IndentWidget } from './indent'
 import { MathWidget } from './mathWidget'
@@ -39,6 +39,7 @@ const checkboxes = {
 const bullet = Decoration.replace({ widget: new BulletWidget() })
 const copyButton = Decoration.widget({ widget: new CopyWidget(), side: -1 })
 const previewButton = Decoration.widget({ widget: new PreviewWidget(), side: -1 })
+const renderedButton = Decoration.widget({ widget: new RenderedWidget(), side: -1 })
 const marks = new Map<string, Decoration>()
 const lines = new Map<string, Decoration>()
 
@@ -76,6 +77,9 @@ export function decorationsFor(items: readonly PreviewItem[]): DecorationSet {
       ranges.push(
         Decoration.widget({ widget: new IndentWidget(item.text), side: 1 }).range(item.from),
       )
+    } else if (item.type === 'diagramRendered') {
+      // First of the three at the same place (the items arrive in that order), and out of the flow too.
+      ranges.push(renderedButton.range(item.at))
     } else if (item.type === 'diagramPreview') {
       // Before the copy button at the same place (the items arrive in that order), and out of the flow too.
       ranges.push(previewButton.range(item.at))

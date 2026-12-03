@@ -255,7 +255,7 @@ describe('the sample note draws a formula and a diagram (ISC-1012)', () => {
         expect(parent.querySelector('.cm-md-math-block .katex')).not.toBeNull()
         expect(parent.querySelector('.cm-line .katex')).not.toBeNull()
         expect(parent.querySelector('.cm-md-diagram > svg')?.textContent).toContain('Disk cache')
-        expect(parent.querySelector('.cm-md-box-mermaid')).not.toBeNull()
+        expect(parent.querySelector('.cm-md-diagram-frame')).not.toBeNull()
       } finally {
         view.destroy()
         parent.remove()
