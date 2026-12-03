@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 987/1006
+progress: 987/1008
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1075,6 +1075,8 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1011 | bash | a note with math and diagrams in the preview minimap | boxes at the page heights | pnpm test:web tests/editor/minimapPreview.test.ts | derived: owner request | | |
 | ISC-1012 | screenshot | the Theme preview in each theme | a formula and a diagram drawn | real window, four themes | derived: owner request | | |
 | ISC-1013 | manual | the fixture note, controls and panel in the real window | owner verdict | owner review, four themes | literal | | |
+| ISC-1014 | bash | a view made over a state whose caret is in a diagram; a panel opened before it was mounted | the panel is told and draws at once; nothing for a caret outside, or diagrams off | pnpm test:web tests/editor/diagramPanel.test.ts tests/features/diagramPanel.test.ts | derived: owner request | | |
+| ISC-1015 | bash | double-click the header three times; drag; close and open; resize the window while full | first size, whole window, first size; a drag makes the next one reset; not saved; follows the window | pnpm test:web tests/features/diagramPanel.test.ts | derived: owner request | | |
 
 ## Features
 
@@ -2163,6 +2165,8 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - [ ] ISC-1011: The preview minimap paints math and diagrams as boxes at the height they take on the page.
 - [ ] ISC-1012: The Theme preview note shows a formula and a diagram, drawn in each theme.
 - [ ] ISC-1013: The owner finds diagrams, their controls and the preview panel right in the real window in all four themes, compared with MarkdownWeave’s.
+- [ ] ISC-1014: With `editor.mermaidLivePreview` on, a tab shown with its caret inside a Mermaid source (restored at the start, or come back to) opens the preview panel on that diagram at once; one opened with the expand control is not brought back.
+- [ ] ISC-1015: A double click on the panel header goes from its first size to the whole window the panel may lie in, and from any other size back to the first size and place; the whole-window size is never saved.
 
 ## Decisions
 
@@ -2453,6 +2457,7 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - 2026-12-02 (P9.2-T2): **Conjectured:** the build half of `languages-lazy` (ISC-71) inspected the chunks the page loads first. **Refuted by:** running `node scripts/check-arch.mjs languages-lazy --dist <a real --sourcemap build>` failed on the bundler's runtime stub (`rolldown-runtime-*.js`: 158 bytes, no map, no `sourceMappingURL` line), and the plain run only printed "build not inspected", so no real build had ever been scanned. **Learned:** a rule that passes with a note when its input is missing proves nothing until it has been run on a real input. **Criterion now:** the scan skips a chunk with no map and no `sourceMappingURL` line, fails one that names a map it lacks, and fails a build in which no chunk has a map; `math-mermaid-lazy` (ISC-1007) shares the scan, and both pass on a real build (tests/scripts/checkArch.test.ts).
 
 ## Verification
+- ISC-1014, ISC-1015 (2026-12-03, P9.2-T9, owner request after round 2): open for the owner, who is to restart the app with the panel open on a caret in a diagram and double-click the header. Tests: `tests/editor/diagramPanel.test.ts` ("tells the panel at once when a view is made with its caret in a diagram", which makes the view over a state that already has its caret, as a restored tab is, and fails without the follower's check in its constructor; "says nothing at once ..."), `tests/features/diagramPanel.test.ts` ("draws a panel that was opened before it was mounted", failing without the pickup in `onMounted`; "a double click of the header switches between the first size and the whole window", "does not open as large as the window again", "after a drag the next double click goes back to the first size", "keeps filling the window when the window changes size"). Not run in the real window: the owner's app was running without a debug port, and stopping it would have lost the session.
 - ISC-998 to ISC-1006, owner review (P9.2-T9): open. Round 1 (2026-12-03), asked once with the screenshots in `Downloads/p92-t9/`: "Needs changes": zoom buttons, a left-to-right flowchart kept left to right in a small panel, and a panel that is smaller by default and whose moving and resizing are easy to find (it had opened large). Done in the round 2 commit and shown in `Downloads/p92-t9r/`; the owner is asked again.
 - ISC-998, ISC-999 (2026-12-03, P9.2-T9): `tests/editor/diagramPanel.test.ts` (12 tests: the caret entering a Mermaid source, leaving it, moving from one to the next, every edit as an edit of the same diagram, the end and the start of a fence, nothing for another language, a quote or diagrams off, the view going away) and `tests/features/diagramPanel.test.ts` (the redraw 200 ms after the last key and put off again by each key; the last good drawing kept under an error strip, and the strip gone when the text is right again). Real window (debug build, an untitled tab with two diagrams): a double click on the flowchart showed its source and opened the panel at the bottom right of the editor (`live-open-dark.png`), and the caret moved to a line outside closed it. A character typed as a real input event (`execCommand insertText`) put the error strip up 211 ms after the key and the fix took it down 217 ms after the next one, with the drawing of the good text still in the panel in between (`broken-keeps-last-dark.png`).
 - ISC-1000, round 2 (2026-12-03, P9.2-T9): the first size is 380 by 280 (was 440 by 340); the owner's panel opened large because a size left by my own resize tests was saved in the session (873 by 504). A double click on the header goes back to the first size and place and forgets the saved one (tests "goes back to its first size and place", "does not reset its place when a button of the header is double-clicked"; real window: 873 by 504 became 380 by 280 at the bottom right, and the saved rect was cleared). The header has a grip and a hint ("Drag to move. Drag an edge or corner to resize. Double-click to reset size and place."), the edges tint on hover and the bottom right corner is drawn as a grip (`lr-small-dark.png`).

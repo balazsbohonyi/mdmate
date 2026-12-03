@@ -246,6 +246,16 @@ describe('the mounted panel', () => {
     return event
   }
 
+  it('draws a panel that was opened before it was mounted, as a view restored at the start does', async () => {
+    await start()
+    diagramPanelHost.follow(FIRST, owner, true)
+    await mountPanel()
+    await vi.waitFor(() => {
+      expect(svgs()).toHaveLength(1)
+    })
+    expect(panel()?.style.width).toBe('380px')
+  })
+
   it('shows nothing while no diagram is asked for', async () => {
     await start()
     await mountPanel()
@@ -513,20 +523,81 @@ describe('the mounted panel', () => {
     expect(button('in').disabled).toBe(true)
   })
 
-  it('goes back to its first size and place on a double click of the header, and forgets the saved one (ISC-1000)', async () => {
+  it('a double click of the header switches between the first size and the whole window, and forgets the saved one (ISC-1000)', async () => {
     await start()
-    await openOn(FIRST)
     setPanelRect({ x: 100, y: 100, width: 600, height: 500 })
-    const header = root.querySelector<HTMLElement>('[data-panel-header]')
-    // Pressing and letting go of the header keeps where the panel is, as a drag of no length does.
-    mouse(header ?? root, 'mousedown', 50, 50)
+    await openOn(FIRST)
+    const header = root.querySelector<HTMLElement>('[data-panel-header]') ?? root
+    const double = async (): Promise<void> => {
+      header.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      await nextTick()
+    }
+    // Pressing and letting go of the header without moving keeps what was saved.
+    mouse(header, 'mousedown', 50, 50)
     mouse(window, 'mouseup', 50, 50)
-    expect(panelRect.value).not.toBeNull()
-    header?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-    await nextTick()
+    expect(panelRect.value).toEqual({ x: 100, y: 100, width: 600, height: 500 })
+    // A size of the owner's own goes back to the first size and place, and the saved one is forgotten.
+    await double()
     expect(panelRect.value).toBeNull()
     expect(panel()?.style.width).toBe('380px')
     expect(panel()?.style.height).toBe('280px')
+    // From there it fills the window (the area the panel may lie in), and nothing is saved for it.
+    await double()
+    expect(panel()?.style.left).toBe('0px')
+    expect(panel()?.style.top).toBe('0px')
+    expect(panel()?.style.width).toBe(`${String(window.innerWidth)}px`)
+    expect(panel()?.style.height).toBe(`${String(window.innerHeight)}px`)
+    expect(panelRect.value).toBeNull()
+    // And the next double click goes back to the first size.
+    await double()
+    expect(panel()?.style.width).toBe('380px')
+    expect(panel()?.style.height).toBe('280px')
+    expect(panelRect.value).toBeNull()
+  })
+
+  it('does not open as large as the window again after it was made that large', async () => {
+    await start()
+    await openOn(FIRST)
+    const header = root.querySelector<HTMLElement>('[data-panel-header]') ?? root
+    header.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect(panel()?.style.width).toBe(`${String(window.innerWidth)}px`)
+    closePanel()
+    await nextTick()
+    diagramPanelHost.open(SECOND, 'expand', null)
+    await nextTick()
+    expect(panel()?.style.width).toBe('380px')
+  })
+
+  it('after a drag the next double click goes back to the first size, not to the whole window', async () => {
+    await start()
+    await openOn(FIRST)
+    const header = root.querySelector<HTMLElement>('[data-panel-header]') ?? root
+    mouse(header, 'mousedown', 50, 50)
+    mouse(window, 'mousemove', 20, 20)
+    mouse(window, 'mouseup', 20, 20)
+    expect(panelRect.value).not.toBeNull()
+    header.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect(panelRect.value).toBeNull()
+    expect(panel()?.style.width).toBe('380px')
+  })
+
+  it('keeps filling the window when the window changes size', async () => {
+    await start()
+    await openOn(FIRST)
+    const header = root.querySelector<HTMLElement>('[data-panel-header]') ?? root
+    header.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    const width = window.innerWidth
+    try {
+      window.innerWidth = width - 200
+      window.dispatchEvent(new Event('resize'))
+      await nextTick()
+      expect(panel()?.style.width).toBe(`${String(width - 200)}px`)
+    } finally {
+      window.innerWidth = width
+    }
   })
 
   it('does not reset its place when a button of the header is double-clicked', async () => {

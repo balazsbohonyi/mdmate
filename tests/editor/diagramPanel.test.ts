@@ -6,6 +6,7 @@
  */
 import { EditorView } from '@codemirror/view'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { createState, createView } from '@/editor/create'
 import { loadEngines } from '@/editor/diagram'
 import {
   diagramPanelSupport,
@@ -43,6 +44,19 @@ const copy = codeCopy.of({ write: () => Promise.resolve(), notify: () => undefin
 const views: EditorView[] = []
 const mount = (doc: string, caret: number, panel = true): EditorView => {
   const view = mountPreview(doc, caret, [copy, panel ? diagramPanelSupport(host) : []])
+  views.push(view)
+  return view
+}
+
+/**
+ * A view made over a state that already has its caret, as a tab restored at the start is (the document
+ * seeds the follower's selection): no update that moves a caret reaches the view afterwards.
+ */
+const mountRestored = (text: string, caret: number): EditorView => {
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const state = createState(text, [copy, diagramPanelSupport(host)], { preview: true })
+  const view = createView(parent, state.update({ selection: { anchor: caret } }).state)
   views.push(view)
   return view
 }
@@ -132,6 +146,19 @@ describe('the diagram the caret is in (ISC-998)', () => {
     settings.editor.mermaid = false
     refreshMermaid()
     view.dispatch({ selection: { anchor: text.lastIndexOf('flowchart') } })
+    expect(calls).toEqual([])
+  })
+
+  it('tells the panel at once when a view is made with its caret in a diagram, as a restored tab is', () => {
+    mountRestored(doc, inFirst)
+    expect(follows()).toEqual([{ kind: 'follow', code: FIRST, entered: true }])
+  })
+
+  it('says nothing at once for a view made with its caret outside a diagram, or with the diagrams off', () => {
+    mountRestored(doc, inMiddle)
+    expect(calls).toEqual([])
+    settings.editor.mermaid = false
+    mountRestored(doc, inFirst)
     expect(calls).toEqual([])
   })
 

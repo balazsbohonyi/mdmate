@@ -57,6 +57,11 @@ const drawn = ref(false)
 const front = ref<0 | 1>(0)
 const gesture = ref<'move' | 'resize' | 'pan' | null>(null)
 /** What the zoom buttons can still do: they follow the placement. */
+/**
+ * Where the size stands: `reset` is the first size and place, `full` fills the window, and `free` is
+ * whatever was dragged. A double click on the header goes from `reset` to `full` and from the others to `reset`.
+ */
+const sizing = ref<'free' | 'reset' | 'full'>('free')
 const zoomState = ref({ canIn: false, canOut: false, fitted: true })
 
 const viewport = useTemplateRef<HTMLElement>('viewport')
@@ -98,6 +103,28 @@ function areaOf(owner: object | null): PanelArea {
 function place(owner: object | null): void {
   const saved = panelRect.value
   rect.value = saved === null ? firstPlace(areaOf(owner), boundsOf()) : clampRect(saved, boundsOf())
+  sizing.value = saved === null ? 'reset' : 'free'
+}
+
+/** The whole of the window the panel may lie in: under the title bar, over the status bar. */
+function fullRect(): PanelRect {
+  const bounds = boundsOf()
+  return {
+    x: bounds.left,
+    y: bounds.top,
+    width: bounds.right - bounds.left,
+    height: bounds.bottom - bounds.top,
+  }
+}
+
+const sameRect = (a: PanelRect, b: PanelRect): boolean =>
+  a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+
+/** What a drag ends with: a place that changed is kept, and is the owner's own; one that did not, is not. */
+function keepDragged(start: PanelRect): void {
+  if (sameRect(start, rect.value)) return
+  setPanelRect(rect.value)
+  sizing.value = 'free'
 }
 
 interface Sizes {
@@ -235,7 +262,7 @@ function startMove(event: MouseEvent): void {
       rect.value = moveRect(start, dx, dy, boundsOf())
     },
     () => {
-      setPanelRect(rect.value)
+      keepDragged(start)
     },
   )
 }
@@ -249,7 +276,7 @@ function startResize(edge: PanelEdge, event: MouseEvent): void {
       rect.value = resizeRect(start, edge, dx, dy, boundsOf())
     },
     () => {
-      setPanelRect(rect.value)
+      keepDragged(start)
     },
   )
 }
@@ -272,15 +299,25 @@ function resetView(): void {
   layout()
 }
 
-/** The header double-clicked: the first size and place again, and the saved one forgotten. */
-function resetPlace(): void {
+/**
+ * The header double-clicked: from the first size and place to the whole window, and from anything else
+ * back to the first size and place, forgetting the saved one. The full size is not saved, so the panel
+ * does not open that large again.
+ */
+function togglePlace(): void {
+  if (sizing.value === 'reset') {
+    rect.value = fullRect()
+    sizing.value = 'full'
+    return
+  }
   setPanelRect(null)
   place(shown.value?.owner ?? null)
 }
 
 /** The window got smaller: the panel stays inside it. */
 function keepInside(): void {
-  if (open.value) rect.value = clampRect(rect.value, boundsOf())
+  if (!open.value) return
+  rect.value = sizing.value === 'full' ? fullRect() : clampRect(rect.value, boundsOf())
 }
 
 /** Draws every text that was asked for, one at a time, newest last; a drawing that fails changes nothing. */
@@ -371,6 +408,12 @@ watch(
 
 let observer: ResizeObserver | undefined
 onMounted(() => {
+  // A panel opened before this one was mounted (a view restored at the start follows its caret at once).
+  const now = shown.value
+  if (now !== null) {
+    place(now.owner)
+    ask(now.code, 'now')
+  }
   window.addEventListener('resize', keepInside)
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(layout)
@@ -408,7 +451,7 @@ const edgeClasses: Record<PanelEdge, string> = {
   sw: 'bottom-0 left-0 size-3 cursor-nesw-resize hover:bg-primary/40',
 }
 const MOVE_HINT =
-  'Drag to move. Drag an edge or corner to resize. Double-click to reset size and place.'
+  'Drag to move. Drag an edge or corner to resize. Double-click to switch between the first size and the whole window.'
 const zoomStep = ZOOM_STEP
 const layoutWidth = `${String(LAYOUT_WIDTH)}px`
 </script>
@@ -429,7 +472,7 @@ const layoutWidth = `${String(LAYOUT_WIDTH)}px`
       data-panel-header
       class="flex h-8 shrink-0 cursor-grab items-center justify-between border-b border-border bg-muted pr-1 pl-3 text-chrome text-muted-foreground select-none active:cursor-grabbing"
       @mousedown="startMove"
-      @dblclick="resetPlace"
+      @dblclick="togglePlace"
     >
       <HoverHint :text="MOVE_HINT">
         <span class="flex items-center gap-1.5">

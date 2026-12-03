@@ -9,7 +9,7 @@
  * - the expand control of a drawn diagram (`diagramExpand`, T8), which opens the panel on that diagram;
  * - the preview button of a diagram's source, which opens it on that one.
  */
-import { syntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, syntaxTree } from '@codemirror/language'
 import type { SyntaxNode } from '@lezer/common'
 import { Facet, type EditorState, type Extension } from '@codemirror/state'
 import { ViewPlugin, WidgetType, type EditorView, type ViewUpdate } from '@codemirror/view'
@@ -74,6 +74,9 @@ function fenceAt(state: EditorState, pos: number, side: 1 | -1): SyntaxNode | nu
   return null
 }
 
+/** How far past the caret the syntax tree is made sure of, in characters, when a view is made. */
+const SETTLE = 50_000
+
 /** Tells the panel where the caret is, and that its view has gone. */
 const follower = ViewPlugin.fromClass(
   class {
@@ -84,23 +87,30 @@ const follower = ViewPlugin.fromClass(
 
     constructor(view: EditorView) {
       this.view = view
+      // A view made with its caret already in a diagram (a tab restored at the start, or come back to)
+      // gets no update that moves a caret, so its panel is told here.
+      const { state } = view
+      ensureSyntaxTree(state, Math.min(state.doc.length, state.selection.main.head + SETTLE), 100)
+      this.look(state, (pos) => pos)
     }
 
     update(update: ViewUpdate): void {
       if (!update.docChanged && !update.selectionSet) return
-      const host = update.state.facet(diagramPanel)
+      this.look(update.state, (pos) => update.changes.mapPos(pos))
+    }
+
+    /** Tells the panel what diagram the caret is in now, if that is not what it was told last. */
+    look(state: EditorState, mapPos: (pos: number) => number): void {
+      const host = state.facet(diagramPanel)
       if (host === null) return
-      const found = mermaidEnabled(update.state)
-        ? mermaidFenceAt(update.state, update.state.selection.main.head)
-        : null
+      const found = mermaidEnabled(state) ? mermaidFenceAt(state, state.selection.main.head) : null
       const code = found?.code ?? null
       // The same diagram as before if it starts where the one before did, whatever the edits above it.
-      const entered =
-        found !== null && (this.from < 0 || found.from !== update.changes.mapPos(this.from))
+      const entered = found !== null && (this.from < 0 || found.from !== mapPos(this.from))
       this.from = found?.from ?? -1
       if (code === this.told) return
       this.told = code
-      host.follow(code, update.view, entered)
+      host.follow(code, this.view, entered)
     }
 
     destroy(): void {
