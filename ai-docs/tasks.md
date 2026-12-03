@@ -209,7 +209,7 @@ Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with z
 - [x] P9.2-T3: Math parser (after T2) — closes ISC-960 to ISC-966
 - [x] P9.2-T4: Math rendering (after T3) — closes ISC-967 to ISC-977
 - [x] P9.2-T5: Mermaid widget (after T4) — closes ISC-978 to ISC-987
-- [ ] P9.2-T6: Diagram selection and resize (after T5) — closes ISC-988 to ISC-992
+- [x] P9.2-T6: Diagram selection and resize (after T5) — closes ISC-988 to ISC-992
 - [ ] P9.2-T7: Mermaid source highlighting (after T6) — closes ISC-993
 - [ ] P9.2-T8: Pan and zoom in place (after T7) — closes ISC-994 to ISC-997
 - [ ] P9.2-T9: Floating preview panel (after T8) — closes ISC-998 to ISC-1006
