@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 995/1008
+progress: 995/1019
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1077,6 +1077,17 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1013 | manual | the fixture note, controls and panel in the real window | owner verdict | owner review, four themes | literal | | |
 | ISC-1014 | bash | a view made over a state whose caret is in a diagram; a panel opened before it was mounted | the panel is told and draws at once; nothing for a caret outside, or diagrams off | pnpm test:web tests/editor/diagramPanel.test.ts tests/features/diagramPanel.test.ts | derived: owner request | | |
 | ISC-1015 | bash | double-click the header three times; drag; close and open; resize the window while full | first size, whole window, first size; a drag makes the next one reset; not saved; follows the window | pnpm test:web tests/features/diagramPanel.test.ts | derived: owner request | | |
+| ISC-1016 | bash | a drawn diagram in each theme: its computed border, fill and padding, its alignment, and its width against a wide and a narrow column | none of the three; left edge at the text edge, natural width, shrunk only when wider than the column; the container only on a diagram whose source is shown | pnpm test:web tests/editor/mermaid.test.ts | owner request: like images |  |  |
+| ISC-1017 | bash | the colour of every line, outline and fill a diagram uses, against the page background in the four themes | lines and outlines at least 3:1; each filled shape told apart by its fill or its outline | pnpm test:web tests/editor/mermaid.test.ts; real window, four themes | derived: owner request |  |  |
+| ISC-1018 | bash | hover a drawn diagram; click it | a faint border on hover; a click shows the outline and the handle and no box; the controls show on hover only | pnpm test:web tests/editor/mermaidSelect.test.ts tests/editor/diagramZoom.test.ts | owner request: like images |  |  |
+| ISC-1019 | bash | press Escape with the caret in a diagram source; again; Delete; Enter; an arrow; Escape with search marks or a popup open | the diagram drawn and selected, then deselected; the fence removed; the caret back in the source; the marks or popup close first | pnpm test:web tests/editor/mermaidSelect.test.ts | owner request |  |  |
+| ISC-1020 | bash | press the edit-source control of a hovered diagram | the caret at the start of its source, the same as Enter on a selected diagram; the hint reads "Edit source" | pnpm test:web tests/editor/diagramZoom.test.ts | owner request |  |  |
+| ISC-1021 | bash | press the show-rendered button of a diagram source | the caret leaves, the diagram is drawn and selected; the button sits before the preview button; none on another fence | pnpm test:web tests/editor/diagramPanel.test.ts | owner request |  |  |
+| ISC-1022 | bash | a diagram that fails to draw and one the engine does not support | a small bordered note with the reason in place of the drawing; no drawn diagram has a border | pnpm test:web tests/editor/mermaid.test.ts | owner request |  |  |
+| ISC-1023 | bash | a Gantt chart with three sections in each theme: the band of each section against the page background | every band shows, odd and even alike | pnpm test:web tests/editor/mermaid.test.ts; real window, four themes | owner request |  |  |
+| ISC-1024 | bash | a note with display math and diagrams in the preview minimap; a box shorter than the glyph | a sigma in the formula box and a three-node glyph in the diagram box, centred, up to 20 px, in the text colour; none in the short box | pnpm test:web tests/editor/minimapPreview.test.ts | owner request |  |  |
+| ISC-1025 | bash | zoom, pan, resize, `width=N`, selection and scroll with the box gone | as before; the top line within ISC-72’s limit up and down | pnpm test:web; pnpm perf scroll-stability-math-mermaid | derived: no layout jump |  |  |
+| ISC-1026 | manual | the fixture note in the real window in all four themes: hover border, buttons, Escape, minimap icons | owner verdict | owner review, four themes | literal |  |  |
 
 ## Features
 
@@ -2167,6 +2178,17 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - [ ] ISC-1013: The owner finds diagrams, their controls and the preview panel right in the real window in all four themes, compared with MarkdownWeave’s.
 - [x] ISC-1014: With `editor.mermaidLivePreview` on, a tab shown with its caret inside a Mermaid source (restored at the start, or come back to) opens the preview panel on that diagram at once; one opened with the expand control is not brought back.
 - [x] ISC-1015: A double click on the panel header goes from its first size to the whole window the panel may lie in, and from any other size back to the first size and place; the whole-window size is never saved.
+- [ ] ISC-1016: A drawn diagram has no box: no border, fill, padding or code container around it. It sits on the page background, left-aligned at its natural width (never scaled up; one wider than the column shrinks to it), and the container shows only while its source is shown.
+- [ ] ISC-1017: Diagram colours are tuned against the page background: every line and outline of a drawn diagram has a contrast of at least 3:1 against it in all four themes, and each filled shape is told apart by its fill or its outline.
+- [ ] ISC-1018: Hovering a drawn diagram shows a faint border and its controls; a click selects it and shows only the selection outline and the resize handle, as for an image.
+- [ ] ISC-1019: Escape with the caret in a diagram’s source moves the caret out and selects the drawn diagram; a second Escape deselects it. Delete removes it; Enter or an arrow puts the caret back in its source. Search marks and popups take the first Escape.
+- [ ] ISC-1020: A hovered diagram has an edit-source control (`</>`) after the expand control, with a hover hint; it puts the caret at the start of the diagram’s source.
+- [ ] ISC-1021: A Mermaid source has a show-rendered button before its preview button; it moves the caret out of the source and shows the diagram drawn and selected.
+- [ ] ISC-1022: A diagram that fails to draw, or that the engine does not support, shows a small bordered note in place of the drawing: the only case where a box is drawn around a rendered diagram.
+- [ ] ISC-1023: Every section band of a Gantt chart shows against the page background in all four themes, odd and even sections alike.
+- [ ] ISC-1024: The preview minimap draws a sigma in the box of a display formula and a three-node flowchart glyph in the box of a diagram, centred, at a fixed size of up to 20 px in the text colour, and none where the box is shorter than the glyph needs.
+- [ ] ISC-1025: Anti: with the box gone, zoom, pan, resize, `width=N`, selection and the preview panel work as before, and scrolling the math and diagram note keeps the top line within ISC-72’s limit.
+- [ ] ISC-1026: The owner finds diagrams drawn like images right in the real window in all four themes: the hover border, the buttons, Escape and the minimap icons.
 
 ## Decisions
 
@@ -2451,6 +2473,7 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - 2026-12-02: A resized diagram's width is stored as `width=N` after the language word of its fence, the way pictures keep theirs in the file; renderers that read only the first word ignore it.
 - 2026-12-02: Diagram zoom in place is on Alt+wheel, since Ctrl+wheel zooms the app (P9.1-T3) and the plain wheel scrolls.
 - 2026-12-02: The live diagram preview is a floating panel inside the main window, not a second OS window, which would need a second web view and IPC and would fight the editor for focus. Multi-window stays out of scope.
+- 2026-12-03 (owner, P9.2-T11, after the Gantt report of the ISC-1013 review): a drawn diagram is drawn like an image: no box, no fill, left-aligned at its natural width, the page background behind it, and the code container only when its source is shown. A faint border shows on hover, a click shows the selection outline and the handle only, and the four controls stay hover controls with an edit-source (`</>`) control after them. Escape from the source selects the drawn diagram (a second one deselects), and a source has a show-rendered button before its preview button. A diagram that cannot be drawn is a small bordered note, the one box left. The minimap shows a sigma and a flowchart glyph in the boxes of display math and diagrams. Revises: ISC-988 (the "selected frame" is the outline alone), ISC-994 (five controls, `</>` added after expand; the claim’s four stay true and in order), ISC-985 (natural size and shrink-to-fit are unchanged; the centring in a box is gone), and the box-relative contrast numbers in the ISC-981 and ISC-982 follow-ups (now against the page, ISC-1017). The old claims’ evidence is left as it was written. The Gantt band the owner asked about is Pele’s own fill of even sections only; ISC-1023 closes it after the box is gone, with a faint tint of odd bands only if it is still needed. T10 stays open: the owner reviews T10 and T11 together in four themes.
 
 ## Learning
 

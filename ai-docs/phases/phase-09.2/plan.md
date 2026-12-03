@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T10`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T11`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -149,6 +149,23 @@
 - **Docs:** `ai-docs/architecture/architecture.md` (live preview table, the Security section on rendered SVG, the Settings section), the `AGENTS.md` status, and the README feature list.
 
 **Done when:** the release perf numbers are in Verification, `pnpm check` and `pnpm test:web` are green, and the owner's review in all four themes is done. Closes ISC-1008 to ISC-1013.
+
+## P9.2-T11: Diagrams drawn like images
+
+**Why:** in the owner's review of T10 (ISC-1013) a rendered diagram sat centred inside a full-width code box, which looked wrong beside an image and beside MarkdownWeave. The design was settled in an interview on 2026-12-03 (owner answers Q1 to Q8, in `decisions.md`).
+
+**The change:**
+
+- **No box:** a drawn diagram has no border, fill or padding of its own. It is left-aligned at its natural width on the page background, shrunk only when wider than the column. The container with the fences shows only while the source is shown. The diagram colours are tuned against the page background and not against the box.
+- **Hover and selection:** a faint border on hover; a click shows the selection outline and the resize handle only. The zoom controls stay hover controls at the top right, with a new edit-source (`</>`) control after expand. Alt+wheel zoom and drag pan are clipped to the diagram's own rectangle.
+- **Escape:** from the source, Escape moves the caret out and selects the drawn diagram; a second Escape deselects it; Delete removes it; Enter or an arrow goes back into the source. Search marks and popups take the first Escape. A source has a show-rendered button before its preview button.
+- **Errors:** a diagram that cannot be drawn is a small bordered note in place of the drawing, the only box left.
+- **Gantt:** the odd section bands get a faint tint (`--muted`) only if removing the box does not already fix the unfilled bands.
+- **Minimap:** a sigma in the box of display math and a three-node flowchart glyph in the box of a diagram, centred, fixed size up to 20 px in the text colour, none in a box too short for it.
+
+**Out:** small rendered diagrams in the minimap (a possible later option).
+
+**Done when:** `pnpm check`, `pnpm test:web` and the scroll scenario are green, the real window shows it in four themes, and the owner's combined review of T10 and T11 is done. Closes ISC-1016 to ISC-1026.
 
 ## Checks for the phase
 
