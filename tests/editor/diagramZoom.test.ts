@@ -11,6 +11,7 @@ import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadEngines } from '@/editor/diagram'
+import { MIN_BOX_WIDTH } from '@/editor/livePreview/blocks/diagramDrawing'
 import { scanBlocks, selectedImageOf, type MermaidItem } from '@/editor/livePreview/blocks'
 import {
   clampView,
@@ -666,6 +667,16 @@ describe('a diagram at the width its fence gives (ISC-991)', () => {
     // What is drawn over the drawing is as wide as the drawing, and the host is clipped to it.
     expect(chromeBoxOf(view).style.width).toBe('300px')
     expect(host?.style.clipPath).toBe('inset(0px 100px 0px 0px)')
+  })
+
+  it('gives a drawing narrower than the controls a box as wide as they are, so none is cut off', async () => {
+    const { view, shell } = await mount(docOf(bodyOf(), 'mermaid width=100'))
+    expect(MIN_BOX_WIDTH).toBeGreaterThanOrEqual(5 * 24 + 4 * 2 + 2 * 2 + 2)
+    expect(chromeBoxOf(view).style.width).toBe(`${String(MIN_BOX_WIDTH)}px`)
+    // The host is clipped to the box, not to the narrower drawing.
+    expect(shell.querySelector<HTMLElement>('.cm-md-diagram')?.style.clipPath).toBe(
+      `inset(0px ${String(400 - MIN_BOX_WIDTH)}px 0px 0px)`,
+    )
   })
 
   it('a diagram with no width word has the whole box, and no clip', async () => {

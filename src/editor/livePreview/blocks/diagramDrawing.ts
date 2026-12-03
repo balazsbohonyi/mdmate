@@ -31,11 +31,19 @@ export function drawingWidth(host: HTMLElement): number {
   return own > 0 ? own : host.clientWidth
 }
 
-/** Makes the overlay's box as wide as the drawing, and clips the host to it. */
+/**
+ * The least width of the overlay's box: the five controls (24 px each, 2 px apart, in a 2 px padding and a
+ * 1 px border) and 4 px of room either side. A narrower drawing (a small state diagram) gets a box this
+ * wide, so the controls shown on hover are never cut off or hanging out of the border.
+ */
+export const MIN_BOX_WIDTH = 142
+
+/** Makes the overlay's box as wide as the drawing (at least `MIN_BOX_WIDTH`), and clips the host to it. */
 export function fitChrome(host: HTMLElement, box: HTMLElement): void {
   if (drawnSvg(host) === null) return
-  const width = drawingWidth(host)
   const room = host.clientWidth
+  const wanted = Math.max(drawingWidth(host), MIN_BOX_WIDTH)
+  const width = room > 0 ? Math.min(room, wanted) : wanted
   box.style.width = `${String(width)}px`
   // The drawing is at the left, so what is cut is the room to its right.
   host.style.clipPath = room - width > 1 ? `inset(0 ${String(room - width)}px 0 0)` : ''

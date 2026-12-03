@@ -600,16 +600,18 @@ const layoutWidth = `${String(LAYOUT_WIDTH)}px`
 <style scoped>
 /*
  * Pele colours a diagram from these variables, which come from the theme's tokens, as they do for a
- * diagram in the page (`blocks/theme.ts`): a theme change re-skins a drawing with no redraw.
+ * diagram in the page (`blocks/theme.ts`): a theme change re-skins a drawing with no redraw. The drawing sits
+ * on the page background too, not the code container's lighter one, so its outlines, bands and bars have the
+ * contrast measured for the page and look the same in the panel as in the note.
  */
 .diagram-panel-viewport {
-  --pele-bg: var(--syntax-code-background);
+  --pele-bg: var(--background);
   --pele-fg: var(--foreground);
   --pele-muted: var(--muted-foreground);
   --pele-line: var(--muted-foreground);
   --pele-surface: var(--card);
   --pele-surface-alt: var(--muted);
-  --pele-border: var(--border);
+  --pele-border: var(--diagram-outline);
   --pele-accent: var(--primary);
   --pele-error: var(--destructive);
   --pele-critical: var(--destructive);
@@ -622,7 +624,7 @@ const layoutWidth = `${String(LAYOUT_WIDTH)}px`
   --pele-series-6: var(--diagram-series-6);
   --pele-series-7: var(--diagram-series-7);
   --pele-series-8: var(--diagram-series-8);
-  background-color: var(--syntax-code-background);
+  background-color: var(--background);
   color: var(--foreground);
   font-family: var(--pele-font);
 }

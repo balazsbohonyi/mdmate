@@ -442,6 +442,14 @@ describe('the look (ISC-981, ISC-982, ISC-984)', () => {
     expect(theme).not.toContain('!important')
   })
 
+  it('colours the panel’s drawing like the page’s: the page background and the same outline', () => {
+    const panel = readFileSync('src/features/diagramPanel/DiagramPanel.vue', 'utf8')
+    expect(panel).toContain('--pele-bg: var(--background);')
+    expect(panel).toContain('--pele-border: var(--diagram-outline);')
+    expect(panel).toMatch(/\.diagram-panel-viewport \{[^}]*background-color: var\(--background\);/)
+    expect(panel).not.toMatch(/\.diagram-panel-viewport \{[^}]*syntax-code-background/)
+  })
+
   it('draws the lifelines of a sequence diagram in the line colour, in the page and in the panel', () => {
     // Pele strokes them with its border colour, which every theme keeps within 1.2:1 of the box.
     const panel = readFileSync('src/features/diagramPanel/DiagramPanel.vue', 'utf8')
