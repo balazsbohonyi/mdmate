@@ -54,6 +54,18 @@ const GAP_MAX = 500
 /** How strongly a row with a mark is tinted across its width. */
 const BAND = 0.35
 
+/** The shapes the minimap has made from an SVG path, so a path is parsed once and not on every paint. */
+const shapes = new Map<string, Path2D>()
+
+function shapeOf(path: string): Path2D {
+  let shape = shapes.get(path)
+  if (shape === undefined) {
+    shape = new Path2D(path)
+    shapes.set(path, shape)
+  }
+  return shape
+}
+
 /** The theme tokens of the marks: the editor's own for a selection and for a match. */
 const SELECTION = 'selection'
 const FOUND = 'find-match-active'
@@ -556,6 +568,18 @@ class Minimap {
         },
         picture: (image, x, y, width, height) => {
           context.drawImage(image, x, y, width, height)
+        },
+        shape: (token, path, view, x, y, size) => {
+          const wanted = this.inkOf(token)
+          if (wanted === '') return
+          context.save()
+          context.fillStyle = wanted
+          context.translate(x, y)
+          context.scale(size / view, size / view)
+          context.fill(shapeOf(path))
+          context.restore()
+          // `save` and `restore` took the color the next `fill` has set along with them.
+          color = ''
         },
       },
     )

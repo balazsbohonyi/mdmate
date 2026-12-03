@@ -70,6 +70,12 @@ export const FONT_VARIABLES = {
    * Changing it draws the diagrams again, like a change of font, so each one fits its box to the new place.
    */
   diagramAlign: '--doc-diagram-align',
+  /**
+   * The font stack a drawn diagram's text is set in (`editor.diagramFont`): the code stack, the body
+   * stack, or the System preset's body stack. Changing it draws the diagrams again, since Pele measures
+   * its labels with the font.
+   */
+  diagramFont: '--doc-diagram-font',
   headingScale: (level: number): string => `--doc-heading-${String(level)}`,
 } as const
 
@@ -114,6 +120,12 @@ export function documentFontVariables(
     [FONT_VARIABLES.codeLineHeight]: String(effective.codeLineHeight),
     [FONT_VARIABLES.tableStripe]: editor.stripedTables ? 'var(--table-stripe)' : 'transparent',
     [FONT_VARIABLES.diagramAlign]: editor.centerDiagrams ? 'center' : 'flex-start',
+    [FONT_VARIABLES.diagramFont]:
+      editor.diagramFont === 'body'
+        ? familyStack('body', fonts.body, preset)
+        : editor.diagramFont === 'system'
+          ? FONT_PRESETS.system.body.stack
+          : familyStack('code', fonts.code, preset),
   }
   effective.headingScale.forEach((multiplier, index) => {
     variables[FONT_VARIABLES.headingScale(index + 1)] = String(multiplier)

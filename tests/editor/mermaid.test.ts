@@ -531,8 +531,8 @@ describe('the look (ISC-981, ISC-982, ISC-984)', () => {
     for (let n = 1; n <= 8; n++) {
       expect(theme, `series ${n}`).toContain(`'--pele-series-${n}': 'var(--diagram-series-${n})'`)
     }
-    // The body font of the document, not a font of its own.
-    expect(theme).toMatch(/'--pele-font': `var\(--doc-font-body/)
+    // The diagram font of the document (code unless the owner chose another), not a font of its own.
+    expect(theme).toMatch(/'--pele-font': `var\(--doc-diagram-font/)
   })
 })
 

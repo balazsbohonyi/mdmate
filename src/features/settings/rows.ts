@@ -242,38 +242,6 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     control: { kind: 'switch' },
   },
   {
-    key: 'editor.math',
-    category: 'editor',
-    label: 'Math',
-    description:
-      'Draw $…$ and $$…$$ as formulas while the caret is elsewhere. The source comes back when the caret touches it.',
-    control: { kind: 'switch' },
-  },
-  {
-    key: 'editor.mermaid',
-    category: 'editor',
-    label: 'Mermaid diagrams',
-    description:
-      'Draw a ```mermaid code block as a diagram while the caret is elsewhere. The source comes back when the caret touches it.',
-    control: { kind: 'switch' },
-  },
-  {
-    key: 'editor.mermaidLivePreview',
-    category: 'editor',
-    label: 'Mermaid live preview',
-    description:
-      'Show the diagram in a floating panel while the caret is in the source of a ```mermaid code block, and redraw it as you type.',
-    control: { kind: 'switch' },
-  },
-  {
-    key: 'editor.centerDiagrams',
-    category: 'editor',
-    label: 'Center diagrams',
-    description:
-      'Draw a Mermaid diagram in the middle of the text column, as a formula is, instead of at its left edge.',
-    control: { kind: 'switch' },
-  },
-  {
     key: 'editor.limitContentWidth',
     category: 'editor',
     label: 'Limit content width',
@@ -296,6 +264,58 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     description:
       'File types, by extension, that open with syntax colors. Pick a language to add its extensions.',
     control: { kind: 'extensions' },
+  },
+  {
+    key: 'editor.math',
+    category: 'editor',
+    group: 'Math & Mermaid',
+    label: 'Math',
+    description:
+      'Draw $…$ and $$…$$ as formulas while the caret is elsewhere. The source comes back when the caret touches it.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.mermaid',
+    category: 'editor',
+    group: 'Math & Mermaid',
+    label: 'Mermaid diagrams',
+    description:
+      'Draw a ```mermaid code block as a diagram while the caret is elsewhere. The source comes back when the caret touches it.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.mermaidLivePreview',
+    category: 'editor',
+    group: 'Math & Mermaid',
+    label: 'Mermaid live preview',
+    description:
+      'Show the diagram in a floating panel while the caret is in the source of a ```mermaid code block, and redraw it as you type.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.centerDiagrams',
+    category: 'editor',
+    group: 'Math & Mermaid',
+    label: 'Center diagrams',
+    description:
+      'Draw a Mermaid diagram in the middle of the text column, as a formula is, instead of at its left edge.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.diagramFont',
+    category: 'editor',
+    group: 'Math & Mermaid',
+    label: 'Diagram font',
+    description:
+      'The font a drawn diagram’s text is set in: the code font, the body font, or the system monospace (what the System font preset sets its body in).',
+    control: {
+      kind: 'choice',
+      options: [
+        { value: 'code', label: 'Code font' },
+        { value: 'body', label: 'Body font' },
+        { value: 'system', label: 'System' },
+      ],
+    },
   },
   {
     key: 'recent.files',

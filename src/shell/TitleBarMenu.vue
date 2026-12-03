@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Menu } from '@lucide/vue'
+import { watch } from 'vue'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,17 +16,35 @@ import {
 import HoverHint from '@/components/HoverHint.vue'
 import { keepQuestionFocus } from '@/components/questionKeys'
 import type { MenuEntry } from './menuEntries'
+import { menuOpen, openedByButton, returnFocus, wasOpenedByKey } from './menuState'
 
 defineProps<{ entries: readonly MenuEntry[] }>()
 const emit = defineEmits<{ select: [id: string]; open: [] }>()
 
 function opened(open: boolean): void {
+  menuOpen.value = open
+  if (open) openedByButton()
+}
+
+// The entries are made fresh whenever the menu opens, by the button or by the shortcut.
+watch(menuOpen, (open) => {
   if (open) emit('open')
+})
+
+/** A menu opened with the shortcut hands the focus back to where it was; a question bar it asked keeps it. */
+function closed(event: Event): void {
+  keepQuestionFocus(event)
+  if (event.defaultPrevented || !wasOpenedByKey()) return
+  event.preventDefault()
+  returnFocus()
 }
 </script>
 
 <template>
-  <DropdownMenu @update:open="opened">
+  <DropdownMenu
+    :open="menuOpen"
+    @update:open="opened"
+  >
     <DropdownMenuTrigger as-child>
       <button
         type="button"
@@ -42,7 +61,7 @@ function opened(open: boolean): void {
       align="start"
       :side-offset="0"
       class="min-w-64"
-      @close-auto-focus="keepQuestionFocus"
+      @close-auto-focus="closed"
     >
       <template
         v-for="(entry, index) in entries"

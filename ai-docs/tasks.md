@@ -216,6 +216,7 @@ Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with z
 - [x] P9.2-T10: Speed, other surfaces and docs (after T9) — closes ISC-1008 to ISC-1013
 - [x] P9.2-T11: Diagrams drawn like images (after T10) — closes ISC-1016 to ISC-1026
 - [ ] P9.2-T12: Minimap diagram boxes and muted marks, centring setting, gallery fixture (after T11) — closes ISC-1027 to ISC-1033 (owner request)
+- [x] P9.2-T13: Full-width minimap boxes with corner marks, diagram font setting, Math & Mermaid group, shorter menu, Ctrl+. (after T12) — closes ISC-1034 to ISC-1041; ISC-1042 is the owner's
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

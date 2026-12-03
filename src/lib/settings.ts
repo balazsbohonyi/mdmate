@@ -19,6 +19,15 @@ export type LinksOnRename = 'ask' | 'update' | 'never'
 /** The values, for checking what comes from outside the page. */
 export const LINKS_ON_RENAME: readonly LinksOnRename[] = ['ask', 'update', 'never']
 
+/**
+ * The font a drawn diagram's text is set in (`editor.diagramFont`): the document's `code` font, its
+ * `body` font, or `system`, the plain monospace the System preset sets its body in.
+ */
+export type DiagramFont = 'code' | 'body' | 'system'
+
+/** The values, for checking what comes from outside the page. */
+export const DIAGRAM_FONTS: readonly DiagramFont[] = ['code', 'body', 'system']
+
 /** How the theme color editor writes and shows a color. */
 export type ColorFormat = 'hex' | 'oklch'
 
@@ -151,6 +160,8 @@ export interface Settings {
     mermaidLivePreview: boolean
     /** Whether a drawn diagram is centered in the text column, as a formula is, rather than at its left edge. */
     centerDiagrams: boolean
+    /** The font a drawn diagram's text is set in: the code font, the body font, or the system monospace. */
+    diagramFont: DiagramFont
     /** Whether the headings over the top visible line stay stacked at the top of an editor. */
     stickyHeadings: boolean
     /** Whether each editor shows the file in small beside the text. */
@@ -221,6 +232,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     mermaid: true,
     mermaidLivePreview: true,
     centerDiagrams: false,
+    diagramFont: 'code',
     stickyHeadings: true,
     minimap: true,
     // 1024 px of text is about 114 to 124 characters of the built-in monospace body font at the

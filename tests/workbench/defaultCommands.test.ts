@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const close = vi.fn(() => Promise.resolve())
@@ -12,6 +13,7 @@ import {
   runCommand,
   shortcutLabel,
 } from '@/workbench/commands'
+import { menuOpen, openedByButton, wasOpenedByKey } from '@/shell/menuState'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { installKeybindings } from '@/workbench/keyboard'
 import { isRaw, resetRawModes } from '@/workbench/rawMode'
@@ -99,6 +101,7 @@ describe('the default commands', () => {
       [COMMAND_IDS.rename]: 'F2',
       [COMMAND_IDS.findReferences]: 'Shift+F12',
       [COMMAND_IDS.openDevtools]: 'F12',
+      [COMMAND_IDS.openMenu]: 'Ctrl+.',
       [COMMAND_IDS.openSettings]: 'Ctrl+,',
       [COMMAND_IDS.openSettingsFile]: undefined,
       [COMMAND_IDS.openKeybindingsFile]: 'Ctrl+Shift+K',
@@ -142,10 +145,10 @@ describe('the default commands', () => {
   it('can be registered a second time before the first is removed, as hot reload does', () => {
     const removeOld = removeCommands
     removeCommands = registerDefaultCommands()
-    expect(listCommands()).toHaveLength(56)
+    expect(listCommands()).toHaveLength(58)
     // The old shell unmounts after the new one has mounted, and removes what it registered.
     removeOld()
-    expect(listCommands()).toHaveLength(56)
+    expect(listCommands()).toHaveLength(58)
     expect(shortcutLabel(COMMAND_IDS.toggleSidebar, 'other')).toBe('Ctrl+Shift+B')
   })
 
@@ -153,7 +156,7 @@ describe('the default commands', () => {
     removeCommands()
     expect(listCommands()).toEqual([])
     removeCommands = registerDefaultCommands()
-    expect(listCommands()).toHaveLength(56)
+    expect(listCommands()).toHaveLength(58)
   })
 })
 
@@ -183,13 +186,49 @@ describe('open settings', () => {
   it('ignores a comma without Ctrl, and Ctrl with another key', async () => {
     for (const init of [
       { key: ',', code: 'Comma' },
-      { key: '.', code: 'Period', ctrlKey: true },
+      { key: ';', code: 'Semicolon', ctrlKey: true },
     ]) {
       const event = keydown(init)
       await settle()
       expect(event.defaultPrevented).toBe(false)
       expect(settingsTabId()).toBeUndefined()
     }
+  })
+})
+
+describe('open menu', () => {
+  it('opens the app menu from Ctrl+. and closes it from the same key, from the command too (ISC-1041)', async () => {
+    menuOpen.value = false
+    const event = keydown({ key: '.', code: 'Period', ctrlKey: true })
+    await settle()
+    expect(event.defaultPrevented).toBe(true)
+    expect(menuOpen.value).toBe(true)
+    keydown({ key: '.', code: 'Period', ctrlKey: true })
+    await settle()
+    expect(menuOpen.value).toBe(false)
+    await runCommand(COMMAND_IDS.openMenu)
+    expect(menuOpen.value).toBe(true)
+    menuOpen.value = false
+  })
+
+  it('remembers the shortcut opened the menu, so closing it gives the focus back to the editor (ISC-1041)', async () => {
+    menuOpen.value = false
+    await runCommand(COMMAND_IDS.openMenu)
+    expect(wasOpenedByKey()).toBe(true)
+    // The key that closes it again does not take that back.
+    await runCommand(COMMAND_IDS.openMenu)
+    expect(menuOpen.value).toBe(false)
+    expect(wasOpenedByKey()).toBe(true)
+    openedByButton()
+    expect(wasOpenedByKey()).toBe(false)
+    menuOpen.value = false
+  })
+
+  it('is on the key no other default command has (ISC-1041)', () => {
+    const holders = listCommands().filter(
+      (command) => shortcutLabel(command.id, 'other') === 'Ctrl+.',
+    )
+    expect(holders.map((command) => command.id)).toEqual([COMMAND_IDS.openMenu])
   })
 })
 
@@ -379,6 +418,7 @@ describe('ISC-412: every command is in one of the six groups', () => {
         'toggleMath',
         'toggleMermaid',
         'toggleMermaidLivePreview',
+        'toggleCenterDiagrams',
         'toggleContentWidth',
         'switchTheme',
         'commandPalette',
@@ -400,6 +440,7 @@ describe('ISC-412: every command is in one of the six groups', () => {
         'goToLine',
       ),
       App: ids(
+        'openMenu',
         'openSettings',
         'openSettingsFile',
         'openKeybindingsFile',
@@ -409,9 +450,9 @@ describe('ISC-412: every command is in one of the six groups', () => {
       ),
     })
     expect(Object.values(byGroup).map((list) => list.length)).toEqual(
-      expect.arrayContaining([10, 5, 7, 17, 11, 6]),
+      expect.arrayContaining([10, 5, 7, 18, 11, 7]),
     )
-    expect(listCommands()).toHaveLength(56)
+    expect(listCommands()).toHaveLength(58)
   })
 
   it('has a group for every id the table names, so none is left out of the page', () => {

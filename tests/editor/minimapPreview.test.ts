@@ -19,6 +19,7 @@ import {
 import { setSearchHits } from '@/editor/matchTicks'
 import { minimap, refreshMinimap } from '@/editor/minimap'
 import { resetThumbnails } from '@/editor/minimapPictures'
+import { MERMAID_PATH } from '@/editor/minimapGlyphs'
 import { previewEffect } from '@/editor/previewMode'
 import { resetSettings } from '@/lib/settings'
 
@@ -33,6 +34,8 @@ interface Block {
 
 let painted: Block[] = []
 let pictures: { width: number; height: number; x: number; y: number }[] = []
+/** The shapes filled: the color, the path text, where its square sits and how many pixels a side. */
+let shapes: { color: string; path: string; x: number; y: number; size: number }[] = []
 /** Every address the minimap asked to load. */
 let asked: string[] = []
 let loads = true
@@ -64,15 +67,47 @@ beforeEach(() => {
   resetSettings()
   painted = []
   pictures = []
+  shapes = []
   asked = []
   loads = true
+  vi.stubGlobal(
+    'Path2D',
+    class {
+      d: string
+      constructor(d: string) {
+        this.d = d
+      }
+    },
+  )
   gate = Promise.resolve()
   const context = {
     fillStyle: '',
     globalAlpha: 1,
+    tx: 0,
+    ty: 0,
+    unit: 1,
+    save: () => undefined,
+    restore: () => undefined,
+    translate(x: number, y: number) {
+      this.tx = x
+      this.ty = y
+    },
+    scale(unit: number) {
+      this.unit = unit
+    },
+    fill(path: { d: string }) {
+      shapes.push({
+        color: this.fillStyle,
+        path: path.d,
+        x: this.tx,
+        y: this.ty,
+        size: this.unit * 24,
+      })
+    },
     clearRect: () => {
       painted = []
       pictures = []
+      shapes = []
     },
     fillRect(x: number, y: number, width: number, height: number) {
       painted.push({ color: this.fillStyle, alpha: this.globalAlpha, x, y, width, height })
@@ -254,7 +289,7 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
     return { top: block.top, height: block.height }
   }
 
-  it('paints a diagram as a box in the middle of its column, like a formula, at the height it takes on the page (ISC-1028)', async () => {
+  it('paints a diagram as a box across its column, like a formula, at the height it takes on the page (ISC-1028)', async () => {
     const view = await open([
       'first',
       '',
@@ -268,26 +303,26 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
     const [found] = boxes()
     expect(boxes()).toHaveLength(1)
     const page = blockAt(view, '```mermaid')
-    // Half the width of the minimap with the same room either side, as a formula's box (the diagram's
-    // own width and where the page puts it do not matter); its height is the block's less the room above
-    // and below (8 px at most, a quarter of the block).
-    const across = (found?.x ?? 0) * 2 + (found?.width ?? 0)
-    expect(found?.width).toBe(Math.round(across * 0.5))
-    expect(found?.x).toBeGreaterThan(0)
+    // The whole width of the minimap, as a formula's box (the diagram's own width and where the page
+    // puts it do not matter); its height is the block's less the room above and below (8 px at most, a
+    // quarter of the block).
+    const across = found?.width ?? 0
+    expect(found?.x).toBe(0)
+    expect(across).toBeGreaterThan(0)
     const scale = across / TEXT_WIDTH
     const room = Math.min(8, page.height / 4)
     expect(found?.height).toBe(Math.round((page.height - 2 * room) * scale))
   })
 
-  it('paints a display formula as a box in the middle of its column', async () => {
+  it('paints a display formula as a box across its column (ISC-1028)', async () => {
     const view = await open(['first', '', '$$', 'x^2 + y^2 = z^2', '$$', '', ...filler])
     const [found] = boxes()
     expect(boxes()).toHaveLength(1)
     const page = blockAt(view, '$$')
-    // Half the width of the minimap, with the same room on both sides of it.
-    const across = (found?.x ?? 0) * 2 + (found?.width ?? 0)
-    expect(found?.width).toBe(Math.round(across * 0.5))
-    expect(found?.x).toBeGreaterThan(0)
+    // The whole width of the minimap.
+    const across = found?.width ?? 0
+    expect(found?.x).toBe(0)
+    expect(across).toBeGreaterThan(0)
     const scale = across / TEXT_WIDTH
     const room = Math.min(8, page.height / 4)
     expect(found?.height).toBe(Math.round((page.height - 2 * room) * scale))
@@ -346,23 +381,22 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
     const bottom = Math.max(...inside.map((block) => block.y + block.height))
     return { ...inside[0]!, x: left, y: top, width: right - left, height: bottom - top }
   }
-  /** The mark of the one box, whose square is 18 px (ISC-1024), with how far off the middle it is. */
-  const markOf = (): { mark: Block; off: { x: number; y: number } } => {
+  /** The logo of the one diagram box, and where its corner sits against the box's top right corner. */
+  const logoOf = (): { logo: (typeof shapes)[number]; right: number; top: number } => {
     const [found] = boxes()
-    const mark = markIn(found)
-    if (found === undefined || mark === null) throw new Error('no mark')
+    const logo = shapes[0]
+    if (found === undefined || logo === undefined || shapes.length !== 1) throw new Error('no logo')
     return {
-      mark,
-      off: {
-        x: mark.x - found.x - (found.width - mark.width) / 2,
-        y: mark.y - found.y - (found.height - mark.height) / 2,
-      },
+      logo,
+      right: found.x + found.width - (logo.x + logo.size),
+      top: logo.y - found.y,
     }
   }
 
   it('draws the marks in the dim punctuation color, not the text color (ISC-1027)', async () => {
     await open(['first', '', '```mermaid', 'flowchart LR', '  A --> B', '```', '', ...filler])
-    expect(markIn(boxes()[0])).not.toBeNull()
+    expect(shapes).toHaveLength(1)
+    expect(shapes[0]?.color).toBe('var(--syntax-marker)')
     const [found] = boxes()
     const inBox = color('foreground').filter(
       (block) =>
@@ -375,29 +409,33 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
     expect(inBox).toHaveLength(0)
   })
 
-  it('draws a flowchart mark in the middle of a diagram’s box (ISC-1024)', async () => {
+  it('draws the Mermaid logo, 13 px, in the top right corner of a diagram’s box (ISC-1034, ISC-1035)', async () => {
     await open(['first', '', '```mermaid', 'flowchart LR', '  A --> B', '```', '', ...filler])
-    const { mark, off } = markOf()
-    expect(mark.width).toBe(18)
-    expect(mark.height).toBe(18)
-    expect(Math.abs(off.x)).toBeLessThanOrEqual(1)
-    expect(Math.abs(off.y)).toBeLessThanOrEqual(1)
+    const { logo, right, top } = logoOf()
+    expect(logo.path).toBe(MERMAID_PATH)
+    expect(logo.size).toBe(13)
+    expect(right).toBe(2)
+    expect(top).toBe(2)
   })
 
-  it('draws a sigma in the middle of the box of a formula tall enough for it (ISC-1024)', async () => {
+  it('draws a sigma, 13 px, in the top right corner of the box of a formula tall enough for it (ISC-1034, ISC-1035)', async () => {
     const lines = Array.from({ length: 30 }, (_, at) => `x_${String(at)} = y_${String(at)}`)
     await open(['first', '', '$$', ...lines, '$$', '', ...filler])
-    const { mark, off } = markOf()
-    expect(mark.width).toBe(18)
-    expect(mark.height).toBe(18)
-    expect(Math.abs(off.x)).toBeLessThanOrEqual(1)
-    expect(Math.abs(off.y)).toBeLessThanOrEqual(1)
+    const [found] = boxes()
+    const mark = markIn(found)
+    if (found === undefined || mark === null) throw new Error('no mark')
+    expect(shapes).toHaveLength(0)
+    expect(mark.width).toBe(13)
+    expect(mark.height).toBe(13)
+    expect(found.x + found.width - (mark.x + mark.width)).toBe(2)
+    expect(mark.y - found.y).toBe(2)
   })
 
   it('leaves a box with no room for the mark bare (ISC-1024)', async () => {
     await open(['first', '', '$$', 'x^2', '$$', '', ...filler])
     expect(boxes()).toHaveLength(1)
     expect(markIn(boxes()[0])).toBeNull()
+    expect(shapes).toHaveLength(0)
   })
 })
 

@@ -1,6 +1,6 @@
 // P9.2-T11: the marks the preview minimap draws in the boxes of display math and diagrams (ISC-1024).
 import { describe, expect, it } from 'vitest'
-import { flowchartRects, sigmaRects, type GlyphRect } from '@/editor/minimapGlyphs'
+import { MERMAID_PATH, MERMAID_VIEWBOX, sigmaRects, type GlyphRect } from '@/editor/minimapGlyphs'
 
 /** The squares of the grid that `rects` fill, as rows of text. */
 function draw(rects: readonly GlyphRect[], size: number): string[] {
@@ -20,7 +20,6 @@ describe('the minimap marks', () => {
   for (const size of [8, 12, 18, 24, 36]) {
     it(`stay inside a square of ${String(size)} px`, () => {
       expect(() => draw(sigmaRects(size), size)).not.toThrow()
-      expect(() => draw(flowchartRects(size), size)).not.toThrow()
     })
   }
 
@@ -36,17 +35,13 @@ describe('the minimap marks', () => {
     expect(middle).toBeGreaterThanOrEqual(8)
   })
 
-  it('give a flowchart a node on top and one at each lower corner, joined by lines', () => {
-    const rows = draw(flowchartRects(18), 18)
-    // Top node in the middle, lower nodes in the corners.
-    expect(rows[0]?.indexOf('#')).toBeGreaterThan(3)
-    expect(rows[0]?.lastIndexOf('#')).toBeLessThan(14)
-    expect(rows[17]?.startsWith('#')).toBe(true)
-    expect(rows[17]?.endsWith('#')).toBe(true)
-    // A line runs across between them, and the nodes are joined to it.
-    const across = rows.findIndex((row) => row.indexOf('#') === 2 && row.lastIndexOf('#') === 15)
-    expect(across).toBeGreaterThan(5)
-    expect(across).toBeLessThan(12)
-    expect(rows[8]?.includes('#')).toBe(true)
+  it('give the Mermaid logo as one closed path on a 24 unit square (ISC-1034)', () => {
+    expect(MERMAID_VIEWBOX).toBe(24)
+    expect(MERMAID_PATH.startsWith('M')).toBe(true)
+    expect(MERMAID_PATH.endsWith('Z')).toBe(true)
+    // The path is made of drawing commands and numbers only, and has more than a few of them.
+    const numbers = (MERMAID_PATH.match(/-?\d*\.?\d+/g) ?? []).map(Number)
+    expect(numbers.length).toBeGreaterThan(10)
+    expect(MERMAID_PATH).not.toMatch(/[^MmAaLlHhVvCcSsQqTtZz0-9.,\s-]/)
   })
 })

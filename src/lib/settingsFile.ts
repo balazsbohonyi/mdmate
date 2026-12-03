@@ -8,6 +8,8 @@ import {
   type ColorFormat,
   DEFAULT_SETTINGS,
   LINKS_ON_RENAME,
+  type DiagramFont,
+  DIAGRAM_FONTS,
   type LinksOnRename,
   type Settings,
 } from './settings'
@@ -43,6 +45,7 @@ export interface SettingValueMap {
   'editor.mermaid': boolean
   'editor.mermaidLivePreview': boolean
   'editor.centerDiagrams': boolean
+  'editor.diagramFont': DiagramFont
   'editor.stickyHeadings': boolean
   'editor.minimap': boolean
   'editor.limitContentWidth': boolean
@@ -177,6 +180,11 @@ export function checkPasteFolder(value: unknown): Checked<string> {
 function checkLinksOnRename(value: unknown): Checked<LinksOnRename> {
   const found = LINKS_ON_RENAME.find((mode) => mode === value)
   return found === undefined ? bad('Use "ask", "update" or "never".') : good(found)
+}
+
+function checkDiagramFont(value: unknown): Checked<DiagramFont> {
+  const found = DIAGRAM_FONTS.find((font) => font === value)
+  return found === undefined ? bad('Use "code", "body" or "system".') : good(found)
 }
 
 function checkColorFormat(value: unknown): Checked<ColorFormat> {
@@ -463,6 +471,13 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     path: ['editor', 'centerDiagrams'],
     default: DEFAULT_SETTINGS.editor.centerDiagrams,
     check: isBoolean,
+    equals: same,
+  },
+  'editor.diagramFont': {
+    key: 'editor.diagramFont',
+    path: ['editor', 'diagramFont'],
+    default: DEFAULT_SETTINGS.editor.diagramFont,
+    check: checkDiagramFont,
     equals: same,
   },
   'editor.minimap': {

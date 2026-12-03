@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view'
-import { BUILT_IN_BODY_FAMILY, BUILT_IN_CODE_FAMILY } from '../../documentFonts'
+import { BUILT_IN_CODE_FAMILY } from '../../documentFonts'
 import { LIST_GAP } from '../listLayout'
 
 /**
@@ -116,7 +116,7 @@ export const blockTheme = EditorView.baseTheme({
     '--pele-series-6': 'var(--diagram-series-6)',
     '--pele-series-7': 'var(--diagram-series-7)',
     '--pele-series-8': 'var(--diagram-series-8)',
-    '--pele-font': `var(--doc-font-body, ${BUILT_IN_BODY_FAMILY})`,
+    '--pele-font': `var(--doc-diagram-font, ${BUILT_IN_CODE_FAMILY})`,
     '--pele-font-mono': `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
     color: 'var(--foreground)',
     fontFamily: 'var(--pele-font)',

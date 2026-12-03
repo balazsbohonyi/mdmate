@@ -1,8 +1,8 @@
 /**
- * The two marks the preview minimap draws in the boxes of display math and of diagrams (P9.2-T11), so a
- * box reads as what it is: a sigma for a formula, three linked nodes for a diagram. Each is a list of
- * filled rectangles on a square of `size` pixels, so the minimap paints them with the same `fill` it uses
- * for everything else and they need no canvas drawing of their own.
+ * The two marks the preview minimap draws in the top right corner of the boxes of display math and of
+ * diagrams (P9.2-T11, T13), so a box reads as what it is: a sigma for a formula, the Mermaid logo for a
+ * diagram. The sigma is a list of filled rectangles on a square of `size` pixels, painted with the same
+ * `fill` the minimap uses for everything else; the logo is a path, which the minimap fills as a shape.
  */
 
 /** A filled rectangle: its left and top, from the square's, and its width and height. */
@@ -29,23 +29,13 @@ export function sigmaRects(size: number): readonly GlyphRect[] {
   return rects
 }
 
-/** Three nodes, one above two, joined by lines: a top square over a bar that forks to a square at each side. */
-export function flowchartRects(size: number): readonly GlyphRect[] {
-  const t = stroke(size)
-  const node = Math.max(2, Math.round(size * 0.34))
-  const top = Math.round((size - node) / 2)
-  const middle = Math.round((size - t) / 2)
-  const below = size - node
-  const reach = size - node
-  const centre = (at: number): number => at + Math.floor((node - t) / 2)
-  return [
-    [top, 0, node, node],
-    [0, below, node, node],
-    [reach, below, node, node],
-    // The stem under the top node, the bar across, and a drop to each lower node.
-    [centre(top), node, t, Math.max(0, middle - node + t)],
-    [centre(0), middle, centre(reach) - centre(0) + t, t],
-    [centre(0), middle + t, t, Math.max(0, below - middle - t)],
-    [centre(reach), middle + t, t, Math.max(0, below - middle - t)],
-  ]
-}
+/** The side of the square the logo's path is drawn on. */
+export const MERMAID_VIEWBOX = 24
+
+/**
+ * The Mermaid logo, the mermaid's tail and head as one shape, from the Simple Icons set
+ * (https://simpleicons.org, icon "Mermaid", path data under CC0 1.0; the logo itself is the Mermaid
+ * project's mark and its trademark rights are not waived). Drawn on a `MERMAID_VIEWBOX` square.
+ */
+export const MERMAID_PATH =
+  'M23.99 2.115A12.223 12.223 0 0 0 12 10.149 12.223 12.223 0 0 0 .01 2.115a12.23 12.23 0 0 0 5.32 10.604 6.562 6.562 0 0 1 2.845 5.423v3.754h7.65v-3.754a6.561 6.561 0 0 1 2.844-5.423 12.223 12.223 0 0 0 5.32-10.604Z'

@@ -27,7 +27,7 @@ import {
   type BlockWidget,
 } from './livePreview/blocks/widgets'
 import { classes, scanPreview, type PreviewItem } from './livePreview/scan'
-import { flowchartRects, sigmaRects, type GlyphRect } from './minimapGlyphs'
+import { MERMAID_PATH, MERMAID_VIEWBOX, sigmaRects } from './minimapGlyphs'
 import { rowRuns } from './minimapModel'
 import {
   fitted,
@@ -58,11 +58,9 @@ const GLYPH = 0.55
 const PICTURE_PADDING = 14
 /** The room above and below a display formula: 0.5em of the 16 px body size (`.cm-md-math-block`, blocks/theme.ts). */
 const MATH_PADDING = 8
-/** The part of its column a display formula's box takes, in the middle of it: formulas are narrow. */
-const MATH_SHARE = 0.5
 /** The side of the mark in the box of a formula or a diagram, in the page's pixels (it does not scale with the page). */
-const MARK_SIZE = 18
-/** The room a mark leaves around itself in its box, in the page's pixels, below which the box has none. */
+const MARK_SIZE = 13
+/** The room a mark leaves around itself in the corner of its box, in the page's pixels, when the box has it to give. */
 const MARK_ROOM = 2
 /** The color of the mark: the dim one of punctuation, so the box reads as a placeholder and not as text. */
 const MARK_TOKEN = 'syntax-marker'
@@ -142,6 +140,8 @@ export interface Brush {
   /** A faint fill, under what marks a whole row. */
   tint(token: string, y: number, width: number, height: number): void
   picture(image: ImageBitmap, x: number, y: number, width: number, height: number): void
+  /** A filled shape: the SVG path `path`, drawn on a square of `view` units, scaled to `size` pixels at (`x`, `y`). */
+  shape(token: string, path: string, view: number, x: number, y: number, size: number): void
 }
 
 /** The marks of one color, and the stretches of them that reach into a part of the text. */
@@ -363,9 +363,9 @@ export function paintPage(
   ]
   const end = read.top + down / scale
 
-  /** The mark `rects` draws, in the middle of the box at (`left`, `top`), unless the box is too small for it. */
+  /** The mark `draw` paints, in the top right corner of the box at (`left`, `top`), unless the box is too small for it. */
   const mark = (
-    rects: (size: number) => readonly GlyphRect[],
+    draw: (size: number, at: number, from: number) => void,
     left: number,
     top: number,
     width: number,
@@ -373,10 +373,20 @@ export function paintPage(
   ): void => {
     const size = Math.max(6, Math.round(MARK_SIZE * ratio))
     const room = Math.round(MARK_ROOM * ratio) * 2
-    if (width < size + room || height < size + room) return
-    const at = left + Math.round((width - size) / 2)
-    const from = top + Math.round((height - size) / 2)
-    for (const [dx, dy, w, h] of rects(size)) brush.fill(MARK_TOKEN, at + dx, from + dy, w, h)
+    if (width < size || height < size) return
+    // The room shrinks with the box, so a mark shows in any box it fits, touching its edges at the least.
+    const margin = Math.min(
+      room / 2,
+      Math.floor((height - size) / 2),
+      Math.floor((width - size) / 2),
+    )
+    draw(size, left + width - size - margin, top + margin)
+  }
+  const sigma = (size: number, at: number, from: number): void => {
+    for (const [dx, dy, w, h] of sigmaRects(size)) brush.fill(MARK_TOKEN, at + dx, from + dy, w, h)
+  }
+  const logo = (size: number, at: number, from: number): void => {
+    brush.shape(MARK_TOKEN, MERMAID_PATH, MERMAID_VIEWBOX, at, from, size)
   }
 
   /** A thumbnail of `widget`, or a box where there is none yet. */
@@ -474,23 +484,15 @@ export function paintPage(
         const padding = Math.min(PICTURE_PADDING, block.height / 4)
         picture(whole, 0, block.top + padding, read.textWidth, block.height - 2 * padding)
       } else if (whole instanceof MermaidWidget || whole instanceof MathBlockWidget) {
-        // A formula or a diagram is a box in the middle of its column, whatever the page does with it:
-        // its glyphs and lines are too fine for the picture, and its text is not on the page.
+        // A formula or a diagram is a box across its column, whatever the page does with it: its glyphs
+        // and lines are too fine for the picture, and its text is not on the page.
         const padding = Math.min(MATH_PADDING, block.height / 4)
-        const left = x((whole.item.shift + whole.item.indent).length)
-        const room = Math.max(1, across - left)
-        const width = Math.max(1, Math.round(room * MATH_SHARE))
-        const boxLeft = left + Math.round((room - width) / 2)
+        const boxLeft = x((whole.item.shift + whole.item.indent).length)
+        const width = Math.max(1, across - boxLeft)
         const top = y(block.top + padding)
         const height = Math.max(1, Math.round((block.height - 2 * padding) * scale))
         brush.fill('muted', boxLeft, top, width, height)
-        mark(
-          whole instanceof MermaidWidget ? flowchartRects : sigmaRects,
-          boxLeft,
-          top,
-          width,
-          height,
-        )
+        mark(whole instanceof MermaidWidget ? logo : sigma, boxLeft, top, width, height)
       } else if (whole instanceof FrontmatterWidget) {
         const height = Math.max(1, Math.round(read.lineHeight * scale))
         brush.fill('muted', 0, y(block.top + block.height / 4), x(14), height)

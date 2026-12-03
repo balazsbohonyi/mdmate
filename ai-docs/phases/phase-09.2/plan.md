@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T12`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T13`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -180,6 +180,22 @@
 **Out:** a per-diagram alignment; centring the preview panel's drawing; styling and colour changes the gallery may suggest (the owner judges the look first).
 
 **Done when:** `pnpm check`, `pnpm test:web` and the scroll scenario are green, the real window shows the setting on and off and the minimap in four themes, and the owner has looked at the gallery. Closes ISC-1027 to ISC-1033.
+
+## P9.2-T13: Full-width boxes, corner marks, diagram font, group, menu and Ctrl+.
+
+**Why:** the owner passed ISC-1033 ("the gallery looks great") and sent eight follow-ups on 2026-12-04: "fill width" meant the full column; the minimap marks should be smaller, in the top right corner, and the diagram's should be the Mermaid logo; the centring switch belongs in the command launcher; a diagram font setting (Code font is better); a group for the math and Mermaid settings; a shorter app menu; and a key to open the menu.
+
+**The change:**
+
+- **Minimap:** boxes take the whole column. Marks are 13 px, in the top right corner with 2 px of room that shrinks to fit a short box. The diagram mark is the Mermaid logo (Simple Icons path, 24 unit square), drawn by a new `brush.shape` that fills a cached `Path2D`; the sigma stays rectangles.
+- **Commands:** Toggle Center Diagrams (`view.toggleCenterDiagrams`, no key); Open Menu (`app.openMenu`, `Mod+.`) sharing `menuOpen` from `src/shell/menuState.ts` with the title bar menu, which is now controlled and hands the focus to the editor when the key opened it.
+- **Setting:** `editor.diagramFont` (`code` default, `body`, `system`), a dropdown, `--doc-diagram-font` from `documentFonts.ts`, which `--pele-font` takes in the page and the preview panel.
+- **Settings page:** the five math and diagram rows are the group "Math & Mermaid", after the other Editor rows.
+- **Menu:** Find Next and Find Previous are out of `MENU_LAYOUT`; the commands and keys stay.
+
+**Out:** per-diagram fonts; changing the math font; a shrink-to-fit box for short formulas.
+
+**Done when:** `pnpm check`, `pnpm test:web` and `pnpm check:rust` are green and the real window shows the changes. Closes ISC-1034 to ISC-1041; ISC-1042 is the owner's.
 
 ## Checks for the phase
 

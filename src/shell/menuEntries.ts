@@ -56,8 +56,6 @@ const MENU_LAYOUT: readonly string[] = [
   '-',
   COMMAND_IDS.find,
   COMMAND_IDS.replace,
-  COMMAND_IDS.findNext,
-  COMMAND_IDS.findPrevious,
   COMMAND_IDS.findInFolders,
   COMMAND_IDS.goToLine,
   '-',

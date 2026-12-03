@@ -137,6 +137,22 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
     expect(fileObject()).toEqual({})
   })
 
+  it('toggles Center Diagrams from the palette, Off by default, with no shortcut (ISC-1037)', async () => {
+    await start()
+    expect(getCommand(COMMAND_IDS.toggleCenterDiagrams)?.title).toBe('Toggle Center Diagrams')
+    expect(getCommand(COMMAND_IDS.toggleCenterDiagrams)?.group).toBe('View')
+    expect(getCommand(COMMAND_IDS.toggleCenterDiagrams)?.keybinding).toBeUndefined()
+    expect(paletteState(COMMAND_IDS.toggleCenterDiagrams)).toBe(false)
+    expect(menuState(COMMAND_IDS.toggleCenterDiagrams)).toBeUndefined()
+    expect(await runCommand(COMMAND_IDS.toggleCenterDiagrams)).toBe(true)
+    expect(settings.editor.centerDiagrams).toBe(true)
+    expect(fileObject()).toEqual({ editor: { centerDiagrams: true } })
+    expect(paletteState(COMMAND_IDS.toggleCenterDiagrams)).toBe(true)
+    await runCommand(COMMAND_IDS.toggleCenterDiagrams)
+    expect(settings.editor.centerDiagrams).toBe(false)
+    expect(fileObject()).toEqual({})
+  })
+
   it('toggles line numbers from the palette, Off by default, with no shortcut (ISC-612)', async () => {
     await start()
     expect(paletteState(COMMAND_IDS.toggleLineNumbers)).toBe(false)

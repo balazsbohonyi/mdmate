@@ -38,6 +38,7 @@ import { focusTree, openFolderDialog } from '@/features/tree/store'
 import { settings } from '@/lib/settings'
 import { ZOOM_DEFAULT } from '@/lib/zoom'
 import { getHost } from '@/platform'
+import { toggleMenu } from '@/shell/menuState'
 import { reportError } from '@/shell/toasts'
 import { registerCommand, removeCommand } from './commands'
 import { canFind, openFind, stepFind } from './find'
@@ -91,6 +92,7 @@ export const COMMAND_IDS = {
   toggleMath: 'view.toggleMath',
   toggleMermaid: 'view.toggleMermaid',
   toggleMermaidLivePreview: 'view.toggleMermaidLivePreview',
+  toggleCenterDiagrams: 'view.toggleCenterDiagrams',
   toggleContentWidth: 'view.toggleContentWidth',
   switchTheme: 'view.switchTheme',
   zoomIn: 'view.zoomIn',
@@ -108,6 +110,7 @@ export const COMMAND_IDS = {
   headingDown: 'format.headingDown',
   openDevtools: 'tools.openDevtools',
   toggleDevtools: 'tools.toggleDevtools',
+  openMenu: 'app.openMenu',
   openSettings: 'tools.openSettings',
   openSettingsFile: 'tools.openSettingsFile',
   openKeybindingsFile: 'tools.openKeybindingsFile',
@@ -266,6 +269,14 @@ export function registerDefaultCommands(): () => void {
       },
     }),
     registerCommand({
+      id: COMMAND_IDS.openMenu,
+      group: 'App',
+      title: 'Open Menu',
+      keybinding: 'Mod+.',
+      // The title bar's menu, with the keys it holds: Arrow keys move, Enter picks, Escape closes.
+      run: toggleMenu,
+    }),
+    registerCommand({
       id: COMMAND_IDS.openSettings,
       group: 'App',
       title: 'Open Settings',
@@ -377,6 +388,15 @@ export function registerDefaultCommands(): () => void {
       state: () => isToggleOn('editor.mermaidLivePreview'),
       run: async () => {
         await flipSetting('editor.mermaidLivePreview')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleCenterDiagrams,
+      group: 'View',
+      title: 'Toggle Center Diagrams',
+      state: () => isToggleOn('editor.centerDiagrams'),
+      run: async () => {
+        await flipSetting('editor.centerDiagrams')
       },
     }),
     registerCommand({
