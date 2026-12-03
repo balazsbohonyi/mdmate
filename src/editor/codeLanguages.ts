@@ -35,6 +35,11 @@ const kept = new Map<string, LanguageDescription>()
 const names = new Map<string, string>()
 
 async function resolve(word: string): Promise<LanguageSupport> {
+  // The list has no Mermaid: its colours are our own tokenizer, loaded only when a fence asks.
+  if (word === 'mermaid' || word === 'mmd') {
+    names.set(word, 'Mermaid')
+    return (await import('./mermaidLanguage')).mermaidSupport
+  }
   const { languages } = await import('@codemirror/language-data')
   // A name or alias ("python", "shell"), then a file extension ("py", "rs"): people write both,
   // and the list's names and aliases alone do not know "py" or "rs".
