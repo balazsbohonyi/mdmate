@@ -17,7 +17,8 @@
 import { WidgetType, type EditorView } from '@codemirror/view'
 import { drawDiagram } from '../../diagram'
 import { box } from '../box'
-import { createDiagramHandle, drawnSvg } from './diagramHandle'
+import { createChrome, drawnSvg, fitChrome, watchDrawing } from './diagramDrawing'
+import { createDiagramHandle } from './diagramHandle'
 import { attachZoom, type DiagramZoom } from './diagramZoom'
 import { cancelDrag } from './imageHandle'
 import { reveal, selectImage } from './imageSelect'
@@ -68,6 +69,8 @@ interface Life {
   mounted: { destroy(): void } | null
   /** Zoom and pan of the drawing, once it is drawn (`diagramZoom.ts`). */
   zoom: DiagramZoom | null
+  /** Stops watching the host for a new drawing. */
+  unwatch: (() => void) | null
   /** All the element is drawn from but the selection: whether a new widget may reuse it. */
   readonly drawing: string
   /** Shows or hides the selection (outline and handle) with no redraw. */
@@ -132,7 +135,9 @@ export class MermaidWidget extends BlockWidget {
     if (this.selected) shell.classList.add('cm-md-mermaid-selected')
     const frame = document.createElement('div')
     frame.className = `${box.whole} ${box.kind('mermaid')} cm-md-diagram-pending`
-    // The figure is as wide as the drawing, so the selection's outline and handle sit on it.
+    // The host is as wide as the block's room, so that Pele lays the diagram out for that width whatever
+    // width the drawing is given; the outline, the handle and the controls sit in a box over the host
+    // that is as wide as the drawing (`diagramDrawing.ts`).
     const figure = document.createElement('div')
     figure.className = 'cm-md-diagram-figure'
     const host = document.createElement('div')
@@ -140,25 +145,30 @@ export class MermaidWidget extends BlockWidget {
     // The height the drawing will have, so the block does not jump when it arrives.
     const known = sizes.get(sizeKey(item))
     host.style.minHeight = `${known === undefined ? DIAGRAM_HEIGHT - FRAME_CHROME : known.host}px`
-    figure.append(host)
+    const { chrome, box: chromeBox } = createChrome()
+    figure.append(host, chrome)
     frame.append(figure)
     shell.append(frame)
 
+    const fit = (): void => {
+      fitChrome(host, chromeBox)
+    }
     const life: Life = {
       gone: false,
       mounted: null,
       zoom: null,
+      unwatch: null,
       drawing: drawingOf(item),
       selected: this.selected,
       select: (selected) => {
         life.selected = selected
         shell.classList.toggle('cm-md-mermaid-selected', selected)
-        const handle = figure.querySelector('.cm-md-image-handle')
+        const handle = chromeBox.querySelector('.cm-md-image-handle')
         if (!selected) {
           cancelDrag(shell)
           handle?.remove()
         } else if (life.mounted !== null && handle === null) {
-          figure.append(createDiagramHandle(view, shell, frame, host, item))
+          chromeBox.append(createDiagramHandle(view, shell, frame, host, item, fit))
         }
       },
     }
@@ -173,9 +183,19 @@ export class MermaidWidget extends BlockWidget {
         host.style.minHeight = ''
         if (outcome.state === 'drawn') {
           life.mounted = outcome.mounted
-          const svg = drawnSvg(host)
-          if (svg !== null && item.width !== null) svg.style.width = `${String(item.width)}px`
-          if (svg !== null) life.zoom = attachZoom(view, shell, figure, host, item.code)
+          // The width the fence asks for, put on the drawing now and again whenever Pele draws it anew.
+          // A drawing that has a width of its own (a drag of the handle) keeps it.
+          const size = (): void => {
+            const svg = drawnSvg(host)
+            if (svg !== null && item.width !== null && svg.style.width === '')
+              svg.style.width = `${String(item.width)}px`
+            fit()
+          }
+          size()
+          if (drawnSvg(host) !== null) {
+            life.zoom = attachZoom(view, shell, chromeBox, host, item.code)
+            life.unwatch = watchDrawing(host, size, fit)
+          }
           life.select(life.selected)
         } else {
           frame.classList.add('cm-md-diagram-failed')
@@ -229,6 +249,7 @@ export class MermaidWidget extends BlockWidget {
     life.gone = true
     cancelDrag(dom)
     life.zoom?.destroy()
+    life.unwatch?.()
     life.mounted?.destroy()
     lives.delete(dom)
   }

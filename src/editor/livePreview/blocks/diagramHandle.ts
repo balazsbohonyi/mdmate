@@ -8,7 +8,8 @@
 import { isolateHistory } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import { infoWidthEdit, isNoEdit, MIN_DIAGRAM_WIDTH } from './diagramEdit'
-import { drawnSvg, rememberedView } from './diagramZoom'
+import { drawnSvg } from './diagramDrawing'
+import { rememberedView } from './diagramZoom'
 import { resizeHandle } from './imageHandle'
 import { selectImage } from './imageSelect'
 import type { MermaidItem } from './scan'
@@ -61,6 +62,7 @@ export function createDiagramHandle(
   frame: HTMLElement,
   host: HTMLElement,
   item: MermaidItem,
+  fit: () => void,
 ): HTMLElement {
   let was = ''
   return resizeHandle(view, 'Resize diagram', {
@@ -77,10 +79,12 @@ export function createDiagramHandle(
     show: (width) => {
       const svg = drawnSvg(host)
       if (svg !== null) svg.style.width = `${String(width)}px`
+      fit()
     },
     restore: () => {
       const svg = drawnSvg(host)
       if (svg !== null) svg.style.width = was
+      fit()
     },
     commit: (width) => commitDiagramWidth(view, shell, item, width),
   })

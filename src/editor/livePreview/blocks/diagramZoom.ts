@@ -14,6 +14,7 @@
 import { Facet } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { icon } from '../codeCopy'
+import { drawingWidth, drawnSvg } from './diagramDrawing'
 
 /** The least and the most a diagram is scaled to, as a multiple of its fitted size. */
 export const MIN_ZOOM = 0.25
@@ -26,12 +27,6 @@ export const PAN_THRESHOLD = 3
 const WHEEL_RATE = 0.0015
 /** How many diagrams' views are remembered; the oldest go first. */
 const REMEMBERED = 200
-
-/** The drawn diagram inside the host, if there is one. */
-export function drawnSvg(host: HTMLElement): SVGElement | null {
-  const first = host.firstElementChild
-  return first instanceof SVGElement ? first : null
-}
 
 /** How a diagram is placed: its scale, and where its top-left corner sits in its box. */
 export interface DiagramView {
@@ -175,13 +170,13 @@ const CONTROLS: readonly Control[] = [
 
 /**
  * Gives the drawing in `host` its zoom: restores the view remembered for `code`, draws the controls in
- * `figure`, and listens for Alt+wheel on `shell`. `code`, the diagram's text, is the key of its view and
+ * `chrome` (the box over the drawing, `diagramDrawing.ts`), and listens for Alt+wheel on `shell`. `code`, the diagram's text, is the key of its view and
  * what the expand control hands on.
  */
 export function attachZoom(
   view: EditorView,
   shell: HTMLElement,
-  figure: HTMLElement,
+  chrome: HTMLElement,
   host: HTMLElement,
   code: string,
 ): DiagramZoom {
@@ -189,8 +184,9 @@ export function attachZoom(
   let stopDrag: (() => void) | null = null
   let altUsed = false
 
-  const box = (): BoxSize => ({ width: host.clientWidth, height: host.clientHeight })
-  const controls = figure.ownerDocument.createElement('div')
+  // The drawing's own size, not the host's, which is as wide as the room the block has.
+  const box = (): BoxSize => ({ width: drawingWidth(host), height: host.clientHeight })
+  const controls = chrome.ownerDocument.createElement('div')
   controls.className = 'cm-md-diagram-controls'
   // A press in the card's padding or between its buttons is not a press on the diagram either.
   controls.addEventListener('mousedown', (event) => {
@@ -231,7 +227,7 @@ export function attachZoom(
   }
 
   for (const control of CONTROLS) {
-    const button = figure.ownerDocument.createElement('span')
+    const button = chrome.ownerDocument.createElement('span')
     button.className = 'cm-md-diagram-control'
     button.setAttribute('role', 'button')
     button.setAttribute('aria-label', control.hint)
@@ -256,7 +252,7 @@ export function attachZoom(
     buttons.set(control.name, button)
     controls.append(button)
   }
-  figure.append(controls)
+  chrome.append(controls)
 
   const onWheel = (event: WheelEvent): void => {
     if (!event.altKey || event.ctrlKey) return

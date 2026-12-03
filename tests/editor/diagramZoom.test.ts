@@ -6,7 +6,7 @@
  * for the session by the diagram's text, reset on request, and never written to the file (ISC-997).
  * The look, and the real wheel, are checked in the real window.
  */
-import { history } from '@codemirror/commands'
+import { history, undo } from '@codemirror/commands'
 import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -262,7 +262,7 @@ describe('the controls (ISC-994)', () => {
   it('sit inside the figure, beside the drawing and not in the clipped host', async () => {
     const { view } = await mount(docOf(bodyOf()))
     const controls = view.contentDOM.querySelector('.cm-md-diagram-controls')
-    expect(controls?.parentElement?.classList.contains('cm-md-diagram-figure')).toBe(true)
+    expect(controls?.parentElement?.classList.contains('cm-md-diagram-chrome-box')).toBe(true)
   })
 
   it('zoom in and out about the middle of the box, and reset returns the fitted view', async () => {
@@ -624,6 +624,110 @@ describe('the memory of a view (ISC-997)', () => {
     document.body.replaceChildren()
     const second = await mount(docOf(body))
     expect(viewOf(second.svg).x).toBeGreaterThanOrEqual(-100)
+  })
+})
+
+describe('a diagram at the width its fence gives (ISC-991)', () => {
+  const chromeBoxOf = (view: EditorView): HTMLElement => {
+    const found = view.contentDOM.querySelector<HTMLElement>('.cm-md-diagram-chrome-box')
+    if (found === null) throw new Error('no chrome')
+    return found
+  }
+
+  it('scales the drawing and leaves the host as wide as the room, so Pele lays it out for that', async () => {
+    const { view, shell, svg } = await mount(docOf(bodyOf(), 'mermaid width=300'))
+    const host = shell.querySelector<HTMLElement>('.cm-md-diagram')
+    expect(svg.style.width).toBe('300px')
+    // The host and the figure carry no width of their own: nothing narrows the box Pele measures.
+    expect(host?.style.width).toBe('')
+    expect(shell.querySelector<HTMLElement>('.cm-md-diagram-figure')?.style.width).toBe('')
+    // What is drawn over the drawing is as wide as the drawing, and the host is clipped to it.
+    expect(chromeBoxOf(view).style.width).toBe('300px')
+    expect(host?.style.clipPath).toBe('inset(0px 50px)')
+  })
+
+  it('a diagram with no width word has the whole box, and no clip', async () => {
+    const { view, shell } = await mount(docOf(bodyOf()))
+    expect(chromeBoxOf(view).style.width).toBe('400px')
+    expect(shell.querySelector<HTMLElement>('.cm-md-diagram')?.style.clipPath).toBe('')
+  })
+
+  it('puts the width on a drawing Pele has drawn again, and the overlay with it', async () => {
+    const { view, shell, svg } = await mount(docOf(bodyOf(), 'mermaid width=300'))
+    const fresh = svg.cloneNode(true) as SVGElement
+    fresh.style.width = ''
+    shell.querySelector('.cm-md-diagram')?.replaceChildren(fresh)
+    await settle(() => {
+      expect(fresh.style.width).toBe('300px')
+    })
+    expect(chromeBoxOf(view).style.width).toBe('300px')
+  })
+
+  it('keeps a width the drawing has been given by a drag, when the fence still says the old one', async () => {
+    const { view, shell, svg } = await mount(docOf(bodyOf(), 'mermaid width=300'))
+    const dragged = svg.cloneNode(true) as SVGElement
+    dragged.style.width = '360px'
+    shell.querySelector('.cm-md-diagram')?.replaceChildren(dragged)
+    // Wait for the observer to have run: the overlay is fitted to what is drawn now.
+    await settle(() => {
+      expect(chromeBoxOf(view).style.width).toBe('360px')
+    })
+    expect(dragged.style.width).toBe('360px')
+  })
+
+  it('follows a change of the fence’s width, and an undo of it, whatever the drawing had before', async () => {
+    const { view } = await mount(docOf(bodyOf(), 'mermaid width=300'))
+    const widthOf = (): string => svgOf(view)?.style.width ?? ''
+    const at = view.state.doc.toString().indexOf('width=300') + 'width='.length
+    view.dispatch({ changes: { from: at, to: at + 3, insert: '360' } })
+    await settle(() => {
+      expect(widthOf()).toBe('360px')
+    })
+    undo(view)
+    await settle(() => {
+      expect(widthOf()).toBe('300px')
+    })
+    const word = view.state.doc.toString().indexOf(' width=300')
+    view.dispatch({ changes: { from: word, to: word + ' width=300'.length } })
+    await settle(() => {
+      expect(widthOf()).toBe('')
+    })
+  })
+
+  it('the handle moves the overlay with the drawing while it is dragged, and puts it back on a cancel', async () => {
+    const { view, shell, svg } = await mount(docOf(bodyOf(), 'mermaid width=300'))
+    const frame = view.contentDOM.querySelector<HTMLElement>('.cm-md-box-mermaid')
+    if (frame === null) throw new Error('no box')
+    frame.getBoundingClientRect = () => new DOMRect(0, 0, 800, 200)
+    // The drawing is 300 wide, as its fence says.
+    svg.getBoundingClientRect = () => new DOMRect(0, 0, 300, 100)
+    mouse(shell, 'mousedown', 300, 150)
+    const handle = view.contentDOM.querySelector<HTMLElement>('.cm-md-image-handle')
+    if (handle === null) throw new Error('no handle')
+    expect(handle.parentElement).toBe(chromeBoxOf(view))
+    const send = (type: string, x: number): void => {
+      handle.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x }),
+      )
+    }
+    send('pointerdown', 100)
+    send('pointermove', 130)
+    expect(svg.style.width).toBe('360px')
+    expect(chromeBoxOf(view).style.width).toBe('360px')
+    handle.dispatchEvent(new MouseEvent('pointercancel', { bubbles: true }))
+    expect(svg.style.width).toBe('300px')
+    expect(chromeBoxOf(view).style.width).toBe('300px')
+  })
+
+  it('zooms within the drawing’s own width, not the host’s', async () => {
+    const { view, shell, svg } = await mount(docOf(bodyOf(), 'mermaid width=300'))
+    clickOn(control(view, 'in'))
+    // About the middle of a 300 by 200 box.
+    expect(viewOf(svg)).toEqual({ scale: 1.25, x: -37.5, y: -25 })
+    mouse(shell, 'mousedown', 300, 150)
+    mouse(document, 'mousemove', -5000, 0)
+    mouse(document, 'mouseup', -5000, 0)
+    expect(viewOf(svg).x).toBe(-75)
   })
 })
 

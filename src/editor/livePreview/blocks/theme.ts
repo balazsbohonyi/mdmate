@@ -122,19 +122,21 @@ export const blockTheme = EditorView.baseTheme({
   },
   // A diagram is never drawn larger than it is; one wider than the column shrinks to fit it.
   '.cm-md-diagram': { display: 'flex', justifyContent: 'center', overflow: 'hidden' },
-  // The figure is as wide as the drawing (so its outline and resize handle sit on the drawing) and
-  // centred in the box; while the drawing is pending, or failed, it is the whole width.
-  '.cm-md-diagram-figure': {
-    position: 'relative',
-    width: 'fit-content',
-    maxWidth: '100%',
-    margin: '0 auto',
+  // The figure, and the host in it, are the whole width of the box, so Pele lays a diagram out for that
+  // width whatever width the drawing is given. Over the host lies the chrome, a box as wide as the drawing
+  // (diagramDrawing.ts) that carries the outline of a selected diagram, its handle and its controls.
+  '.cm-md-diagram-figure': { position: 'relative' },
+  '.cm-md-diagram-chrome': {
+    position: 'absolute',
+    inset: '0',
+    display: 'flex',
+    justifyContent: 'center',
+    pointerEvents: 'none',
   },
-  '.cm-md-diagram-pending .cm-md-diagram-figure, .cm-md-diagram-failed .cm-md-diagram-figure': {
-    width: 'auto',
-  },
+  '.cm-md-diagram-chrome-box': { position: 'relative', width: '100%', height: '100%' },
+  '.cm-md-diagram-chrome-box > *': { pointerEvents: 'auto' },
   // A selected diagram: the outline and, once it is drawn, the handle, in --handle-active like an image.
-  '.cm-md-mermaid-selected .cm-md-diagram-figure': {
+  '.cm-md-mermaid-selected .cm-md-diagram-chrome-box': {
     outline: '2px solid var(--handle-active)',
     outlineOffset: '1px',
   },
