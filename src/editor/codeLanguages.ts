@@ -36,7 +36,7 @@ const names = new Map<string, string>()
 
 async function resolve(word: string): Promise<LanguageSupport> {
   // The list has no Mermaid: its colours are our own tokenizer, loaded only when a fence asks.
-  if (word === 'mermaid' || word === 'mmd') {
+  if (word === 'mermaid') {
     names.set(word, 'Mermaid')
     return (await import('./mermaidLanguage')).mermaidSupport
   }

@@ -2,7 +2,7 @@
 /**
  * Colours for Mermaid source (ISC-993): what the tokenizer in `src/editor/mermaidLanguage.ts`
  * tags in a source of each diagram type, that the tags are the ones `highlight.ts` colours, that a
- * fence named `mermaid` (or `mmd`) loads it lazily, and that no text, however odd, can stall it.
+ * fence named `mermaid` loads it lazily, and that no text, however odd, can stall it.
  * The look in the four themes is checked in the real window.
  */
 import { readFileSync } from 'node:fs'
@@ -404,6 +404,13 @@ describe('text that is not a diagram', () => {
     expectPlain('flowchart LR\n  participant --> loop\n', 'loop')
   })
 
+  it('parses a line of fifty thousand characters at once', () => {
+    const doc = 'flowchart LR\n' + 'A '.repeat(25_000) + '\n'
+    const state = EditorState.create({ doc, extensions: [mermaidSupport] })
+    const tree = ensureSyntaxTree(state, state.doc.length, 2000)
+    expect(tree?.length).toBe(state.doc.length)
+  })
+
   it('never stalls, whatever it is given, and leaves the text as it is', () => {
     let seed = 20261203
     const next = (): number => {
@@ -538,8 +545,9 @@ describe('a fence named mermaid', () => {
     expect(languageName('mermaid')).toBe('Mermaid')
   })
 
-  it('also colours the word mmd, and a fence in capitals', async () => {
-    const view = mount('> ```MMD\n> sequenceDiagram\n>   A->>B: hi\n> ```\n')
+  it('colours a fence written in capitals, and leaves the word mmd alone', async () => {
+    expect(codeLanguage('mmd')?.support).toBeUndefined()
+    const view = mount('> ```MERMAID\n> sequenceDiagram\n>   A->>B: hi\n> ```\n')
     await vi.waitFor(() => expect(colours(view).get('sequenceDiagram')).toBe('type'), {
       timeout: 15_000,
     })

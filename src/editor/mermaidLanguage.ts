@@ -258,14 +258,16 @@ const BRACKETS: readonly (readonly [string, string])[] = [
  * (`->>`, `-->>`, `-x`, `--)`), class (`<|--`, `*--`, `..>`, `..|>`) and entity relations (`||--o{`).
  */
 const ARROW = new RegExp(
-  [
-    // Entity cardinalities on both sides of a line.
-    String.raw`(?:\|\||\|o|o\||\}\||\}o|\|\{|o\{)(?:--|\.\.)(?:\|\||\|o|o\||\}\||\}o|\|\{|o\{)`,
-    // Sequence arrows.
-    String.raw`--?(?:>>|[>x)])`,
-    // Flowchart, state and class links, with an optional head at either end.
-    String.raw`(?:<\|?|\*|<)?(?:-\.+-|--+|==+|\.\.+|~~~+)(?:\|?>|[ox*])?`,
-  ].join('|'),
+  '^(?:' +
+    [
+      // Entity cardinalities on both sides of a line.
+      String.raw`(?:\|\||\|o|o\||\}\||\}o|\|\{|o\{)(?:--|\.\.)(?:\|\||\|o|o\||\}\||\}o|\|\{|o\{)`,
+      // Sequence arrows.
+      String.raw`--?(?:>>|[>x)])`,
+      // Flowchart, state and class links, with an optional head at either end.
+      String.raw`(?:<\|?|\*|<)?(?:-\.+-|--+|==+|\.\.+|~~~+)(?:\|?>|[ox*])?`,
+    ].join('|') +
+    ')',
 )
 
 /** The diagrams whose brackets hold data (a list of numbers, a message) and not the label of a node. */
