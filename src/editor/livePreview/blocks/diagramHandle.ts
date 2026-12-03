@@ -8,15 +8,12 @@
 import { isolateHistory } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 import { infoWidthEdit, isNoEdit, MIN_DIAGRAM_WIDTH } from './diagramEdit'
+import { drawnSvg, rememberedView } from './diagramZoom'
 import { resizeHandle } from './imageHandle'
 import { selectImage } from './imageSelect'
 import type { MermaidItem } from './scan'
 
-/** The drawn diagram inside the host, if there is one. */
-export function drawnSvg(host: HTMLElement): SVGElement | null {
-  const first = host.firstElementChild
-  return first instanceof SVGElement ? first : null
-}
+export { drawnSvg }
 
 /** The room a diagram has inside its box: the box's width less its padding and border. */
 function roomOf(frame: HTMLElement): number {
@@ -71,7 +68,8 @@ export function createDiagramHandle(
     measure: () => {
       const svg = drawnSvg(host)
       was = svg?.style.width ?? ''
-      return (svg ?? host).getBoundingClientRect().width
+      // A zoomed drawing measures larger than it is (diagramZoom.ts); the width is the unscaled one.
+      return (svg ?? host).getBoundingClientRect().width / rememberedView(item.code).scale
     },
     min: MIN_DIAGRAM_WIDTH,
     limit: () => roomOf(frame),

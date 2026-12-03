@@ -68,7 +68,7 @@ function stripLead(text: string, lead: string, tabSize: number): string {
 const SVG = 'http://www.w3.org/2000/svg'
 
 /** A 14px line icon from the shapes of Lucide's `copy` and `check`, built node by node. */
-function icon(shapes: readonly Record<string, string>[]): SVGElement {
+export function icon(shapes: readonly Record<string, string>[]): SVGElement {
   const svg = document.createElementNS(SVG, 'svg')
   for (const [name, value] of Object.entries({
     width: '14',

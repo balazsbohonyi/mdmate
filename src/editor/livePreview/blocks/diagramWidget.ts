@@ -18,6 +18,7 @@ import { WidgetType, type EditorView } from '@codemirror/view'
 import { drawDiagram } from '../../diagram'
 import { box } from '../box'
 import { createDiagramHandle, drawnSvg } from './diagramHandle'
+import { attachZoom, type DiagramZoom } from './diagramZoom'
 import { cancelDrag } from './imageHandle'
 import { reveal, selectImage } from './imageSelect'
 import type { MermaidItem } from './scan'
@@ -65,6 +66,8 @@ function rememberSize(key: string, size: Size): void {
 interface Life {
   gone: boolean
   mounted: { destroy(): void } | null
+  /** Zoom and pan of the drawing, once it is drawn (`diagramZoom.ts`). */
+  zoom: DiagramZoom | null
   /** All the element is drawn from but the selection: whether a new widget may reuse it. */
   readonly drawing: string
   /** Shows or hides the selection (outline and handle) with no redraw. */
@@ -144,6 +147,7 @@ export class MermaidWidget extends BlockWidget {
     const life: Life = {
       gone: false,
       mounted: null,
+      zoom: null,
       drawing: drawingOf(item),
       selected: this.selected,
       select: (selected) => {
@@ -171,6 +175,7 @@ export class MermaidWidget extends BlockWidget {
           life.mounted = outcome.mounted
           const svg = drawnSvg(host)
           if (svg !== null && item.width !== null) svg.style.width = `${String(item.width)}px`
+          if (svg !== null) life.zoom = attachZoom(view, shell, figure, host, item.code)
           life.select(life.selected)
         } else {
           frame.classList.add('cm-md-diagram-failed')
@@ -203,11 +208,17 @@ export class MermaidWidget extends BlockWidget {
       // Where the widget is now: its element can outlive edits that moved it.
       const start = view.posAtDOM(shell)
       event.preventDefault()
-      // The second press of a double click shows the source; the first has selected the diagram.
-      if (event.detail >= 2) reveal(view, start + item.inside)
-      else
-        view.dispatch({ effects: selectImage.of({ from: start, to: start + item.source.length }) })
-      view.focus()
+      const act = (): void => {
+        // The second press of a double click shows the source; the first has selected the diagram.
+        if (event.detail >= 2) reveal(view, start + item.inside)
+        else
+          view.dispatch({
+            effects: selectImage.of({ from: start, to: start + item.source.length }),
+          })
+        view.focus()
+      }
+      // A zoomed diagram is panned by a drag, so its press is decided on release (diagramZoom.ts).
+      if (life.zoom?.press(event, act) !== true) act()
     })
     return shell
   }
@@ -217,6 +228,7 @@ export class MermaidWidget extends BlockWidget {
     if (life === undefined) return
     life.gone = true
     cancelDrag(dom)
+    life.zoom?.destroy()
     life.mounted?.destroy()
     lives.delete(dom)
   }
