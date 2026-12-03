@@ -25,6 +25,7 @@ const expected = [
   'generated/realistic-10mb.md',
   'generated/tables-heavy-1mb.md',
   'generated/code-heavy-1mb.md',
+  'generated/math-mermaid-perf.md',
 ]
 
 const temps: string[] = []
@@ -101,6 +102,31 @@ describe('fixtures.mjs', () => {
     expect(doc).toMatch(/\]\(notes\/[a-z]+\.md\)/)
     expect(doc).toMatch(/^\[1\]: https:\/\/example\.com\/ref\/1$/m)
     expect(doc).toMatch(/\P{ASCII}/u)
+  })
+
+  it('makes the math note with 300 inline formulas, 40 display blocks and 25 diagrams (ISC-1008)', () => {
+    const doc = text('generated/math-mermaid-perf.md')
+    const lines = doc.split('\n')
+    // Display blocks: a line of `$$…$$`, or a `$$` line that opens one.
+    const oneLine = lines.filter((l) => /^\$\$.+\$\$$/.test(l)).length
+    const opened = lines.filter((l) => l === '$$').length / 2
+    expect(oneLine + opened).toBe(40)
+    expect(lines.filter((l) => l === '```mermaid')).toHaveLength(25)
+    const inline = lines.filter((l) => !l.startsWith('$$') && !l.startsWith('```'))
+    expect(inline.join('\n').match(/ \$[^$\n]+\$ /g)).toHaveLength(300)
+    // All eight diagram types are in it.
+    for (const kind of [
+      'flowchart',
+      'sequenceDiagram',
+      'classDiagram',
+      'stateDiagram-v2',
+      'erDiagram',
+      'gantt',
+      'pie title',
+      'mindmap',
+    ]) {
+      expect(doc, kind).toContain(kind)
+    }
   })
 
   it('makes the table document mostly table rows, with aligned and escaped cells', () => {

@@ -108,6 +108,17 @@ function indexingMetrics(run: RunData): Record<string, number> {
   }
 }
 
+/** The typing numbers, then what shows the math and the diagrams were on the page while the keys landed. */
+function mathTypingMetrics(run: RunData): Record<string, number> {
+  const { report } = run
+  return {
+    ...typingMetrics(run),
+    'inline formulas drawn in view': v(report, 'formulasDrawn'),
+    'display blocks drawn in view': v(report, 'displayBlocksDrawn'),
+    'diagrams drawn in view': v(report, 'diagramsDrawn'),
+  }
+}
+
 /** The typing numbers, then what shows a folder search was running and drawing while the keys landed. */
 function searchMetrics(run: RunData): Record<string, number> {
   const { report } = run
@@ -490,6 +501,47 @@ const SPECS: Record<string, Spec> = {
     targetMs: 16,
     trusted: true,
     metrics: outlineMetrics,
+  },
+  'typing-math-mermaid': {
+    claim: 'ISC-1008',
+    page: 'typing-math-mermaid',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    metrics: mathTypingMetrics,
+  },
+  'typing-math-mermaid-trusted': {
+    claim: 'ISC-1008',
+    page: 'typing-math-mermaid-trusted',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    trusted: true,
+    metrics: mathTypingMetrics,
+  },
+  'scroll-stability-math-mermaid': {
+    claim: 'ISC-1009',
+    page: 'scroll-stability-math-mermaid',
+    headlineName: '',
+    targetMs: 0,
+    check: true,
+    timeoutMs: 10 * 60_000,
+    metrics: () => ({}),
+  },
+  'first-diagram': {
+    claim: 'ISC-1010',
+    page: 'first-diagram',
+    headlineName: 'first diagram, engines loaded',
+    targetMs: 150,
+    metrics({ report }) {
+      const t = (name: string) => v(report, name)
+      return {
+        'first diagram, engines loaded': t('firstDrawMs'),
+        'engines load (Pele and DOMPurify)': t('enginesMs'),
+        'cold: load plus first diagram': t('coldMs'),
+        'first diagram to frame': t('firstDrawToFrameMs'),
+        'the same diagram again': t('warmDrawMs'),
+        'slowest first draw of the other types': t('slowestTypeMs'),
+      }
+    },
   },
   'typing-1mb-trusted': {
     claim: 'ISC-7',
@@ -1078,7 +1130,11 @@ async function main(): Promise<void> {
   const { chosen, runs, warmups, skipBuild, freshProfile, corrupt, withSession, params } =
     parseArgs(process.argv.slice(2))
 
-  if (!existsSync(join(ROOT, 'tests', 'fixtures', 'generated', 'realistic-1mb.md'))) {
+  const generated = join(ROOT, 'tests', 'fixtures', 'generated')
+  if (
+    !existsSync(join(generated, 'realistic-1mb.md')) ||
+    !existsSync(join(generated, 'math-mermaid-perf.md'))
+  ) {
     console.log('perf: generating fixtures...')
     spawnSync(process.execPath, [join(ROOT, 'scripts', 'fixtures.mjs')], { stdio: 'inherit' })
   }
