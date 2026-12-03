@@ -28,8 +28,8 @@ export type PanelArea = Bounds
 export const MIN_WIDTH = 240
 export const MIN_HEIGHT = 160
 /** The size the panel opens at the first time, and the gap it keeps from the corner of its first place. */
-export const DEFAULT_WIDTH = 440
-export const DEFAULT_HEIGHT = 340
+export const DEFAULT_WIDTH = 380
+export const DEFAULT_HEIGHT = 280
 export const EDGE_GAP = 16
 
 /** The side or corner of the panel a resize holds. */

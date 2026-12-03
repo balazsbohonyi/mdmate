@@ -7,7 +7,7 @@
  */
 import { MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, wheelFactor } from '@/editor/livePreview/blocks/diagramZoom'
 
-export { ZOOM_STEP, wheelFactor }
+export { MAX_ZOOM, MIN_ZOOM, ZOOM_STEP, wheelFactor }
 
 export interface Size {
   readonly width: number

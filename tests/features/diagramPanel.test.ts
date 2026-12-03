@@ -469,6 +469,77 @@ describe('the mounted panel', () => {
     expect(frontHost().style.transform).toBe('translate(0px, 50px) scale(1)')
   })
 
+  it('lays a diagram out for the width of the page, not of the panel, so it is scaled down to fit (ISC-1001)', async () => {
+    await start()
+    await openOn(FIRST)
+    // The panel is 380 wide, and both hosts are laid out for 960.
+    expect(panel()?.style.width).toBe('380px')
+    for (const host of root.querySelectorAll<HTMLElement>('[data-panel-host]'))
+      expect(host.style.width).toBe('960px')
+  })
+
+  it('has zoom buttons: in and out step about the middle, and fit goes back (ISC-1001)', async () => {
+    await start()
+    await openOn(FIRST)
+    const button = (name: string): HTMLButtonElement => {
+      const found = root.querySelector<HTMLButtonElement>(`[data-panel-zoom-${name}]`)
+      if (found === null) throw new Error(`no ${name} button`)
+      return found
+    }
+    const scale = (): number => Number(/scale\(([-\d.e]+)\)/.exec(frontHost().style.transform)?.[1])
+    await nextTick()
+    // At the fitted view there is nothing to fit, and it can still zoom either way.
+    expect(button('reset').disabled).toBe(true)
+    expect(button('in').disabled).toBe(false)
+    expect(button('out').disabled).toBe(false)
+    const down = mouse(button('in'), 'mousedown', 1, 1)
+    expect(down.defaultPrevented).toBe(true)
+    button('in').click()
+    await nextTick()
+    expect(scale()).toBeCloseTo(1.25, 6)
+    expect(button('reset').disabled).toBe(false)
+    button('out').click()
+    button('out').click()
+    await nextTick()
+    expect(scale()).toBeCloseTo(0.8, 6)
+    button('reset').click()
+    await nextTick()
+    expect(frontHost().style.transform).toBe('translate(0px, 50px) scale(1)')
+    expect(button('reset').disabled).toBe(true)
+    // At the limits the button that would go further is off.
+    for (let step = 0; step < 12; step++) button('in').click()
+    await nextTick()
+    expect(scale()).toBe(8)
+    expect(button('in').disabled).toBe(true)
+  })
+
+  it('goes back to its first size and place on a double click of the header, and forgets the saved one (ISC-1000)', async () => {
+    await start()
+    await openOn(FIRST)
+    setPanelRect({ x: 100, y: 100, width: 600, height: 500 })
+    const header = root.querySelector<HTMLElement>('[data-panel-header]')
+    // Pressing and letting go of the header keeps where the panel is, as a drag of no length does.
+    mouse(header ?? root, 'mousedown', 50, 50)
+    mouse(window, 'mouseup', 50, 50)
+    expect(panelRect.value).not.toBeNull()
+    header?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect(panelRect.value).toBeNull()
+    expect(panel()?.style.width).toBe('380px')
+    expect(panel()?.style.height).toBe('280px')
+  })
+
+  it('does not reset its place when a button of the header is double-clicked', async () => {
+    await start()
+    await openOn(FIRST)
+    const saved = { x: 100, y: 100, width: 600, height: 500 }
+    setPanelRect(saved)
+    const zoom = root.querySelector<HTMLElement>('[data-panel-zoom-in]')
+    zoom?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect(panelRect.value).toEqual(saved)
+  })
+
   it('takes no focus when it opens, redraws, moves, resizes or is pressed (ISC-1006)', async () => {
     await start()
     const input = document.createElement('input')

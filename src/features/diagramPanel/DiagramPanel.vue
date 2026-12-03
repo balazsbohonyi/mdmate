@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { X } from '@lucide/vue'
+import { GripVertical, RotateCcw, X, ZoomIn, ZoomOut } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import HoverHint from '@/components/HoverHint.vue'
 import { Button } from '@/components/ui/button'
@@ -18,8 +18,11 @@ import {
   clampPlacement,
   fitPlacement,
   isFitted,
+  MAX_ZOOM,
+  MIN_ZOOM,
   panPlacement,
   wheelFactor,
+  ZOOM_STEP,
   zoomPlacement,
   type Placement,
   type Size,
@@ -36,6 +39,11 @@ import { closePanel, panelShown } from './store'
 
 /** How long after the last change of the text the diagram is drawn again, in ms. */
 const REDRAW_MS = 200
+/**
+ * The width a diagram is laid out for, whatever the size of the panel: about the column of the page, so a
+ * left-to-right flowchart stays left to right in a small panel and is scaled down to fit it, as in the page.
+ */
+const LAYOUT_WIDTH = 960
 const EDGES: readonly PanelEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 
 const shown = panelShown
@@ -48,6 +56,8 @@ const drawn = ref(false)
 /** Which of the two hosts shows the drawing; Pele draws the next one in the other and they swap. */
 const front = ref<0 | 1>(0)
 const gesture = ref<'move' | 'resize' | 'pan' | null>(null)
+/** What the zoom buttons can still do: they follow the placement. */
+const zoomState = ref({ canIn: false, canOut: false, fitted: true })
 
 const viewport = useTemplateRef<HTMLElement>('viewport')
 const hosts = [useTemplateRef<HTMLElement>('hostA'), useTemplateRef<HTMLElement>('hostB')] as const
@@ -90,15 +100,35 @@ function place(owner: object | null): void {
   rect.value = saved === null ? firstPlace(areaOf(owner), boundsOf()) : clampRect(saved, boundsOf())
 }
 
-function sizes(): { viewport: Size; content: Size } | null {
+interface Sizes {
+  readonly viewport: Size
+  /** The drawing itself: its svg, which lies in the middle of a host that is laid out wider. */
+  readonly content: Size
+  /** Where the drawing's top-left corner is in its host. */
+  readonly inset: { readonly x: number; readonly y: number }
+}
+
+/** `size` if it is a size at all (a svg that has no layout says 0), or `fallback`. */
+const positive = (size: number | undefined, fallback: number): number =>
+  size !== undefined && size > 0 ? size : fallback
+
+function sizes(): Sizes | null {
   const view = viewport.value
   const host = hosts[front.value].value
   if (view === null || host === null) return null
-  const content = { width: host.offsetWidth, height: host.offsetHeight }
+  const svg = host.querySelector('svg')
+  const content = {
+    width: positive(svg?.clientWidth, host.offsetWidth),
+    height: positive(svg?.clientHeight, host.offsetHeight),
+  }
   const box = { width: view.clientWidth, height: view.clientHeight }
   if (box.width === 0 || box.height === 0 || content.width === 0 || content.height === 0)
     return null
-  return { viewport: box, content }
+  return {
+    viewport: box,
+    content,
+    inset: { x: Math.max(0, (host.offsetWidth - content.width) / 2), y: 0 },
+  }
 }
 
 /** Puts the drawing where its placement says, after the viewport or the drawing changed size. */
@@ -112,13 +142,18 @@ function layout(): void {
     if (isFitted(now, fit)) placement = null
     else placement = now
   }
-  transform.value = `translate(${String(now.x)}px, ${String(now.y)}px) scale(${String(now.scale)})`
+  zoomState.value = {
+    canIn: now.scale < fit.scale * MAX_ZOOM - 1e-6,
+    canOut: now.scale > fit.scale * MIN_ZOOM + 1e-6,
+    fitted: isFitted(now, fit),
+  }
+  const x = now.x - found.inset.x * now.scale
+  const y = now.y - found.inset.y * now.scale
+  transform.value = `translate(${String(x)}px, ${String(y)}px) scale(${String(now.scale)})`
 }
 
 /** Applies a new placement made from the current one. */
-function change(
-  make: (now: Placement, found: NonNullable<ReturnType<typeof sizes>>, fit: Placement) => Placement,
-): void {
+function change(make: (now: Placement, found: Sizes, fit: Placement) => Placement): void {
   const found = sizes()
   if (found === null) return
   const fit = fitPlacement(found.viewport, found.content)
@@ -139,6 +174,21 @@ function onWheel(event: WheelEvent): void {
       factor,
       event.clientX - box.left,
       event.clientY - box.top,
+      found.viewport,
+      found.content,
+      fit,
+    ),
+  )
+}
+
+/** The zoom buttons: one step about the middle of the viewport. */
+function zoomBy(factor: number): void {
+  change((now, found, fit) =>
+    zoomPlacement(
+      now,
+      factor,
+      found.viewport.width / 2,
+      found.viewport.height / 2,
       found.viewport,
       found.content,
       fit,
@@ -220,6 +270,12 @@ function startPan(event: MouseEvent): void {
 function resetView(): void {
   placement = null
   layout()
+}
+
+/** The header double-clicked: the first size and place again, and the saved one forgotten. */
+function resetPlace(): void {
+  setPanelRect(null)
+  place(shown.value?.owner ?? null)
 }
 
 /** The window got smaller: the panel stays inside it. */
@@ -342,15 +398,19 @@ const style = computed(() => ({
   height: `${String(rect.value.height)}px`,
 }))
 const edgeClasses: Record<PanelEdge, string> = {
-  n: 'left-2 right-2 top-0 h-1.5 cursor-ns-resize',
-  s: 'bottom-0 left-2 right-2 h-1.5 cursor-ns-resize',
-  e: 'bottom-2 right-0 top-2 w-1.5 cursor-ew-resize',
-  w: 'bottom-2 left-0 top-2 w-1.5 cursor-ew-resize',
-  ne: 'right-0 top-0 size-2.5 cursor-nesw-resize',
-  nw: 'left-0 top-0 size-2.5 cursor-nwse-resize',
-  se: 'bottom-0 right-0 size-2.5 cursor-nwse-resize',
-  sw: 'bottom-0 left-0 size-2.5 cursor-nesw-resize',
+  n: 'left-3 right-3 top-0 h-1.5 cursor-ns-resize hover:bg-primary/40',
+  s: 'bottom-0 left-3 right-4 h-1.5 cursor-ns-resize hover:bg-primary/40',
+  e: 'bottom-4 right-0 top-3 w-1.5 cursor-ew-resize hover:bg-primary/40',
+  w: 'bottom-3 left-0 top-3 w-1.5 cursor-ew-resize hover:bg-primary/40',
+  ne: 'right-0 top-0 size-3 cursor-nesw-resize hover:bg-primary/40',
+  nw: 'left-0 top-0 size-3 cursor-nwse-resize hover:bg-primary/40',
+  se: 'diagram-panel-grip bottom-0 right-0 size-4 cursor-nwse-resize',
+  sw: 'bottom-0 left-0 size-3 cursor-nesw-resize hover:bg-primary/40',
 }
+const MOVE_HINT =
+  'Drag to move. Drag an edge or corner to resize. Double-click to reset size and place.'
+const zoomStep = ZOOM_STEP
+const layoutWidth = `${String(LAYOUT_WIDTH)}px`
 </script>
 
 <template>
@@ -369,21 +429,74 @@ const edgeClasses: Record<PanelEdge, string> = {
       data-panel-header
       class="flex h-8 shrink-0 cursor-grab items-center justify-between border-b border-border bg-muted pr-1 pl-3 text-chrome text-muted-foreground select-none active:cursor-grabbing"
       @mousedown="startMove"
+      @dblclick="resetPlace"
     >
-      <span>Diagram preview</span>
-      <HoverHint text="Close">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Close the preview"
-          data-panel-close
-          @mousedown.stop.prevent
-          @click="closePanel"
-        >
-          <X />
-        </Button>
+      <HoverHint :text="MOVE_HINT">
+        <span class="flex items-center gap-1.5">
+          <GripVertical class="size-3.5 opacity-60" />
+          Diagram preview
+        </span>
       </HoverHint>
+      <div
+        class="flex items-center gap-0.5"
+        @dblclick.stop
+      >
+        <HoverHint text="Zoom out">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Zoom out"
+            data-panel-zoom-out
+            :disabled="!zoomState.canOut"
+            @mousedown.stop.prevent
+            @click="zoomBy(1 / zoomStep)"
+          >
+            <ZoomOut />
+          </Button>
+        </HoverHint>
+        <HoverHint text="Zoom in">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Zoom in"
+            data-panel-zoom-in
+            :disabled="!zoomState.canIn"
+            @mousedown.stop.prevent
+            @click="zoomBy(zoomStep)"
+          >
+            <ZoomIn />
+          </Button>
+        </HoverHint>
+        <HoverHint text="Fit the diagram">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Fit the diagram"
+            data-panel-zoom-reset
+            :disabled="zoomState.fitted"
+            @mousedown.stop.prevent
+            @click="resetView"
+          >
+            <RotateCcw />
+          </Button>
+        </HoverHint>
+        <HoverHint text="Close">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Close the preview"
+            data-panel-close
+            @mousedown.stop.prevent
+            @click="closePanel"
+          >
+            <X />
+          </Button>
+        </HoverHint>
+      </div>
     </header>
     <div
       ref="viewport"
@@ -397,16 +510,16 @@ const edgeClasses: Record<PanelEdge, string> = {
       <div
         ref="hostA"
         data-panel-host
-        class="diagram-panel-host absolute top-0 left-0 w-full origin-top-left"
+        class="diagram-panel-host absolute top-0 left-0 origin-top-left"
         :class="{ invisible: front !== 0 }"
-        :style="front === 0 ? { transform } : undefined"
+        :style="front === 0 ? { width: layoutWidth, transform } : { width: layoutWidth }"
       />
       <div
         ref="hostB"
         data-panel-host
-        class="diagram-panel-host absolute top-0 left-0 w-full origin-top-left"
+        class="diagram-panel-host absolute top-0 left-0 origin-top-left"
         :class="{ invisible: front !== 1 }"
-        :style="front === 1 ? { transform } : undefined"
+        :style="front === 1 ? { width: layoutWidth, transform } : { width: layoutWidth }"
       />
       <p
         v-if="!drawn && error === null"
@@ -462,6 +575,21 @@ const edgeClasses: Record<PanelEdge, string> = {
   background-color: var(--syntax-code-background);
   color: var(--foreground);
   font-family: var(--pele-font);
+}
+/* The corner to resize from, drawn as two diagonal strokes. */
+.diagram-panel-grip {
+  background: linear-gradient(
+    135deg,
+    transparent 0 52%,
+    var(--muted-foreground) 52% 60%,
+    transparent 60% 74%,
+    var(--muted-foreground) 74% 82%,
+    transparent 82%
+  );
+  opacity: 0.7;
+}
+.diagram-panel-grip:hover {
+  opacity: 1;
 }
 .diagram-panel-host :deep(svg) {
   display: block;
