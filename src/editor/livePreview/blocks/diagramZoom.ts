@@ -192,6 +192,11 @@ export function attachZoom(
   const box = (): BoxSize => ({ width: host.clientWidth, height: host.clientHeight })
   const controls = figure.ownerDocument.createElement('div')
   controls.className = 'cm-md-diagram-controls'
+  // A press in the card's padding or between its buttons is not a press on the diagram either.
+  controls.addEventListener('mousedown', (event) => {
+    event.preventDefault()
+    event.stopPropagation()
+  })
   const buttons = new Map<string, HTMLElement>()
 
   const refresh = (): void => {
@@ -276,7 +281,8 @@ export function attachZoom(
 
   // Pele draws again when its box changes width, which replaces the drawing and with it the transform.
   const redrawn = new MutationObserver(() => {
-    apply(current)
+    // Laid out again for the new width, so the old pan may no longer fit the box.
+    apply(clampView(current, box()))
   })
   redrawn.observe(host, { childList: true })
 
@@ -294,6 +300,11 @@ export function attachZoom(
       let lastY = startY
       let panning = false
       const move = (e: MouseEvent): void => {
+        // The button was let go outside the window, where no `mouseup` reaches the page.
+        if (e.buttons === 0) {
+          end()
+          return
+        }
         if (!panning && Math.hypot(e.clientX - startX, e.clientY - startY) < PAN_THRESHOLD) return
         if (!panning) {
           panning = true

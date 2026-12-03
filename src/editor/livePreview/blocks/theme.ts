@@ -177,11 +177,9 @@ export const blockTheme = EditorView.baseTheme({
     userSelect: 'none',
   },
   '.cm-md-diagram-control:hover': { color: 'var(--foreground)', backgroundColor: 'var(--accent)' },
-  '.cm-md-diagram-control[data-disabled]': {
-    opacity: '0.4',
-    cursor: 'default',
-    pointerEvents: 'none',
-  },
+  // Dimmed, but still under the pointer: a press must not fall through to the diagram, and its hint shows.
+  '.cm-md-diagram-control[data-disabled]': { opacity: '0.4', cursor: 'default' },
+  '.cm-md-diagram-control[data-disabled]:hover': { backgroundColor: 'transparent' },
   '.cm-md-diagram-message': {
     whiteSpace: 'pre-wrap',
     fontFamily: `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,

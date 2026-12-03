@@ -34,6 +34,9 @@ vi.setConfig({ testTimeout: 30_000 })
 const BOX = { width: 400, height: 200 }
 const ORIGIN = { x: 100, y: 50 }
 
+/** The width of the box now; a test narrows it to stand for a diagram laid out again. */
+let boxWidth = BOX.width
+
 const clientWidth = Object.getOwnPropertyDescriptor(Element.prototype, 'clientWidth')
 const clientHeight = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight')
 
@@ -42,13 +45,13 @@ beforeAll(async () => {
   Range.prototype.getClientRects = () => empty
   Range.prototype.getBoundingClientRect = () => new DOMRect()
   for (const [name, size] of [
-    ['clientWidth', BOX.width],
-    ['clientHeight', BOX.height],
+    ['clientWidth', () => boxWidth],
+    ['clientHeight', () => BOX.height],
   ] as const)
     Object.defineProperty(Element.prototype, name, {
       configurable: true,
       get(this: Element) {
-        return this.classList.contains('cm-md-diagram') ? size : 0
+        return this.classList.contains('cm-md-diagram') ? size() : 0
       },
     })
   await loadEngines()
@@ -65,6 +68,7 @@ const settle = (check: () => void): Promise<void> => vi.waitFor(check, { timeout
 
 const views: EditorView[] = []
 beforeEach(() => {
+  boxWidth = BOX.width
   resetSettings()
   resetSettingsState()
 })
@@ -154,6 +158,8 @@ const mouse = (target: EventTarget, type: string, x: number, y: number, detail =
       clientX: x,
       clientY: y,
       detail,
+      // A button is down from the press until the release.
+      buttons: type === 'mouseup' ? 0 : 1,
     }),
   )
 }
@@ -299,6 +305,21 @@ describe('the controls (ISC-994)', () => {
     clickOn(control2)
     expect(open).toHaveBeenCalledTimes(1)
     expect(String(open.mock.calls[0]?.[0])).toMatch(/^flowchart LR\n {2}A\[Start \d+\]/)
+  })
+
+  it('a press on a dimmed control, or on the card around the controls, does not fall through to the diagram', async () => {
+    const { view } = await mount(docOf(bodyOf()))
+    // At the fitted view reset is dimmed, and so is expand with nothing to open.
+    for (const name of ['reset', 'expand']) {
+      expect(control(view, name).hasAttribute('data-disabled')).toBe(true)
+      const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 })
+      control(view, name).dispatchEvent(press)
+      expect(press.defaultPrevented).toBe(true)
+      expect(selectedImageOf(view.state)).toBeNull()
+    }
+    const card = view.contentDOM.querySelector<HTMLElement>('.cm-md-diagram-controls')
+    card?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 }))
+    expect(selectedImageOf(view.state)).toBeNull()
   })
 
   it('a press on a control neither selects nor deselects the diagram', async () => {
@@ -455,6 +476,21 @@ describe('the drag (ISC-996)', () => {
     expect(caret).toBeLessThan(doc.indexOf('\n```\n\nbottom'))
   })
 
+  it('a drag ends when a move arrives with no button down, as after a release outside the window', async () => {
+    const { view, shell, svg } = await mount(docOf(bodyOf()))
+    clickOn(control(view, 'in'))
+    mouse(shell, 'mousedown', 300, 150)
+    mouse(document, 'mousemove', 320, 150)
+    const moved = viewOf(svg)
+    document.dispatchEvent(
+      new MouseEvent('mousemove', { bubbles: true, clientX: 340, clientY: 150, buttons: 0 }),
+    )
+    expect(viewOf(svg)).toEqual(moved)
+    mouse(document, 'mousemove', 360, 150)
+    expect(viewOf(svg)).toEqual(moved)
+    expect(shell.querySelector('.cm-md-diagram')?.hasAttribute('data-panning')).toBe(false)
+  })
+
   it('a drag in progress ends when the diagram leaves the page', async () => {
     const { view, shell, svg } = await mount(docOf(bodyOf()))
     clickOn(control(view, 'in'))
@@ -505,6 +541,23 @@ describe('the memory of a view (ISC-997)', () => {
     place(fresh)
     clickOn(control(view, 'reset'))
     expect(fresh.style.transform).toBe('')
+  })
+
+  it('a drawing laid out again for a narrower box has the view held to that box', async () => {
+    const { view, shell, svg } = await mount(docOf(bodyOf()))
+    for (let i = 0; i < 3; i++) clickOn(control(view, 'in'))
+    mouse(shell, 'mousedown', 300, 150)
+    mouse(document, 'mousemove', -5000, 0)
+    mouse(document, 'mouseup', -5000, 0)
+    const far = viewOf(svg)
+    expect(far.x).toBeCloseTo(BOX.width * (1 - far.scale), 2)
+    boxWidth = 200
+    const fresh = svg.cloneNode(true) as SVGElement
+    shell.querySelector('.cm-md-diagram')?.replaceChildren(fresh)
+    await settle(() => {
+      expect(viewOf(fresh).x).toBeGreaterThan(far.x)
+    })
+    expect(viewOf(fresh).x).toBeCloseTo(200 * (1 - far.scale), 2)
   })
 
   it('a view survives a selection and Escape, with no redraw', async () => {
