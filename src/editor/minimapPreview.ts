@@ -55,8 +55,8 @@ const LONG = 4000
 const GLYPH = 0.55
 /** The padding above and below a block picture, as in its theme. */
 const PICTURE_PADDING = 14
-/** The room above and below a display formula, as in its theme. */
-const MATH_PADDING = 12
+/** The room above and below a display formula: 0.5em of the 16 px body size (`.cm-md-math-block`, blocks/theme.ts). */
+const MATH_PADDING = 8
 /** The part of its column a display formula's box takes, in the middle of it: formulas are narrow. */
 const MATH_SHARE = 0.5
 /** The room above and below a table, as in its theme. */

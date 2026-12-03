@@ -286,7 +286,7 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
     expect(found?.width).toBe(Math.round(across * 0.5))
     expect(found?.x).toBeGreaterThan(0)
     const scale = across / TEXT_WIDTH
-    const room = Math.min(12, page.height / 4)
+    const room = Math.min(8, page.height / 4)
     expect(found?.height).toBe(Math.round((page.height - 2 * room) * scale))
   })
 
@@ -301,10 +301,27 @@ describe('math and diagrams in the preview minimap (ISC-1011)', () => {
     expect(boxes()[0]?.height ?? 0).toBeGreaterThan(short)
   })
 
-  it('paints the lines of a formula or a diagram the caret is in as text, not a box', async () => {
+  it('paints the lines of a formula the caret is in as text, not a box', async () => {
     const view = await open(['first', '', '$$', 'x^2', '$$', '', ...filler])
     expect(boxes()).toHaveLength(1)
     view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('x^2') } })
+    await redraw()
+    expect(boxes()).toHaveLength(0)
+  })
+
+  it('paints the lines of a diagram the caret is in as text, not a box', async () => {
+    const view = await open([
+      'first',
+      '',
+      '```mermaid',
+      'flowchart LR',
+      '  A --> B',
+      '```',
+      '',
+      ...filler,
+    ])
+    expect(boxes()).toHaveLength(1)
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('flowchart') } })
     await redraw()
     expect(boxes()).toHaveLength(0)
   })
