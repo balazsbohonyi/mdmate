@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1061/1078
+progress: 1066/1078
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -2281,7 +2281,7 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - [x] ISC-1057: One HTML tag is read with its name, its attributes (names in lower case, the first of a repeated one, values with their entities decoded) and whether it closes or self-closes; a comment, a doctype, plain text, a tag that is not closed, a quote left open and a closing tag that carries attributes are read as no tag.
 - [x] ISC-1058: The tags the editor draws are listed as data (inline, layout and stand-alone tags), no tag is in two lists, tables, lists and quotes are not drawn in this version, no listed tag may carry `style`, `class`, `id`, `target` or an event handler, and an `align` value is one of `left`, `center`, `right` and `justify`.
 - [x] ISC-1059: The `<img>` reader reads through the shared tag reader and every earlier test of `<img>` tags, resizing and drawing passes unchanged.
-- [ ] ISC-1060: The owner finds the HTML switch in Settings and the Toggle HTML command in the palette in place.
+- [x] ISC-1060: The owner finds the HTML switch in Settings and the Toggle HTML command in the palette in place.
 - [x] ISC-1061: The `editor.html` setting leaves `<img>` tags alone: every one is drawn whether the setting is on or off, in a block and in a line, and an open view keeps its pictures as the setting is switched.
 - [x] ISC-1062: A pair of a listed inline tag in a paragraph, a heading or emphasis is drawn with its own look over the text between the tags and both tags hidden a line at a time, nested pairs both draw, and a pair may run over a line break inside a paragraph.
 - [x] ISC-1063: While a selection touches a pair (edges included) its look stays and both its tags show; with the selection elsewhere they hide again.
@@ -2289,24 +2289,24 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - [x] ISC-1065: An `<a href>` pair whose address a Markdown link would open (http, https, mailto, a relative path, a fragment) is drawn as a link and Ctrl+click follows it; any other address (javascript:, data:, file:, `//host`, empty, or one that a browser would read as such after dropping tabs, line breaks and control characters) makes it plain text that follows nothing.
 - [x] ISC-1066: Every open view gives the inline HTML drawing up and takes it back as `editor.html` is switched, and the source shows and hides as the caret enters and leaves a pair.
 - [x] ISC-1067: The theme token `syntax-highlight` has a fill in the four built-in themes with the main text readable on it, has its sentence in the Theme editor, and the sample note of the theme preview carries a `<mark>` (and a key cap) so the color shows on something.
-- [ ] ISC-1068: The owner finds the inline HTML pairs look right in the real window, in a dark and a light theme.
+- [x] ISC-1068: The owner finds the inline HTML pairs look right in the real window, in a dark and a light theme.
 - [x] ISC-1069: A `<br>` (also `<br/>` and `<br />`, any case, with attributes) in a paragraph with text after it on its line is drawn as a line break over its own range and is one step for the caret; one that ends its line (before only spaces and tabs) is hidden, so the lines are evenly spaced; `</br>`, `<brx>` and an escaped tag are text.
 - [x] ISC-1070: While a selection touches a `<br>` (edges included) the tag shows and no break is drawn; with the selection away the break is drawn again.
 - [x] ISC-1071: A finished HTML comment, in a line or over lines, is marked dim over its whole range and nothing of it is ever hidden; an unfinished one and one inside a code span are not comments.
 - [x] ISC-1072: With `editor.html` off neither a break nor a comment is drawn, and every open view follows the switch both ways.
-- [ ] ISC-1073: The owner finds the line break and the dim comment right in the real window.
+- [x] ISC-1073: The owner finds the line break and the dim comment right in the real window.
 - [x] ISC-1074: An HTML block is drawn only from what the allowlist lists: unlisted tags lose their tags and keep their text, script, style and iframe go with their content, `style`, `class`, `id`, `target` and `on*` are never copied, `align` is read only from the tags that take it, a link keeps its address only where a Markdown link would open it, and every picture address goes through the image rules.
 - [x] ISC-1075: A block that cannot be drawn faithfully stays source: tags that do not balance inside it, a table, list, quote or `pre` in it, a fold whose body is past a blank line, nothing left to see, too deep, too large.
 - [x] ISC-1076: An HTML block is drawn over its whole lines while no selection touches it, and not at all with `editor.html` off; a block of only `<img>` lines is pictures whatever the switch says.
 - [x] ISC-1077: A drawn block is built into fresh elements from the model only, so no script, frame, handler, `href`, `srcset` or `url()` reaches the page, and a refused picture shows its alt text.
 - [x] ISC-1078: A press on a block puts the caret at its start, which shows the source; Ctrl+click on a link in it follows the address as a Markdown link, and a plain click does not.
 - [x] ISC-1079: With `editor.html` off no block is drawn, and every open view follows the switch both ways.
-- [ ] ISC-1080: The owner finds the HTML block right in the real window.
+- [x] ISC-1080: The owner finds the HTML block right in the real window.
 - [x] ISC-1081: `<details>` and `<summary>` in one block are drawn as a native fold with its `open` flag; a press on the title opens or closes it and leaves the caret; the fold stays as it is while text elsewhere is edited; a fold split by a blank line stays source.
 - [x] ISC-1082: An HTML block under a list item is drawn after an invisible copy of the item's indent and gives way to its source; one that starts after the list marker stays source.
 - [x] ISC-1083: The fixture `tests/fixtures/html-gallery.md` draws what can be drawn, leaves what cannot as source, and lets nothing hostile reach the page.
 - [x] ISC-1084: A vertical step onto or off a drawn HTML block lands on its first or last line, which shows its source.
-- [ ] ISC-1085: The owner finds the folds, the list block and the gallery right in the real window.
+- [x] ISC-1085: The owner finds the folds, the list block and the gallery right in the real window.
 
 ## Decisions
 
@@ -2636,6 +2636,7 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - ISC-1050 (2026-12-04, owner): "it works", the first words of the message that asked for T18, with a screenshot of the buttons with the live preview off. I take it for the live preview setting, the panel and its buttons; the gap it points at became T18 (ISC-1051).
 - ISC-1052 (2026-12-04, owner): "the buttons sit right now", after a check of the two buttons with the live preview off and on in the owner's own dev window. I did not see it in a window myself.
 - ISC-1055 (2026-12-04, owner): "everything is working as expected", after a check of Maximize and Restore in the owner's own dev window; the Expand, Maximize, Edit source flow was not tried because it cannot happen (the maximized panel covers the editor). I did not see it in a window myself.
+- ISC-1060, ISC-1068, ISC-1073, ISC-1080 and ISC-1085 (2026-12-05, owner): the owner opened `html-review.md` (the file in the projects folder) in the real window and wrote "ISCs that passed: ISC-1060, ISC-1068, ISC-1073, ISC-1080, ISC-1085", and "I consider these ISCs as done, and the issues I mentioned above just some polishing/finishing touches". The eight finishing touches are a follow-up of their own (minimap marks for HTML blocks and pictures that cannot be drawn, a highlight foreground token and the code box for `<mark>`, the `<abbr>` hint, HTML source in the code font, the pointer cursor over a link in an HTML block, the note of a picture that did not load in the code font, and where a block under a list item starts).
 - ISC-1056 to ISC-1059 (2026-12-04, P9.2-T21): `tests/editor/html.test.ts` (13 tests) for the setting, the tag reader and the allowlist; `tests/workbench/settingToggles.test.ts` for the palette command; the lists of commands, rows and groups in `defaultCommands.test.ts`, `keyboardGroups.test.ts`, `settingsView.test.ts` and `diagramFont.test.ts` now include the new command and row (View has 19 commands, 59 in all). The 69 tests of `<img>` tags, resizing and drawing pass unchanged on the shared reader (`imageHtml.test.ts`, `imageResize.test.ts`); that reader moved from `imageTag.ts` to `editor/htmlTag.ts`. Nothing is drawn from HTML at this step; ISC-1060 is the owner's look at the row and the command.
 - ISC-1061 (2026-12-04, P9.2-T21, after the owner's answer): `tests/editor/imageHtml.test.ts`, "the HTML setting leaves <img> tags alone" (2 tests): the `<img>` tags in a block and in a line are the same with the setting off as on, and a mounted view keeps its three pictures as the setting is switched both ways. The code of `blocks/scan.ts` and `blocks/field.ts` is back to what it was before `bd47b0c`.
 - ISC-1062 to ISC-1067 (2026-12-04, P9.2-T22): `tests/editor/htmlInline.test.ts` (47 tests); `tests/features/themePreview.test.ts` (the sample note now has 16 syntax colors in use) and `tests/styles/themes.test.ts` for the token. Falsifiers run: with pairing switched off 36 of the 47 fail; with the redraw on `htmlChanged` removed from the inline plugin the switch test fails; with the touch rule removed 2 fail; with every `<a>` treated as a link 2 fail; with the address read without dropping tabs and control characters (the first version of `isLinkTarget`, which the advisor caught) the address test fails. The rule now lives in `htmlAllowlist.ts`, where the block step will read it too. Also looked at in a real Chrome page (the app on the mock host, a spare port, since closed): the pairs, the caret rule, the unpaired and unknown tags and the unsafe link all look as the tests say, in the dark theme. Not looked at: the light, sepia and monochrome look of `<mark>` (the contrast contract covers them).
