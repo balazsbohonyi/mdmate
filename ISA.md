@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1035/1048
+progress: 1036/1048
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -2246,7 +2246,7 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - [x] ISC-1052: The owner finds, in the real window, that the two buttons of a Mermaid source stand side by side with the live preview off.
 - [x] ISC-1053: A test that reads a source file does not depend on the line ends of the checkout: the centring test passes with the theme source in CRLF, as the Windows CI has it.
 - [x] ISC-1054: Maximizing the preview panel, and restoring it, fit the diagram to the room it has: in the whole window a diagram is drawn up to three times its natural size, in the panel's own size at most its natural size, and a zoom made in the other size does not carry over.
-- [ ] ISC-1055: The owner finds, in the real window, that the diagram is fitted when the panel is maximized and when it is restored.
+- [x] ISC-1055: The owner finds, in the real window, that the diagram is fitted when the panel is maximized and when it is restored.
 
 ## Decisions
 
@@ -2563,6 +2563,7 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - ISC-1046 and ISC-1048 (2026-12-04, owner): "everything works as expected", the first words of the message that asked for T17, after I asked for a retest of the gallery's Sankey and requirement examples with the live preview off and on and a try of the maximize button. I take it for both claims. The same message asked what the live preview setting does, which became T17.
 - ISC-1050 (2026-12-04, owner): "it works", the first words of the message that asked for T18, with a screenshot of the buttons with the live preview off. I take it for the live preview setting, the panel and its buttons; the gap it points at became T18 (ISC-1051).
 - ISC-1052 (2026-12-04, owner): "the buttons sit right now", after a check of the two buttons with the live preview off and on in the owner's own dev window. I did not see it in a window myself.
+- ISC-1055 (2026-12-04, owner): "everything is working as expected", after a check of Maximize and Restore in the owner's own dev window; the Expand, Maximize, Edit source flow was not tried because it cannot happen (the maximized panel covers the editor). I did not see it in a window myself.
 - ISC-1054 (2026-12-04, P9.2-T20): `tests/features/diagramPanel.test.ts`, "fits the diagram again to the room it has on maximize and on restore": with the stubbed viewport at 800 by 300 the 400 by 200 drawing is fitted to 1.5 times its size, in the middle, with a zoom made before it gone and the fit button off; at 2000 by 1500 it stops at 3; zoomed in the whole window, restoring gives its natural size in the own size, fitted. `tests/features/diagramPanelGeometry.test.ts` covers `fitPlacement` with a limit (1 by default, 3, the room as the limit, a bigger diagram scaled down as before). With the component switched back the first test fails. jsdom has no layout, so the viewport sizes are stubbed; the look in a real window is ISC-1055, the owner's.
 - ISC-1053 (2026-12-04, P9.2-T19): the Windows CI job failed on the first push of the branch (run 47336069412, commit `4835916`), in one test of the whole web suite: `tests/editor/centerDiagrams.test.ts`, "is what the drawing and the overlay line up by", which reads `blocks/theme.ts` and looks for a string with `
 ` in it; the CI checkout has CRLF line ends. Reproduced here by converting the file to CRLF (the test fails), and with the test reading the source with its line ends made LF it passes with the file in CRLF. The test came with T12 and was green here because this working tree is LF. The other source-reading tests did not fail in CI.
