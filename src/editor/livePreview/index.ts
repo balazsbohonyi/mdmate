@@ -21,6 +21,7 @@ import { mathSetting, mathChanged } from '../math'
 import { livePreviewChanged } from '../mermaid'
 import { blockLayer } from './blocks'
 import { boxTheme } from './box'
+import { BreakWidget } from './htmlBreak'
 import { BulletWidget } from './bullet'
 import { CheckboxWidget } from './checkbox'
 import { PreviewWidget, RenderedWidget } from './blocks/diagramPanel'
@@ -39,6 +40,7 @@ const checkboxes = {
   done: Decoration.replace({ widget: new CheckboxWidget(true) }),
 }
 const bullet = Decoration.replace({ widget: new BulletWidget() })
+const lineBreak = Decoration.replace({ widget: new BreakWidget() })
 const copyButton = Decoration.widget({ widget: new CopyWidget(), side: -1 })
 const previewButton = Decoration.widget({ widget: new PreviewWidget(), side: -1 })
 const renderedButton = Decoration.widget({ widget: new RenderedWidget(), side: -1 })
@@ -65,6 +67,8 @@ export function decorationsFor(items: readonly PreviewItem[]): DecorationSet {
       ranges.push((item.checked ? checkboxes.done : checkboxes.open).range(item.from, item.to))
     } else if (item.type === 'bullet') {
       ranges.push(bullet.range(item.from, item.to))
+    } else if (item.type === 'break') {
+      ranges.push(lineBreak.range(item.from, item.to))
     } else if (item.type === 'swatch') {
       // A point widget before the span (side -1), so it sits outside the code and not on the caret.
       ranges.push(
@@ -112,8 +116,9 @@ export function decorationsFor(items: readonly PreviewItem[]): DecorationSet {
 export function hiddenFor(items: readonly PreviewItem[]): DecorationSet {
   const ranges: Range<Decoration>[] = []
   for (const item of items) {
-    // A bullet is one character the caret steps over, like hidden syntax.
-    if (item.type === 'hide' || item.type === 'bullet') ranges.push(hide.range(item.from, item.to))
+    // A bullet is one character the caret steps over, like hidden syntax; so is a drawn break.
+    if (item.type === 'hide' || item.type === 'bullet' || item.type === 'break')
+      ranges.push(hide.range(item.from, item.to))
   }
   return Decoration.set(ranges, true)
 }

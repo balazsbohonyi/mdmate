@@ -175,7 +175,6 @@ describe('only a pair of a listed tag is drawn, and nothing else is ever hidden 
     ['a self-closing tag', `a <span/>x b${TAIL}`],
     ['a pair with nothing between its tags', `a <b></b> b${TAIL}`],
     ['a tag with a quote left open', `a <b title="x>y</b> b${TAIL}`],
-    ['a comment', `a <!-- x --> b${TAIL}`],
   ])('leaves %s as source', (_label, doc) => {
     expect(seen(scan(doc))).toEqual([])
   })

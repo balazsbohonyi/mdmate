@@ -11,6 +11,8 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState, SelectionRange } from '@codemirror/state'
 import { languageName } from '../codeLanguages'
 import { boxLines } from './box'
+import { htmlEnabled } from '../html'
+import { readTag } from '../htmlTag'
 import { mathEnabled } from '../math'
 import { frontmatterEnd } from './frontmatter'
 import {
@@ -116,8 +118,16 @@ export interface MathItem {
   readonly tex: string
 }
 
+/** `<br>` drawn as a line break. Shown only while no selection touches the tag. */
+export interface BreakItem {
+  readonly type: 'break'
+  readonly from: number
+  readonly to: number
+}
+
 export type PreviewItem =
   | HideItem
+  | BreakItem
   | MarkItem
   | LineItem
   | CheckboxItem
@@ -163,6 +173,8 @@ export const classes = {
   htmlSmall: 'cm-md-html-small',
   htmlAbbr: 'cm-md-html-abbr',
   htmlQuote: 'cm-md-html-q',
+  /** An HTML comment: still there, and dim. */
+  htmlComment: 'cm-md-html-comment',
 } as const
 
 /** The class of a pair by its look. `code` goes through `codeMarks`, and `plain` has no class. */
@@ -252,6 +264,12 @@ function swatchOf(items: PreviewItem[], state: EditorState, span: SyntaxNode): v
   if (first.name !== 'CodeMark' || last.name !== 'CodeMark') return
   const color = hexColor(state.doc.sliceString(first.to, last.from))
   if (color !== null) items.push({ type: 'swatch', at: span.from, color })
+}
+
+/** True for `<br>`, `<br/>` and `<br />` in any case; a closing `</br>` is not a break. */
+function isBreak(text: string): boolean {
+  const tag = /^<br[\s/>]/i.test(text) ? readTag(text) : null
+  return tag !== null && tag.name === 'br' && !tag.closing
 }
 
 /**
@@ -610,11 +628,36 @@ export function scanPreview(
           return false
         }
 
+        if (name === 'Comment' || name === 'CommentBlock') {
+          // Dim, never hidden: text that cannot be seen is easy to lose.
+          if (htmlEnabled(state))
+            items.push({
+              type: 'mark',
+              from: node.from,
+              to: node.to,
+              class: classes.htmlComment,
+            })
+          return false
+        }
+
         if (name === 'HTMLTag') {
           // A pair is drawn when the first of its tags is met, whichever that is, so a pair cut by the
           // edge of the viewport still looks the same on both sides of it.
           const parent = node.node.parent
           if (parent === null) return false
+          // `<br>` is a break, not a pair: drawn on its own unless a selection touches it.
+          if (
+            htmlEnabled(state) &&
+            !touched(selection, node.from, node.to) &&
+            isBreak(doc.sliceString(node.from, node.to))
+          ) {
+            // At the end of its line the line already breaks, so a second break would be a gap: the
+            // tag is hidden instead, and the next line follows (the usual `text<br>` README line).
+            if (/^[ \t]*$/.test(doc.sliceString(node.to, doc.lineAt(node.to).to)))
+              hideLines(state, items, node.from, node.to)
+            else items.push({ type: 'break', from: node.from, to: node.to })
+            return false
+          }
           const key = `${parent.name}:${String(parent.from)}-${String(parent.to)}`
           let pairs = htmlPairs.get(key)
           if (pairs === undefined) {

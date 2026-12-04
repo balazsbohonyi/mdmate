@@ -86,6 +86,11 @@ export const previewTheme = EditorView.baseTheme({
   },
   '.cm-md-html-sub': { top: '0.35em' },
   '.cm-md-html-sup': { top: '-0.45em' },
+  // A comment stays in the text, dim, so it cannot be lost.
+  '.cm-md-html-comment, .cm-md-html-comment span': {
+    color: 'var(--syntax-comment)',
+    fontStyle: 'italic',
+  },
   '.cm-md-html-u': { textDecoration: 'underline', textUnderlineOffset: '2px' },
   '.cm-md-html-small': { fontSize: '0.85em' },
   '.cm-md-html-abbr': {
