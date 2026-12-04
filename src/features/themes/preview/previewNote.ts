@@ -5,7 +5,7 @@ import { EditorSelection } from '@codemirror/state'
  * thing the editor draws, so a color has something to land on wherever it is used. The front matter,
  * the six heading levels, bold, italic, strikethrough, a link to a file that is there and one to a
  * file that is not, inline code, fenced code in several languages, a quote, nested lists, a task
- * list, a table, a picture, a rule, a formula inline and one on its own line, and a diagram. The
+ * list, a table, a picture, a rule, a formula inline and one on its own line, a highlighted word and a key cap in HTML, and a diagram. The
  * html block holds a closing tag that closes nothing, which is the one thing in a note that reads
  * as invalid code.
  *
@@ -57,7 +57,7 @@ export const PREVIEW_NOTE = [
   '',
   '###### Windows',
   '',
-  'Install the Rust toolchain, then run `cargo install tidewatch`.',
+  'Install the Rust toolchain, then run `cargo install tidewatch`. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop it; <mark>version 0.4</mark> is the first release with offline tables.',
   '',
   '> Tides follow the moon, not the clock. Times are local to the harbor.',
   '',

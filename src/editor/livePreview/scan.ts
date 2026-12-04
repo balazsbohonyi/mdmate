@@ -29,6 +29,7 @@ import { drawsAsDiagram } from './blocks/scan'
 import { livePreviewEnabled, mermaidEnabled } from '../mermaid'
 import { codeCopy } from './codeCopy'
 import { hexColor } from './swatch'
+import { pairsOf, type HtmlPair, type HtmlStyle } from './htmlInline'
 
 /** A node of the syntax tree. `@lezer/common` is not a direct dependency, so the type comes from here. */
 type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>['resolve']>
@@ -153,7 +154,32 @@ export const classes = {
   boxLead: 'cm-md-box-lead',
   /** The line a copy button is placed on when its block has no container to hold it. */
   copyHost: 'cm-md-copy-host',
+  /** The looks of the inline HTML pairs that have none of Markdown's (`<mark>`, `<kbd>`, `<sub>` …). */
+  htmlMark: 'cm-md-html-mark',
+  htmlKbd: 'cm-md-html-kbd',
+  htmlSub: 'cm-md-html-sub',
+  htmlSup: 'cm-md-html-sup',
+  htmlUnderline: 'cm-md-html-u',
+  htmlSmall: 'cm-md-html-small',
+  htmlAbbr: 'cm-md-html-abbr',
+  htmlQuote: 'cm-md-html-q',
 } as const
+
+/** The class of a pair by its look. `code` goes through `codeMarks`, and `plain` has no class. */
+const HTML_CLASS: Readonly<Record<Exclude<HtmlStyle, 'code' | 'plain'>, string>> = {
+  strong: classes.strong,
+  emphasis: classes.emphasis,
+  strike: classes.strike,
+  underline: classes.htmlUnderline,
+  kbd: classes.htmlKbd,
+  mark: classes.htmlMark,
+  sub: classes.htmlSub,
+  sup: classes.htmlSup,
+  small: classes.htmlSmall,
+  abbr: classes.htmlAbbr,
+  quote: classes.htmlQuote,
+  link: classes.link,
+}
 
 /** Nodes that carry their own address, so a URL inside them is not a bare URL. */
 const addressed = new Set(['Link', 'Image', 'Autolink', 'LinkReference'])
@@ -226,6 +252,31 @@ function swatchOf(items: PreviewItem[], state: EditorState, span: SyntaxNode): v
   if (first.name !== 'CodeMark' || last.name !== 'CodeMark') return
   const color = hexColor(state.doc.sliceString(first.to, last.from))
   if (color !== null) items.push({ type: 'swatch', at: span.from, color })
+}
+
+/**
+ * One inline HTML pair: its look over the text between the tags, and the tags hidden unless a
+ * selection touches the pair, edges included (the rule of `**bold**`). A pair with nothing between
+ * its tags is left as source, so there is always something for the caret to land on.
+ */
+function htmlPair(
+  state: EditorState,
+  items: PreviewItem[],
+  pair: HtmlPair,
+  selection: readonly SelectionRange[],
+): void {
+  if (pair.open.to >= pair.close.from) return
+  if (pair.style === 'code') codeMarks(items, selection, pair.open.to, pair.close.from)
+  else if (pair.style !== 'plain')
+    items.push({
+      type: 'mark',
+      from: pair.open.to,
+      to: pair.close.from,
+      class: HTML_CLASS[pair.style],
+    })
+  if (touched(selection, pair.open.from, pair.close.to)) return
+  hideLines(state, items, pair.open.from, pair.open.to)
+  hideLines(state, items, pair.close.from, pair.close.to)
 }
 
 /** The first number in `[from, limit)` after a run of spaces and tabs that starts at `from`. */
@@ -387,6 +438,10 @@ export function scanPreview(
   const gaps = new Set<number>()
   /** Starts of the code lines of containers in list items, which are placed by the container. */
   const boxed = new Set<number>()
+  /** The pairs of each parent of HTML tags, by where the parent sits, read once per scan. */
+  const htmlPairs = new Map<string, HtmlPair[]>()
+  /** Starts of the opening tags whose pair is already in `items`, since two ranges may meet it. */
+  const htmlDrawn = new Set<number>()
 
   for (const { from, to } of ranges) {
     if (frontmatter !== null && plain) {
@@ -552,6 +607,28 @@ export function scanPreview(
             return false
           }
           fencedCode(state, items, node.node, { from, to })
+          return false
+        }
+
+        if (name === 'HTMLTag') {
+          // A pair is drawn when the first of its tags is met, whichever that is, so a pair cut by the
+          // edge of the viewport still looks the same on both sides of it.
+          const parent = node.node.parent
+          if (parent === null) return false
+          const key = `${parent.name}:${String(parent.from)}-${String(parent.to)}`
+          let pairs = htmlPairs.get(key)
+          if (pairs === undefined) {
+            pairs = pairsOf(state, parent)
+            htmlPairs.set(key, pairs)
+          }
+          for (const pair of pairs) {
+            const here =
+              (node.from === pair.open.from && node.to === pair.open.to) ||
+              (node.from === pair.close.from && node.to === pair.close.to)
+            if (!here || htmlDrawn.has(pair.open.from)) continue
+            htmlDrawn.add(pair.open.from)
+            htmlPair(state, items, pair, selection)
+          }
           return false
         }
 

@@ -1,6 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Extension } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
+import { htmlLinkAt } from './livePreview/htmlInline'
 
 /** A node of the syntax tree, typed without a direct `@lezer/common` dependency (as in scan.ts). */
 type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>['resolve']>
@@ -78,7 +79,7 @@ function targetOf(state: EditorState, node: SyntaxNode): string | null {
   }
 }
 
-/** The link at `pos`, if any: an inline or reference link, an autolink, or a bare URL. */
+/** The link at `pos`, if any: an inline or reference link, an autolink, a bare URL, or an HTML `<a href>`. */
 export function linkAt(state: EditorState, pos: number): LinkHit | null {
   const tree = syntaxTree(state)
   for (const side of [1, -1] as const) {
@@ -93,7 +94,8 @@ export function linkAt(state: EditorState, pos: number): LinkHit | null {
       return { from: node.from, to: node.to, href }
     }
   }
-  return null
+  // An `<a href>` pair opens as a Markdown link does.
+  return htmlLinkAt(state, pos)
 }
 
 /**

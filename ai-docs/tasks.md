@@ -225,7 +225,7 @@ Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with z
 - [x] P9.2-T19: The centring test reads the theme source with LF, so the Windows CI passes (after T18) — closes ISC-1053
 - [x] P9.2-T20: Fit the diagram to the preview panel when it is maximized (up to 3 times its natural size) and when it is restored — closes ISC-1054; ISC-1055 is the owner's
 - [x] P9.2-T21: HTML in Markdown, step 1: the `editor.html` setting, the shared tag reader and the allowlist — closes ISC-1056 to ISC-1059; ISC-1060 is the owner's
-- [ ] P9.2-T22: Inline HTML pairs (`mark kbd sub sup u ins del s strike small abbr q cite dfn samp var tt b i em strong code span a time bdo`), highlight tokens
+- [x] P9.2-T22: Inline HTML pairs (`mark kbd sub sup u ins del s strike small abbr q cite dfn samp var tt b i em strong code span a time bdo`), highlight tokens
 - [ ] P9.2-T23: HTML comments dimmed; `<br>` spike and its result
 - [ ] P9.2-T24: HTML block widget (`div p h1-h6 center img picture hr figure`, `align`, images through the image rules, links)
 - [ ] P9.2-T25: `<details>/<summary>` in one block, list-item containers, heights and caret edge cases, the Riftle README header as a fixture

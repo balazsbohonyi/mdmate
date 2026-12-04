@@ -112,6 +112,23 @@ export function isAllowedAttribute(name: string, attribute: string): boolean {
 
 export type Align = 'left' | 'center' | 'right' | 'justify'
 
+/**
+ * Where a link may point: the addresses a Markdown link opens. A relative path and a fragment have no
+ * scheme; of the rest only `http`, `https` and `mailto` are links (GitHub removes the address of the
+ * others, and the Rust link guard has the last word on what opens). The address is read as a browser
+ * reads it: tabs and line breaks are dropped wherever they are, and control characters and spaces at
+ * either end, so `java<TAB>script:` cannot pass as a path.
+ */
+export function isLinkTarget(href: string): boolean {
+  // eslint-disable-next-line no-control-regex -- the control characters are the point: a browser drops them
+  const text = href.replace(/[\t\n\r]/g, '').replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '')
+  if (text === '') return false
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(text)
+  if (scheme === null) return !text.startsWith('//')
+  const name = (scheme[1] ?? '').toLowerCase()
+  return name === 'http' || name === 'https' || name === 'mailto'
+}
+
 /** The value of an `align` attribute when it is one the editor draws, else null. */
 export function alignOf(value: string | undefined): Align | null {
   const word = value?.trim().toLowerCase()

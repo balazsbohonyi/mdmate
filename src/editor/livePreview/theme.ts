@@ -58,6 +58,42 @@ export const previewTheme = EditorView.baseTheme({
     backgroundColor: 'transparent',
     borderColor: 'transparent',
   },
+  // Inline HTML (P9.2-T22). <mark> is the highlighter pen; its text keeps the page's own color.
+  '.cm-md-html-mark': {
+    backgroundColor: 'var(--syntax-highlight)',
+    borderRadius: '2px',
+    boxDecorationBreak: 'clone',
+    padding: '0 2px',
+  },
+  // A key cap: the code look, with a heavier foot, as GitHub draws it.
+  '.cm-md-html-kbd': {
+    fontFamily: `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
+    fontSize: 'calc(var(--doc-inline-code-scale, 0.82) * 1em)',
+    color: 'var(--syntax-code)',
+    backgroundColor: 'var(--syntax-code-background)',
+    border: '1px solid var(--syntax-code-border)',
+    borderBottomWidth: '2px',
+    borderRadius: 'var(--radius)',
+    padding: '0 4px',
+    boxDecorationBreak: 'clone',
+  },
+  // Raised and lowered text must not make its line taller, so it is moved, not aligned: the box
+  // stays on the baseline, and a smaller font in the same line height cannot grow the line.
+  '.cm-md-html-sub, .cm-md-html-sup': {
+    fontSize: '0.75em',
+    position: 'relative',
+    verticalAlign: 'baseline',
+  },
+  '.cm-md-html-sub': { top: '0.35em' },
+  '.cm-md-html-sup': { top: '-0.45em' },
+  '.cm-md-html-u': { textDecoration: 'underline', textUnderlineOffset: '2px' },
+  '.cm-md-html-small': { fontSize: '0.85em' },
+  '.cm-md-html-abbr': {
+    textDecoration: 'underline dotted',
+    textUnderlineOffset: '2px',
+  },
+  '.cm-md-html-q::before': { content: '"\\201C"' },
+  '.cm-md-html-q::after': { content: '"\\201D"' },
   // The default highlight style colors and underlines the pieces of a link itself, so the span
   // sets both on its children too.
   '.cm-md-link, .cm-md-link span': {

@@ -16,7 +16,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view'
-import { htmlSetting } from '../html'
+import { htmlChanged, htmlSetting } from '../html'
 import { mathSetting, mathChanged } from '../math'
 import { livePreviewChanged } from '../mermaid'
 import { blockLayer } from './blocks'
@@ -158,7 +158,10 @@ class PreviewPlugin {
       update.viewportChanged ||
       update.selectionSet ||
       update.transactions.some((tr) =>
-        tr.effects.some((effect) => effect.is(mathChanged) || effect.is(livePreviewChanged)),
+        tr.effects.some(
+          (effect) =>
+            effect.is(mathChanged) || effect.is(htmlChanged) || effect.is(livePreviewChanged),
+        ),
       ) ||
       syntaxTree(update.startState) !== syntaxTree(update.state)
     ) {

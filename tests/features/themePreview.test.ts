@@ -13,6 +13,7 @@ import { codeLanguage } from '@/editor/codeLanguages'
 import { selectedImageOf } from '@/editor/livePreview/blocks'
 import { createFollowerState, createView } from '@/editor/create'
 import { FIND_COUNT_EVENT } from '@/editor/find'
+import { htmlSetting } from '@/editor/html'
 import { tokenHighlight } from '@/editor/highlight'
 import { changeThemeColor } from '@/features/themes/customize'
 import { loadSettings, resetSettingsState } from '@/features/settings/store'
@@ -156,7 +157,8 @@ function rules(): { selector: string; body: string }[] {
  */
 async function classesOfNote(): Promise<Set<string>> {
   const classes = new Set<string>()
-  const state = stateOf(PREVIEW_NOTE, 0)
+  // The switch is part of the state, so the note's HTML is scanned as the editor does.
+  const state = stateOf(PREVIEW_NOTE, 0, htmlSetting)
   for (const item of scanAll(state)) {
     if (item.type === 'mark' || item.type === 'line')
       for (const name of item.class.split(' ')) classes.add(name)
@@ -209,14 +211,14 @@ function tokensOf(classes: ReadonlySet<string>, prefix: string): Set<string> {
 }
 
 describe('every syntax color shows on something in the note (ISC-519)', () => {
-  it('uses all fifteen', { timeout: 20000 }, async () => {
+  it('uses all sixteen', { timeout: 20000 }, async () => {
     // The preview is mounted for its rules: the editor puts them on the page when it starts.
     await mountPreview()
     const classes = await classesOfNote()
     const names = THEME_TOKENS.filter((token) => token.name.startsWith('syntax-')).map(
       (token) => token.name,
     )
-    expect(names).toHaveLength(15)
+    expect(names).toHaveLength(16)
     const used = tokensOf(classes, 'syntax-')
     expect(names.filter((name) => !used.has(name))).toEqual([])
   })
