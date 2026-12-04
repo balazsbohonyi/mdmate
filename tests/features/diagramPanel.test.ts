@@ -9,6 +9,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, type App } from 'vue'
 import { loadEngines } from '@/editor/diagram'
+import { diagramPanelSupport } from '@/editor/livePreview/blocks/diagramPanel'
 import { redrawDiagrams } from '@/editor/mermaid'
 import DiagramPanel from '@/features/diagramPanel/DiagramPanel.vue'
 import { panelRect, restorePanelRect, setPanelRect } from '@/features/diagramPanel/rect'
@@ -23,6 +24,7 @@ import { resetSettings, settings } from '@/lib/settings'
 import { setHost } from '@/platform'
 import { createMockHost, MOCK_SETTINGS_FILE, type MockHost } from '@/platform/mock'
 import { parseJsonc } from '../helpers/jsonc'
+import { mountPreview } from '../helpers/blocks'
 import { tooltipApp } from '../helpers/tooltips'
 
 vi.setConfig({ testTimeout: 30_000 })
@@ -64,6 +66,10 @@ beforeAll(async () => {
         return this.dataset.panelHost === undefined ? 0 : size
       },
     })
+  // jsdom has no text layout, which the editor in the tests of the panel measures with.
+  const empty = { length: 0, item: () => null, [Symbol.iterator]: () => [][Symbol.iterator]() }
+  Range.prototype.getClientRects = () => empty
+  Range.prototype.getBoundingClientRect = () => new DOMRect()
   await loadEngines()
 })
 
@@ -172,6 +178,40 @@ describe('what the panel shows, and why it is open', () => {
     expect(settings.editor.mermaidLivePreview).toBe(false)
   })
 
+  it('an expanded panel shows the edits of its own diagram with the live preview off, and of no other', async () => {
+    await start('{"editor": {"mermaidLivePreview": false}}')
+    diagramPanelHost.open(FIRST, 'expand', null)
+    const entry = panelShown.value?.entry
+    // The caret goes into another diagram and edits it: the panel is none of its business.
+    diagramPanelHost.follow(SECOND, owner, true)
+    diagramPanelHost.follow(`${SECOND}\n  B->>A: ho`, owner, false)
+    expect(panelShown.value?.code).toBe(FIRST)
+    // Into the source of the diagram it shows, and typing there: the same entry, with the new text.
+    diagramPanelHost.follow(FIRST, owner, true)
+    const edited = `${FIRST}\n  B --> C`
+    diagramPanelHost.follow(edited, owner, false)
+    expect(panelShown.value).toMatchObject({ code: edited, origin: 'expand', entry })
+    // Once the caret has left, what is typed in a diagram elsewhere does not reach it.
+    diagramPanelHost.follow(null, owner, false)
+    diagramPanelHost.follow(SECOND, owner, true)
+    diagramPanelHost.follow(`${SECOND}\n  B->>A: ho`, owner, false)
+    expect(panelShown.value?.code).toBe(edited)
+    // Coming back into it takes its edits up again.
+    diagramPanelHost.follow(edited, owner, true)
+    diagramPanelHost.follow(`${edited}\n  C --> D`, owner, false)
+    expect(panelShown.value?.code).toContain('C --> D')
+  })
+
+  it('an expanded panel does not take the edits of a caret that was in another diagram when it was opened', async () => {
+    await start('{"editor": {"mermaidLivePreview": false}}')
+    diagramPanelHost.open(FIRST, 'expand', null)
+    diagramPanelHost.follow(FIRST, owner, true)
+    // Another diagram is expanded while the caret is still in the first one's source.
+    diagramPanelHost.open(SECOND, 'expand', null)
+    diagramPanelHost.follow(`${FIRST}\n  B --> C`, owner, false)
+    expect(panelShown.value?.code).toBe(SECOND)
+  })
+
   it('takes a live panel away when the setting is turned off elsewhere, and brings it back on', async () => {
     await start()
     diagramPanelHost.follow(FIRST, owner, true)
@@ -256,6 +296,57 @@ describe('the mounted panel', () => {
     })
     expect(panel()?.style.width).toBe('380px')
   })
+
+  it.each([
+    [
+      'a Sankey chart',
+      '---\nconfig:\n  sankey:\n    showValues: false\n---\nsankey\n\nAlpha,Beta,10\nAlpha,Gamma,20',
+      'Beta',
+      'Zeta',
+    ],
+    [
+      'a requirement diagram',
+      'requirementDiagram\n\n  requirement test_req {\n    id: 1\n    text: the test text.\n    risk: high\n    verifymethod: test\n  }\n',
+      'the test text.',
+      'changed words',
+    ],
+    ['a pie chart', 'pie title Pets\n  "Dogs" : 386\n  "Cats" : 85', 'Dogs', 'Wolves'],
+  ])(
+    'draws the edits typed in the source of the expanded diagram, with the live preview off: %s',
+    async (_name, code, from, to) => {
+      await start('{"editor": {"mermaidLivePreview": false}}')
+      await mountPanel()
+      const doc = `top\n\n\`\`\`mermaid\n${code}\n\`\`\`\n\nbottom\n`
+      const view = mountPreview(doc, 0, [diagramPanelSupport(diagramPanelHost)])
+      const press = (name: string): void => {
+        view.contentDOM
+          .querySelector<HTMLElement>(`[data-control="${name}"]`)
+          ?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+      }
+      try {
+        // The expand control of the drawn diagram opens the panel, and its edit-source control puts
+        // the caret in the fence: the texts the two tell the panel are the ones the panel compares.
+        await vi.waitFor(() => {
+          expect(view.contentDOM.querySelector('[data-control="expand"]')).not.toBeNull()
+        })
+        press('expand')
+        await vi.waitFor(() => {
+          expect(svgs()).toHaveLength(1)
+        })
+        expect(panelShown.value?.origin).toBe('expand')
+        press('source')
+        expect(view.state.selection.main.head).toBeGreaterThan(doc.indexOf('```mermaid'))
+        const at = view.state.doc.toString().indexOf(from)
+        view.dispatch({ changes: { from: at, to: at + from.length, insert: to } })
+        await vi.waitFor(() => {
+          expect(textOf()).toContain(to.split(' ')[0])
+        })
+        expect(panelShown.value?.origin).toBe('expand')
+      } finally {
+        view.destroy()
+      }
+    },
+  )
 
   it('shows nothing while no diagram is asked for', async () => {
     await start()

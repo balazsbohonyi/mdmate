@@ -218,6 +218,7 @@ Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with z
 - [x] P9.2-T12: Minimap diagram boxes and muted marks, centring setting, gallery fixture (after T11) — closes ISC-1027 to ISC-1033 (owner request)
 - [x] P9.2-T13: Full-width minimap boxes with corner marks, diagram font setting, Math & Mermaid group, shorter menu, Ctrl+. (after T12) — closes ISC-1034 to ISC-1042
 - [x] P9.2-T14: Taking `width=N` out of a diagram's fence resets its zoom and pan (after T13) — closes ISC-1043; ISC-1044 is the owner's
+- [x] P9.2-T15: The preview panel follows the edits of its own diagram with the live preview off (after T14) — closes ISC-1045; ISC-1046 is the owner's
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

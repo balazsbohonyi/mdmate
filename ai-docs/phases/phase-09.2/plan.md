@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T14`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T15`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -206,6 +206,16 @@
 **Out:** a reset when the width is changed by hand; the preview panel, which has its own view.
 
 **Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1043 closes on the test, ISC-1044 is the owner's.
+
+## P9.2-T15: The panel follows its own diagram with the live preview off
+
+**Why:** the owner found that the preview panel did not show edits typed in the source of a Sankey and a requirement diagram.
+
+**The change:** with the live preview off, a panel opened by the expand control followed nothing. `store.ts` now tracks the view whose caret is in the source of the diagram the panel shows (`followExpanded`) and takes that diagram's edits into the same entry. It still does not follow the caret to other diagrams with the setting off.
+
+**Out:** a setting to make an expanded panel follow the caret; the two sizes of the panel (T16).
+
+**Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1045 closes on the tests, ISC-1046 is the owner's.
 
 ## Checks for the phase
 
