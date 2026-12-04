@@ -147,6 +147,16 @@ describe('where the diagram is in the panel (ISC-1001)', () => {
     expect(small.scale).toBe(1)
   })
 
+  it('fits larger than the natural size only when told how much larger is allowed (ISC-1054)', () => {
+    const room = { width: 1200, height: 900 }
+    expect(fitPlacement(room, content).scale).toBe(1)
+    expect(fitPlacement(room, content, 3)).toEqual({ scale: 3, x: 0, y: 150 })
+    // The room is the limit when it is smaller than that: the width of 800 gives 2.
+    expect(fitPlacement({ width: 800, height: 900 }, content, 3).scale).toBe(2)
+    // And a diagram bigger than the room is scaled down as before.
+    expect(fitPlacement(viewport, { width: 400, height: 600 }, 3).scale).toBe(0.5)
+  })
+
   it('fits a diagram taller than the panel by scaling it down to be seen whole', () => {
     const tall = fitPlacement(viewport, { width: 400, height: 600 })
     expect(tall.scale).toBe(0.5)

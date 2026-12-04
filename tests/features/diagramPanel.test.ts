@@ -33,6 +33,8 @@ const FIRST = 'flowchart LR\n  A[One] --> B[Two]'
 const SECOND = 'sequenceDiagram\n  A->>B: hi'
 const BROKEN = 'definitely not a diagram'
 const VIEW = { width: 400, height: 300 }
+/** The size the stubbed viewport reports; a test changes it to give the panel more room. */
+const view = { size: VIEW }
 const DRAWN = { width: 400, height: 200 }
 
 const owner = {}
@@ -53,17 +55,17 @@ const fileObject = (): unknown => {
 
 beforeAll(async () => {
   // jsdom has no layout: the viewport is 400 by 300 and a drawing 400 by 200.
-  for (const [name, size] of [
-    ['clientWidth', VIEW.width],
-    ['clientHeight', VIEW.height],
-    ['offsetWidth', DRAWN.width],
-    ['offsetHeight', DRAWN.height],
-  ] as const)
+  for (const name of ['clientWidth', 'clientHeight', 'offsetWidth', 'offsetHeight'] as const)
     Object.defineProperty(HTMLElement.prototype, name, {
       configurable: true,
       get(this: HTMLElement) {
-        if (name.startsWith('client')) return this.dataset.panelViewport === undefined ? 0 : size
-        return this.dataset.panelHost === undefined ? 0 : size
+        const wide = name.endsWith('Width')
+        if (name.startsWith('client')) {
+          if (this.dataset.panelViewport === undefined) return 0
+          return wide ? view.size.width : view.size.height
+        }
+        if (this.dataset.panelHost === undefined) return 0
+        return wide ? DRAWN.width : DRAWN.height
       },
     })
   // jsdom has no text layout, which the editor in the tests of the panel measures with.
@@ -92,6 +94,7 @@ afterEach(() => {
   closePanel()
   resetDiagramPanel()
   setHost(undefined)
+  view.size = VIEW
 })
 
 describe('what the panel shows, and why it is open', () => {
@@ -713,6 +716,58 @@ describe('the mounted panel', () => {
     expect(panel()?.style.width).toBe('380px')
     expect(panel()?.style.height).toBe('280px')
     expect(panelRect.value).toBeNull()
+  })
+
+  it('fits the diagram again to the room it has on maximize and on restore, larger than its natural size only in the whole window (ISC-1054)', async () => {
+    await start()
+    await openOn(FIRST)
+    const button = (name: string): HTMLButtonElement => {
+      const found = root.querySelector<HTMLButtonElement>(`[data-panel-zoom-${name}]`)
+      if (found === null) throw new Error(`no ${name} button`)
+      return found
+    }
+    const maximize = async (): Promise<void> => {
+      root
+        .querySelector<HTMLElement>('[data-panel-maximize]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await nextTick()
+      await nextTick()
+    }
+    const read = (): { x: number; y: number; scale: number } => {
+      // jsdom writes a y of 0 out as nothing: translate(100px).
+      const match = /translate\(([-\d.e]+)px(?:, ([-\d.e]+)px)?\) scale\(([-\d.e]+)\)/.exec(
+        frontHost().style.transform,
+      )
+      return { x: Number(match?.[1]), y: Number(match?.[2] ?? 0), scale: Number(match?.[3]) }
+    }
+    await nextTick()
+    // In its own size a diagram that fits is at its natural size, and zoomed in it is not fitted.
+    button('in').click()
+    await nextTick()
+    expect(read().scale).toBeCloseTo(1.25, 6)
+    // The whole window is 800 by 300 here (jsdom has no layout): the 400 by 200 drawing is fitted to the
+    // height, 1.5 times its natural size, in the middle, and the zoom made before is gone.
+    view.size = { width: 800, height: 300 }
+    await maximize()
+    expect(read()).toEqual({ x: 100, y: 0, scale: 1.5 })
+    expect(button('reset').disabled).toBe(true)
+    // A bigger window still does not make it larger than three times its natural size.
+    // (jsdom has no resize observer, so a zoom step is what makes the panel measure again.)
+    view.size = { width: 2000, height: 1500 }
+    button('in').click()
+    await nextTick()
+    button('reset').click()
+    await nextTick()
+    expect(read().scale).toBe(3)
+    // Zoomed in the whole window, restoring fits it again, at its natural size in the panel's own one.
+    button('in').click()
+    await nextTick()
+    expect(read().scale).toBeGreaterThan(3)
+    view.size = VIEW
+    await maximize()
+    expect(read()).toEqual({ x: 0, y: 50, scale: 1 })
+    expect(button('reset').disabled).toBe(true)
+    expect(root.querySelector('[data-panel-maximize]')?.getAttribute('data-sizing')).toBe('free')
   })
 
   it('keeps the size and the zoom it was given when the caret enters the source of the diagram it shows', async () => {

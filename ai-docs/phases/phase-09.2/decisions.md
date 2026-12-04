@@ -294,3 +294,9 @@ Against Pele: its layout is its own, so diagrams differ from GitHub's. Its mindm
 
 - **Owner request (2026-12-04), with a screenshot:** with the live preview off the two remaining buttons of a Mermaid source stand next to each other.
 - **How:** the buttons are placed from the right edge, one fixed step each, so the show-rendered button's offset depends on whether a preview button follows it. A `:has(+ .cm-md-preview)` rule gives the two-step offset, and the plain rule the one-step one; no widget needs to know the setting.
+
+## P9.2-T20: Fit the diagram on maximize and on restore
+
+- **Owner request (2026-12-04):** maximizing fits the diagram into the panel, so a small diagram is seen larger, and restoring fits it again, so a zoom made in the whole window is not carried into the small one.
+- **Revises D19 ("never scaled up") for the maximized panel:** the fit there may enlarge up to three times the natural size. Three is my choice: a one-box diagram would otherwise fill the window. The panel's own size keeps D19. In the maximized panel the fitted scale follows the diagram's size, so a diagram that grows while it is typed changes scale on the redraw after the last key; holding the scale from the time of maximizing until Restore or Reset is the option if that is unwanted.
+- **Not asked, done with it:** the fit button and the zoom limits follow the same fit in both sizes, since they are relative to it.

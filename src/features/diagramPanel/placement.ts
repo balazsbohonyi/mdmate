@@ -1,7 +1,7 @@
 /**
  * Where the drawing lies in the panel's viewport, and how it zooms and pans (P9.2-T9). The drawing is a
  * layer of `content` size, scaled by `scale` and moved by (`x`, `y`) in the viewport's pixels, from its
- * top-left corner. Its fitted placement is the natural size, never scaled up (D19), and scaled down only
+ * top-left corner. Its fitted placement is the natural size, not scaled up (D19) unless the maximized panel allows it, and scaled down only
  * as far as a diagram taller than the viewport needs to be seen whole; it sits in the middle. The limits
  * and the wheel's strength are those of the diagram in the page (`diagramZoom.ts`).
  */
@@ -20,9 +20,13 @@ export interface Placement {
   readonly y: number
 }
 
-/** The natural size, or the largest that shows the whole drawing, in the middle of the viewport. */
-export function fitPlacement(viewport: Size, content: Size): Placement {
-  const scale = Math.min(1, viewport.width / content.width, viewport.height / content.height)
+/**
+ * The largest size that shows the whole drawing, in the middle of the viewport, but no larger than `largest`
+ * times its natural size: 1 (the default) never scales it up, and the maximized panel passes more, so a
+ * small diagram fills the room it was given.
+ */
+export function fitPlacement(viewport: Size, content: Size, largest = 1): Placement {
+  const scale = Math.min(largest, viewport.width / content.width, viewport.height / content.height)
   return {
     scale,
     x: (viewport.width - content.width * scale) / 2,

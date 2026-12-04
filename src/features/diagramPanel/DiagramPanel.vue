@@ -63,6 +63,8 @@ const gesture = ref<'move' | 'resize' | 'pan' | null>(null)
  * header switch between the two.
  */
 const sizing = ref<'free' | 'full'>('free')
+/** How much larger than its natural size the maximized panel may draw a diagram that fits with room to spare. */
+const FULL_LARGEST = 3
 /** What the zoom buttons can still do: they follow the placement. */
 const zoomState = ref({ canIn: false, canOut: false, fitted: true })
 
@@ -160,11 +162,16 @@ function sizes(): Sizes | null {
   }
 }
 
+/** The fitted placement: the natural size, or in the maximized panel up to `FULL_LARGEST` times it. */
+function fitOf(found: Sizes): Placement {
+  return fitPlacement(found.viewport, found.content, sizing.value === 'full' ? FULL_LARGEST : 1)
+}
+
 /** Puts the drawing where its placement says, after the viewport or the drawing changed size. */
 function layout(): void {
   const found = sizes()
   if (found === null) return
-  const fit = fitPlacement(found.viewport, found.content)
+  const fit = fitOf(found)
   let now = fit
   if (placement !== null) {
     now = clampPlacement(placement, found.viewport, found.content, fit)
@@ -185,7 +192,7 @@ function layout(): void {
 function change(make: (now: Placement, found: Sizes, fit: Placement) => Placement): void {
   const found = sizes()
   if (found === null) return
-  const fit = fitPlacement(found.viewport, found.content)
+  const fit = fitOf(found)
   placement = make(placement ?? fit, found, fit)
   layout()
 }
@@ -286,11 +293,11 @@ function startResize(edge: PanelEdge, event: MouseEvent): void {
 function startPan(event: MouseEvent): void {
   const found = sizes()
   if (found === null) return
-  const start = placement ?? fitPlacement(found.viewport, found.content)
+  const start = placement ?? fitOf(found)
   drag('pan', event, (dx, dy) => {
     const now = sizes()
     if (now === null) return
-    const fit = fitPlacement(now.viewport, now.content)
+    const fit = fitOf(now)
     placement = panPlacement(start, dx, dy, now.viewport, now.content, fit)
     layout()
   })
@@ -304,15 +311,19 @@ function resetView(): void {
 /**
  * The maximize button, or a double click on the header: from the panel's own size and place to the whole
  * window, and from the whole window back to the own one. The full size is not saved, so the own size
- * stays what was dragged, and the panel does not open that large again.
+ * stays what was dragged, and the panel does not open that large again. Either way the diagram is fitted
+ * again to the room it now has (a zoom made in the other size does not fit this one): in the whole window
+ * a small diagram is drawn larger than its natural size, in the own size it is not.
  */
 function toggleMaximized(): void {
   if (sizing.value === 'full') {
     place(shown.value?.owner ?? null)
-    return
+  } else {
+    rect.value = fullRect()
+    sizing.value = 'full'
   }
-  rect.value = fullRect()
-  sizing.value = 'full'
+  placement = null
+  void nextTick(layout)
 }
 
 /** The window got smaller: the panel stays inside it. */

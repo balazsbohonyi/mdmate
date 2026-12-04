@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T19`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T20`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -253,6 +253,14 @@
 **The change:** the test makes the line ends LF after reading. No source changed.
 
 **Done when:** the Windows CI job is green.
+
+## P9.2-T20: Fit the diagram on maximize and on restore
+
+**Why:** a diagram is mostly smaller than the whole window, and a zoom made in one size does not suit the other (owner).
+
+**The change:** `toggleMaximized` forgets the zoom and fits again after the size changes; the fit in the maximized panel may enlarge a diagram up to three times its natural size (`fitPlacement` takes the limit; `DiagramPanel.vue` passes it).
+
+**Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1054 closes on the tests, ISC-1055 is the owner's.
 
 ## Checks for the phase
 
