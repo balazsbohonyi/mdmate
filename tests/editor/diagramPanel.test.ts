@@ -295,6 +295,30 @@ describe('the show-rendered button of a Mermaid source (ISC-1021)', () => {
     expect(buttons(view)).toHaveLength(1)
   })
 
+  it('moves over next to the copy button when there is no preview button, so no gap is left', () => {
+    const view = mount(doc, inFirst)
+    // jsdom has no layout and does not compute `calc`, so the rules the page gets are read from the style sheet.
+    const rules = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .map((rule) => rule.cssText.replace(/\s+/g, ' '))
+    const rightOf = (selector: string): string | undefined =>
+      rules.find((text) => text.includes(`${selector} {`))?.match(/right: ([^;}]+)/)?.[1]
+    // Alone, the show-rendered button is one step from copy; with a preview button right after it, two.
+    expect(rightOf('.cm-md-rendered')).toBe('calc(0.5em + 26px)')
+    expect(rightOf('.cm-md-rendered:has(+ .cm-md-preview)')).toBe('calc(0.5em + 52px)')
+    expect(rightOf('.cm-md-preview')).toBe('calc(0.5em + 26px)')
+    // In the page the buttons stand side by side in this order, and the preview one goes with the setting.
+    expect(
+      view.contentDOM.querySelector('.cm-md-rendered + .cm-md-preview + .cm-md-copy'),
+    ).not.toBeNull()
+    settings.editor.mermaidLivePreview = false
+    refreshLivePreview()
+    expect(view.contentDOM.querySelector('.cm-md-preview')).toBeNull()
+    expect(view.contentDOM.querySelector('.cm-md-rendered + .cm-md-copy')).not.toBeNull()
+    settings.editor.mermaidLivePreview = true
+    refreshLivePreview()
+  })
+
   it('moves the caret out of the source and shows the diagram, selected', () => {
     const view = mount(doc, inFirst)
     const button = buttons(view)[0]

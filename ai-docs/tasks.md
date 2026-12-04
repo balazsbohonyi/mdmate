@@ -221,6 +221,7 @@ Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with z
 - [x] P9.2-T15: The preview panel follows the edits of its own diagram with the live preview off (after T14) — closes ISC-1045; ISC-1046 is the owner's
 - [x] P9.2-T16: The preview panel has two sizes, the whole window and its own, with a maximize button (after T15) — closes ISC-1047; ISC-1048 is the owner's
 - [x] P9.2-T17: The live preview setting is changed only from the settings; the preview button shows with it on; closing the panel only closes it (after T16) — closes ISC-1049; ISC-1050 is the owner's
+- [x] P9.2-T18: With the live preview off the show-rendered button moves next to the copy button (after T17) — closes ISC-1051; ISC-1052 is the owner's
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

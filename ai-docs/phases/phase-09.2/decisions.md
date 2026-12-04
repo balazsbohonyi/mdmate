@@ -289,3 +289,8 @@ Against Pele: its layout is its own, so diagrams differ from GitHub's. Its mindm
 - **Preview button with the setting off:** not drawn. A panel asked for that way anyway (not possible in the UI) is an expanded one, which follows its own diagram only.
 - **Replaces** the T9 rules that closing a live panel writes false and the preview button writes true (ISC-1002). No new UI in the header: the owner chose neither a toggle nor a label.
 - **Same entry:** when the caret enters the source of the diagram the panel already shows (expand, maximize or zoom, then edit source), the panel goes live on the same entry, so the size and the zoom the owner gave it are not lost.
+
+## P9.2-T18: No gap where the preview button was
+
+- **Owner request (2026-12-04), with a screenshot:** with the live preview off the two remaining buttons of a Mermaid source stand next to each other.
+- **How:** the buttons are placed from the right edge, one fixed step each, so the show-rendered button's offset depends on whether a preview button follows it. A `:has(+ .cm-md-preview)` rule gives the two-step offset, and the plain rule the one-step one; no widget needs to know the setting.
