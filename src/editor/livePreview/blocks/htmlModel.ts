@@ -56,9 +56,6 @@ export type HtmlNode =
 
 /** Tags of structures this version does not draw: a block holding one stays source. */
 const NOT_DRAWN: ReadonlySet<string> = new Set([
-  // Folding is the next task (T25): until then a block with one stays source.
-  'details',
-  'summary',
   'table',
   'thead',
   'tbody',

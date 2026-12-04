@@ -228,7 +228,7 @@ Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with z
 - [x] P9.2-T22: Inline HTML pairs (`mark kbd sub sup u ins del s strike small abbr q cite dfn samp var tt b i em strong code span a time bdo`), highlight tokens
 - [x] P9.2-T23: HTML comments dimmed; `<br>` spike and its result
 - [x] P9.2-T24: HTML block widget (`div p h1-h6 center img picture hr figure`, `align`, images through the image rules, links)
-- [ ] P9.2-T25: `<details>/<summary>` in one block, list-item containers, heights and caret edge cases, the Riftle README header as a fixture
+- [x] P9.2-T25: `<details>/<summary>` in one block, list-item containers, heights and caret edge cases, the Riftle README header as a fixture
 - [ ] P9.2-T26: Documents (architecture, decisions, ISA vision) for HTML
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))

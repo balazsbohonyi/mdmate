@@ -178,6 +178,12 @@ export interface HtmlBlockItem {
   readonly nodes: readonly HtmlNode[]
   /** The block's own text, which is what makes two widgets for it the same widget. */
   readonly source: string
+  /** The whitespace before the first line, for a block in a list item (as for a table). */
+  readonly indent: string
+  /** The second copy of its list item's own indentation, drawn before `indent`. */
+  readonly shift: string
+  /** True when a list ends with this block and other content follows directly. */
+  readonly listEnd: boolean
 }
 
 export type BlockItem =
@@ -597,17 +603,29 @@ function loadableAddress(state: EditorState, address: string): string | null {
 }
 
 /** The block widget for the HTML block `[from, to)`, or null when HTML is off or it stays source. */
-function htmlBlockItem(state: EditorState, from: number, to: number): HtmlBlockItem | null {
+function htmlBlockItem(state: EditorState, node: SyntaxNode, nested = false): HtmlBlockItem | null {
   if (!htmlEnabled(state)) return null
   const doc = state.doc
-  const start = doc.lineAt(from).from
-  const end = doc.lineAt(to).to
-  // A block that starts after other text on its line would lose that text.
-  if (doc.sliceString(start, from).trim() !== '') return null
+  const start = doc.lineAt(node.from).from
+  const end = doc.lineAt(node.to).to
+  // A block that starts after other text on its line would lose that text: after a list marker, say.
+  const typed = doc.sliceString(start, node.from)
+  if (typed.trim() !== '') return null
   const source = doc.sliceString(start, end)
   const nodes = buildHtmlModel(source, (address) => loadableAddress(state, address))
   if (nodes === null) return null
-  return { kind: 'html', from: start, to: end, nodes, source }
+  const item = nested ? itemOf(node.parent) : null
+  const list = nested ? outermostList(node) : null
+  return {
+    kind: 'html',
+    from: start,
+    to: end,
+    nodes,
+    source,
+    indent: nested ? typed : '',
+    shift: item === null ? '' : itemShift(doc, item).text,
+    listEnd: list !== null && gapLine(doc, list) === doc.lineAt(end).number,
+  }
 }
 
 interface ImageParts {
@@ -731,6 +749,11 @@ export function scanBlocks(
             const item = mermaidItem(state, node.node, true)
             if (item !== null) items.push(item)
           }
+          if (node.name === 'HTMLBlock' && !seen.has(node.from)) {
+            seen.add(node.from)
+            const item = htmlBlockItem(state, node.node, true)
+            if (item !== null) items.push(item)
+          }
           return false
         }
         if (node.name === 'BulletList' || node.name === 'OrderedList') return
@@ -758,7 +781,7 @@ export function scanBlocks(
             const images = leadingImgTags(state, node.from, node.to)
             if (images.length > 0) items.push(...images)
             else {
-              const item = htmlBlockItem(state, node.from, node.to)
+              const item = htmlBlockItem(state, node.node)
               if (item !== null) items.push(item)
             }
           }

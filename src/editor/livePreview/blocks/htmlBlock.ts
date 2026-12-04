@@ -10,7 +10,7 @@ import { isFollowGesture, linkFollower } from '../../links'
 import { freshImageSrc, imageSizeOf, rememberImageSize, rememberLoadedPicture } from './image'
 import type { HtmlNode, HtmlPicture } from './htmlModel'
 import type { HtmlBlockItem } from './scan'
-import { BlockWidget, keepLine, lineItWouldMove, shownSize } from './widgets'
+import { BlockWidget, keepLine, LIST_GAP_EXTRA, lineItWouldMove, shownSize } from './widgets'
 
 /** The height one line of text is guessed at, in px, and the height a picture is guessed at. */
 const LINE_GUESS = 26
@@ -61,6 +61,9 @@ function elementFor(tag: string): HTMLElement {
     case 'div':
     case 'center':
       return document.createElement('div')
+    case 'details':
+    case 'summary':
+      return document.createElement(tag)
     default:
       return document.createElement('span')
   }
@@ -94,10 +97,17 @@ export class HtmlBlockWidget extends BlockWidget {
   /** Where each picture loads from. The text can stay the same while these change (the folder moved). */
   readonly #pictures: string
 
+  /** The whitespace a block in a list item starts after: the item's indentation, then what is typed. */
+  readonly indent: string
+  /** True when a list ends with this block and other content follows directly. */
+  readonly listEnd: boolean
+
   constructor(item: HtmlBlockItem) {
     super()
     this.nodes = item.nodes
     this.source = item.source
+    this.indent = item.shift + item.indent
+    this.listEnd = item.listEnd
     this.#pictures = JSON.stringify(pictureSources(item.nodes))
   }
 
@@ -105,22 +115,58 @@ export class HtmlBlockWidget extends BlockWidget {
     return (
       other instanceof HtmlBlockWidget &&
       other.source === this.source &&
+      other.indent === this.indent &&
+      other.listEnd === this.listEnd &&
       other.#pictures === this.#pictures
     )
   }
 
   override get estimatedHeight(): number {
-    const lines = this.source.split('\n').length
-    return lines * LINE_GUESS + countPictures(this.nodes) * PICTURE_GUESS
+    // A closed fold shows its title line only, so its body is not counted.
+    const shown = this.source.replace(
+      /<details(?![^>]*\bopen\b)[^>]*>[\s\S]*?<\/details>/gi,
+      '<details>\n',
+    )
+    const lines = shown.split('\n').length
+    const gap = this.listEnd ? LIST_GAP_EXTRA : 0
+    return lines * LINE_GUESS + countPictures(this.nodes) * PICTURE_GUESS + gap
   }
 
   override toDOM(view: EditorView): HTMLElement {
-    const shell = document.createElement('div')
-    shell.className = 'cm-md-html-block'
-    this.#build(shell, this.nodes, view, shell)
+    const content = document.createElement('div')
+    content.className = 'cm-md-html-block'
+    // What the editor holds: the content itself, or for a block in a list item a row of an invisible
+    // stand-in for the typed whitespace (as wide as the text it replaces) and the content.
+    let shell = content
+    if (this.indent !== '') {
+      shell = document.createElement('div')
+      shell.className = 'cm-md-table-indented'
+      const gap = document.createElement('span')
+      gap.className = 'cm-md-table-indent'
+      gap.textContent = this.indent
+      shell.append(gap, content)
+    }
+    if (this.listEnd) shell.classList.add('cm-md-list-end')
+    this.#build(content, this.nodes, view, shell)
+    // A fold opening or closing changes the block's height: have it measured.
+    content.addEventListener(
+      'toggle',
+      () => {
+        view.requestMeasure()
+      },
+      true,
+    )
     shell.addEventListener('mousedown', (event) => {
       if (event.button !== 0) return
       const target = event.target instanceof Element ? event.target : null
+      // A press on a fold's summary opens or closes it; the caret stays where it was.
+      // The browser opens the fold on the click that follows; the press itself must not take the focus
+      // from the editor (a summary is focusable), or typing after opening a fold would go nowhere.
+      if (target?.closest('summary') && !target.closest('[data-href]')) {
+        event.preventDefault()
+        view.focus()
+        return
+      }
       // Where the widget is now: its DOM can outlive edits that moved the block.
       const start = view.posAtDOM(shell)
       const link = target?.closest<HTMLElement>('[data-href]')
@@ -165,7 +211,8 @@ export class HtmlBlockWidget extends BlockWidget {
           const heading = /^h[1-6]$/.test(node.tag)
           if (heading) element.className = `cm-md-h cm-md-h${node.tag.slice(1)}`
           else {
-            const look = INLINE_CLASS[node.tag]
+            // A link whose address a Markdown link would not open is plain text, as in a paragraph.
+            const look = node.tag === 'a' && node.href === null ? undefined : INLINE_CLASS[node.tag]
             if (look !== undefined) element.className = look
             else element.classList.add(`cm-md-html-${node.tag}`)
           }
@@ -173,6 +220,7 @@ export class HtmlBlockWidget extends BlockWidget {
           // An address is data on the element, never an `href`: nothing here can be navigated by the page.
           if (node.href !== null) element.dataset.href = node.href
           if (node.title !== null) element.dataset.hint = node.title
+          if (node.open && element instanceof HTMLDetailsElement) element.open = true
           this.#build(element, node.children, view, shell)
           parent.append(element)
           break

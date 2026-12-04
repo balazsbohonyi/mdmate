@@ -173,7 +173,6 @@ describe('what stays source (ISC-1075)', () => {
       '<div><ul><li>x</li></ul></div>',
       '<div><blockquote>x</blockquote></div>',
       '<div><pre>x</pre></div>',
-      '<div><details><summary>s</summary>x</details></div>',
     ])
       expect(model(html)).toBeNull()
   })
@@ -407,5 +406,101 @@ describe('the switch (ISC-1079)', () => {
     for (const view of [a, b]) {
       expect(view.contentDOM.querySelector('.cm-md-html-block')).not.toBeNull()
     }
+  })
+})
+
+describe('a fold draws as a native details element (ISC-1081)', () => {
+  const FOLD = '<details>\n<summary>Title</summary>\nBody with <b>bold</b>.\n</details>'
+
+  it('reads details and summary, and the open flag', () => {
+    const nodes = model(FOLD)
+    expect(nodes?.[0]).toMatchObject({ tag: 'details', open: false })
+    expect(model('<details open><summary>t</summary>x</details>')?.[0]).toMatchObject({
+      open: true,
+    })
+  })
+
+  it('draws a closed fold, and an open one, from one block each', () => {
+    const view = mount(`${FOLD}\n\n<details open>\n<summary>Open</summary>\nx\n</details>\n\nend`)
+    const folds = Array.from(view.contentDOM.querySelectorAll('details'))
+    expect(folds.map((fold) => fold.open)).toEqual([false, true])
+    expect(folds[0]?.querySelector('summary')?.textContent).toBe('Title')
+  })
+
+  it('leaves a fold with its body after a blank line as source', () => {
+    const doc = '<details>\n<summary>Split</summary>\n\nBody.\n\n</details>\n\nend'
+    expect(items(doc).filter((item) => item.kind === 'html')).toEqual([])
+  })
+
+  it('keeps the focus in the editor and the caret where it was on a press on its title', () => {
+    const doc = `${FOLD}\n\nend`
+    const view = mount(doc)
+    const caret = view.state.selection.main.head
+    const summary = view.contentDOM.querySelector('summary')
+    expect(summary).not.toBeNull()
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    summary?.dispatchEvent(press)
+    // Not prevented, the browser would move the focus to the summary, and typing would go nowhere.
+    expect(press.defaultPrevented).toBe(true)
+    expect(view.state.selection.main.head).toBe(caret)
+    expect(view.contentDOM.querySelector('details')).not.toBeNull()
+  })
+
+  it('keeps a fold open while the text elsewhere is edited', () => {
+    const doc = `${FOLD}\n\nend`
+    const view = mount(doc)
+    const fold = view.contentDOM.querySelector('details')
+    if (fold === null) throw new Error('no fold')
+    fold.open = true
+    view.dispatch({ changes: { from: doc.length, insert: ' more' } })
+    expect(view.contentDOM.querySelector('details')).toBe(fold)
+    expect(fold.open).toBe(true)
+  })
+})
+
+describe('a block in a list item keeps the item indent (ISC-1082)', () => {
+  const doc =
+    '- First\n\n  <div align="center">\n    <p>Under the item.</p>\n  </div>\n\n- Second\n\nend'
+
+  it('draws one item with the indent, away from the caret', () => {
+    const html = items(doc, doc.length).filter((item) => item.kind === 'html')
+    expect(html).toHaveLength(1)
+    expect(html[0]?.kind === 'html' && html[0].indent + html[0].shift).not.toBe('')
+  })
+
+  it('is drawn after an invisible copy of the indent, and gives way to its source', () => {
+    const view = mount(doc)
+    const shell = view.contentDOM.querySelector('.cm-md-table-indented')
+    expect(
+      shell?.querySelector(':scope > .cm-md-table-indent')?.textContent?.length,
+    ).toBeGreaterThan(0)
+    expect(shell?.querySelector(':scope > .cm-md-html-block p')?.textContent).toBe(
+      'Under the item.',
+    )
+  })
+
+  it('does not take a block that starts after the list marker', () => {
+    expect(items('- <div>x</div>\n\nend').filter((item) => item.kind === 'html')).toEqual([])
+  })
+})
+
+describe('a vertical step does not jump over an HTML block (ISC-1084)', () => {
+  const doc = 'above\n\n<div align="center">\n<p>x</p>\n</div>\n\nbelow'
+  const start = doc.indexOf('<div')
+  const end = doc.indexOf('</div>') + '</div>'.length
+  const select = { userEvent: 'select' } as const
+
+  it('sends a step down onto the first line of the block, which shows its source', () => {
+    const state = blockStateOf(doc, start - 1, htmlSetting)
+    expect(drawn(state)).toEqual([`html ${String(start)}-${String(end)}`])
+    const stepped = state.update({ selection: { anchor: end + 1 }, ...select }).state
+    expect(stepped.selection.main.head).toBe(start)
+    expect(drawn(stepped)).toEqual([])
+  })
+
+  it('sends a step up onto the last line of the block', () => {
+    const state = blockStateOf(doc, end + 1, htmlSetting)
+    const stepped = state.update({ selection: { anchor: start - 1 }, ...select }).state
+    expect(stepped.selection.main.head).toBe(end)
   })
 })
