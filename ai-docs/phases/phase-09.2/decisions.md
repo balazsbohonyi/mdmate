@@ -281,3 +281,11 @@ Against Pele: its layout is its own, so diagrams differ from GitHub's. Its mindm
 - **Owner request (2026-12-04):** only two sizes, the whole window and the one the owner resized the panel to; the header double click and a new button before the close button both toggle them. The small first size is no longer a state of its own: it is the own size until the first drag, and the saved one after. This revises the T9 round 3 toggle (ISC-1015).
 - **Own size kept:** going to the whole window saves nothing and going back reads the saved rect, or the first place, so a resize is never lost by a maximize.
 - **The button looks like the window's:** `Square` and `Copy` icons at 12 px and stroke 1.5, labels Maximize and Restore, as `TitleBarControls.vue`.
+
+## P9.2-T17: One clear model for the live preview setting
+
+- **Owner request (2026-12-04):** the setting is controlled only from the settings. With it on, the preview button shows and the panel opens by itself in syntax mode. Closing the panel does not touch it. Expand stays always. Edits typed in the source of an expanded panel's diagram show in the panel with the setting off.
+- **Closed by hand (my call):** the panel stays closed while the caret stays in that diagram (a key would otherwise open it at once), and opens at the next entering: another diagram, or out and back in. The preview button opens it at any time.
+- **Preview button with the setting off:** not drawn. A panel asked for that way anyway (not possible in the UI) is an expanded one, which follows its own diagram only.
+- **Replaces** the T9 rules that closing a live panel writes false and the preview button writes true (ISC-1002). No new UI in the header: the owner chose neither a toggle nor a label.
+- **Same entry:** when the caret enters the source of the diagram the panel already shows (expand, maximize or zoom, then edit source), the panel goes live on the same entry, so the size and the zoom the owner gave it are not lost.

@@ -16,6 +16,20 @@ export const mermaidEnabled = mermaidSwitch.enabled
 /** The switch and the tracking that keeps it current. */
 export const mermaidSetting = mermaidSwitch.extension
 
+const livePreviewSwitch = createViewSwitch(() => settings.editor.mermaidLivePreview)
+
+/** Says whether the live preview is on: with it the preview button of a diagram's source is drawn. */
+export const livePreviewChanged = livePreviewSwitch.changed
+
+/** Whether `state` has the live preview on. False for a state without the layer. */
+export const livePreviewEnabled = livePreviewSwitch.enabled
+
+/** The live preview switch and the tracking that keeps it current. */
+export const livePreviewSetting = livePreviewSwitch.extension
+
+/** Gives every view a transaction that carries the live preview setting as it is now. */
+export const refreshLivePreview = livePreviewSwitch.refresh
+
 /** Gives every view a transaction that carries the setting as it is now. */
 export const refreshMermaid = mermaidSwitch.refresh
 

@@ -289,7 +289,7 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     group: 'Math & Mermaid',
     label: 'Mermaid live preview',
     description:
-      'Show the diagram in a floating panel while the caret is in the source of a ```mermaid code block, and redraw it as you type.',
+      'Open the diagram in a floating panel when the caret enters the source of a ```mermaid code block, follow the caret from diagram to diagram, and redraw as you type. Shows the Preview button on the source. Closing the panel does not turn this off, and the Expand button of a drawn diagram opens the panel whatever this is.',
     control: { kind: 'switch' },
   },
   {

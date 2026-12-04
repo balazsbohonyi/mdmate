@@ -17,6 +17,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { mathSetting, mathChanged } from '../math'
+import { livePreviewChanged } from '../mermaid'
 import { blockLayer } from './blocks'
 import { boxTheme } from './box'
 import { BulletWidget } from './bullet'
@@ -155,7 +156,9 @@ class PreviewPlugin {
       update.docChanged ||
       update.viewportChanged ||
       update.selectionSet ||
-      update.transactions.some((tr) => tr.effects.some((effect) => effect.is(mathChanged))) ||
+      update.transactions.some((tr) =>
+        tr.effects.some((effect) => effect.is(mathChanged) || effect.is(livePreviewChanged)),
+      ) ||
       syntaxTree(update.startState) !== syntaxTree(update.state)
     ) {
       this.build(update.view)

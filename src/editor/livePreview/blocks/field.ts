@@ -29,7 +29,7 @@ import {
 } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
 import { mathChanged, mathSetting } from '../../math'
-import { mermaidChanged, mermaidSetting } from '../../mermaid'
+import { livePreviewSetting, mermaidChanged, mermaidSetting } from '../../mermaid'
 import { MermaidWidget } from './diagramWidget'
 import { imageRefresh } from './imageRefresh'
 import { diagramEscape } from './diagramSource'
@@ -453,6 +453,7 @@ export function blockLayer(): Extension {
     blockTheme,
     mathSetting,
     mermaidSetting,
+    livePreviewSetting,
     imageSelection(),
     diagramEscape(),
     imageRefresh(),

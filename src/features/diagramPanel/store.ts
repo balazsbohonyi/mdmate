@@ -3,17 +3,21 @@
  * editor tells it what the caret is in (`follow`) and what was expanded or previewed (`open`); the
  * component (`DiagramPanel.vue`) draws what this says.
  *
- * A panel is open for one of two reasons. A **live** one follows the caret: it opens when the caret
- * enters the source of a diagram, shows the diagram as it is typed, and goes when the caret leaves, and
- * closing it by hand turns the live preview off (`editor.mermaidLivePreview: false`). An **expanded** one
- * was opened by the expand control of a drawn diagram whatever that setting is, stays until it is
- * closed, and closing it leaves the setting alone. An expanded panel does not follow the caret to other
+ * The setting `editor.mermaidLivePreview` is changed only from the settings (the Settings screen, the
+ * palette, the file); nothing the panel does writes it. With it on, the preview button of a diagram's
+ * source shows, and the panel is **live**: it opens when the caret enters the source of a diagram, shows
+ * the diagram as it is typed, follows the caret from diagram to diagram, and goes when the caret leaves.
+ * Closing it by hand closes it and nothing else; it stays closed while the caret stays in that diagram
+ * (typing does not bring it back) and opens again when the caret enters a diagram again, or by the
+ * preview button.
+ *
+ * An **expanded** panel was opened by the expand control of a drawn diagram, which is there whatever the
+ * setting is, and stays until it is closed. With the setting off it does not follow the caret to other
  * diagrams, but it does show the edits of its own one: when the caret goes into the source of the diagram
- * it shows (the edit-source control), what is typed there is drawn in the panel with the live preview off too.
+ * it shows (the edit-source control), what is typed there is drawn in the panel.
  */
 import { computed, shallowRef, watch } from 'vue'
 import type { DiagramPanelHost, PanelOpening } from '@/editor/livePreview/blocks/diagramPanel'
-import { changeSettingFromCommand } from '@/features/settings/quick'
 import { settings } from '@/lib/settings'
 import { setPanelRect } from './rect'
 
@@ -36,6 +40,8 @@ const shown = shallowRef<PanelShown | null>(null)
 const following = shallowRef<{ code: string; owner: object } | null>(null)
 /** The view whose caret is in the source of the diagram an expanded panel shows, so its edits are drawn there. */
 let tracking: object | null = null
+/** The view whose caret is in the diagram whose live panel was closed by hand, so that typing there does not open it again. */
+let dismissed: object | null = null
 
 export const panelShown = computed(() => shown.value)
 
@@ -48,6 +54,7 @@ function follow(code: string | null, owner: object, entered: boolean): void {
   if (code === null) {
     if (following.value?.owner === owner) following.value = null
     if (tracking === owner) tracking = null
+    if (dismissed === owner) dismissed = null
     // A live panel goes when its own view's caret leaves; one the caret of another view follows stays.
     if (shown.value?.origin === 'live' && shown.value.owner === owner) shown.value = null
     return
@@ -58,8 +65,15 @@ function follow(code: string | null, owner: object, entered: boolean): void {
     return
   }
   tracking = null
+  // Closed by hand with the caret in this diagram: typing in it is not entering it.
+  if (dismissed === owner && !entered) return
+  dismissed = null
   const now = shown.value
-  const same = !entered && now?.origin === 'live' && now.owner === owner
+  // The panel already shows this diagram (an expanded one whose source the caret enters, or an edit of a
+  // live one): it stays the same entry, so the size and the zoom the owner gave it are not lost.
+  const same =
+    now !== null &&
+    (now.code === code || (!entered && now.origin === 'live' && now.owner === owner))
   shown.value = { code, origin: 'live', owner, entry: same ? now.entry : ++entries }
 }
 
@@ -83,24 +97,24 @@ function followExpanded(code: string, owner: object, entered: boolean): void {
 
 function open(code: string, how: PanelOpening, owner: object | null): void {
   tracking = null
-  if (how === 'expand') {
+  dismissed = null
+  // The preview button is there only with the live preview on; without it a panel is an expanded one.
+  if (how === 'expand' || !liveOn()) {
     shown.value = { code, origin: 'expand', owner: null, entry: ++entries }
     return
   }
-  // The preview button turns the live preview on and opens the panel on its diagram, which it
-  // then follows.
+  // The preview button opens the panel on its diagram, which it then follows.
   shown.value = { code, origin: 'live', owner, entry: ++entries }
   if (owner !== null) following.value = { code, owner }
-  if (!settings.editor.mermaidLivePreview)
-    void changeSettingFromCommand('editor.mermaidLivePreview', true)
 }
 
-/** Closes the panel. A live one turns the live preview off, since it would only open again at the next key. */
+/**
+ * Closes the panel and leaves the setting alone. With the caret in a diagram's source, the diagram does
+ * not open it again until the caret enters one again.
+ */
 export function closePanel(): void {
-  const was = shown.value
   shown.value = null
-  if (was?.origin === 'live' && settings.editor.mermaidLivePreview)
-    void changeSettingFromCommand('editor.mermaidLivePreview', false)
+  dismissed = following.value?.owner ?? null
 }
 
 /** What the editor's views call. */
@@ -114,6 +128,7 @@ watch(
     if (!on) {
       if (shown.value?.origin === 'live') shown.value = null
     } else if (following.value !== null && shown.value === null) {
+      dismissed = null
       shown.value = {
         code: following.value.code,
         origin: 'live',
@@ -129,5 +144,6 @@ export function resetDiagramPanel(): void {
   shown.value = null
   following.value = null
   tracking = null
+  dismissed = null
   setPanelRect(null)
 }

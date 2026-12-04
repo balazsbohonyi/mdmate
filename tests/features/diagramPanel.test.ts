@@ -130,31 +130,73 @@ describe('what the panel shows, and why it is open', () => {
     expect(panelShown.value?.code).toBe(FIRST)
   })
 
-  it('closing a panel that live preview opened turns the live preview off (ISC-1002)', async () => {
+  it('closing a live panel leaves the setting alone, and typing in the diagram does not open it again (ISC-1002)', async () => {
     await start()
     diagramPanelHost.follow(FIRST, owner, true)
     closePanel()
-    await vi.waitFor(() => {
-      expect(settings.editor.mermaidLivePreview).toBe(false)
-    })
-    expect(fileObject()).toEqual({ editor: { mermaidLivePreview: false } })
     expect(panelShown.value).toBeNull()
+    expect(settings.editor.mermaidLivePreview).toBe(true)
+    expect(fileObject()).toBeUndefined()
     // The caret still in the diagram and typing does not open it again.
     diagramPanelHost.follow(`${FIRST}\n  B --> C`, owner, false)
     expect(panelShown.value).toBeNull()
+    diagramPanelHost.follow(`${FIRST}\n  B --> C\n  C --> D`, owner, false)
+    expect(panelShown.value).toBeNull()
   })
 
-  it('the preview button turns it on again and opens the panel on its diagram (ISC-1002)', async () => {
-    await start('{"editor": {"mermaidLivePreview": false}}')
+  it('a panel closed by hand opens again when the caret enters a diagram again (ISC-1002)', async () => {
+    await start()
+    diagramPanelHost.follow(FIRST, owner, true)
+    closePanel()
+    // Into another diagram's source: that is entering.
+    diagramPanelHost.follow(SECOND, owner, true)
+    expect(panelShown.value).toMatchObject({ code: SECOND, origin: 'live' })
+    closePanel()
+    // Out of the source and back in, to the same diagram.
+    diagramPanelHost.follow(null, owner, false)
+    diagramPanelHost.follow(SECOND, owner, true)
+    expect(panelShown.value).toMatchObject({ code: SECOND, origin: 'live' })
+  })
+
+  it('the preview button opens a closed panel on its diagram, which it then follows (ISC-1002)', async () => {
+    await start()
+    diagramPanelHost.follow(FIRST, owner, true)
+    closePanel()
     diagramPanelHost.open(FIRST, 'preview', owner)
     expect(panelShown.value).toMatchObject({ code: FIRST, origin: 'live', owner })
-    await vi.waitFor(() => {
-      expect(settings.editor.mermaidLivePreview).toBe(true)
-    })
-    expect(fileObject()).toEqual({})
-    // And from then on the caret is followed.
+    // Typing in it is followed again, and so is the caret in another diagram.
+    diagramPanelHost.follow(`${FIRST}\n  B --> C`, owner, false)
+    expect(panelShown.value?.code).toContain('B --> C')
     diagramPanelHost.follow(SECOND, owner, true)
     expect(panelShown.value?.code).toBe(SECOND)
+    expect(settings.editor.mermaidLivePreview).toBe(true)
+  })
+
+  it('nothing the panel does writes the setting: it is changed from the settings only (ISC-1002)', async () => {
+    await start('{"editor": {"mermaidLivePreview": false}}')
+    // The preview button is not drawn with the setting off; a panel opened that way is an expanded one.
+    diagramPanelHost.open(FIRST, 'preview', owner)
+    expect(panelShown.value).toMatchObject({ code: FIRST, origin: 'expand' })
+    closePanel()
+    expect(settings.editor.mermaidLivePreview).toBe(false)
+    await start()
+    diagramPanelHost.follow(FIRST, owner, true)
+    closePanel()
+    diagramPanelHost.open(FIRST, 'preview', owner)
+    closePanel()
+    expect(settings.editor.mermaidLivePreview).toBe(true)
+    expect(fileObject()).toBeUndefined()
+  })
+
+  it('turning the setting on opens the diagram the caret is in, even after the panel was closed by hand', async () => {
+    await start()
+    diagramPanelHost.follow(FIRST, owner, true)
+    closePanel()
+    settings.editor.mermaidLivePreview = false
+    await nextTick()
+    settings.editor.mermaidLivePreview = true
+    await nextTick()
+    expect(panelShown.value).toMatchObject({ code: FIRST, origin: 'live' })
   })
 
   it('closing a panel the expand control opened leaves the setting alone (ISC-1003)', async () => {
@@ -673,6 +715,27 @@ describe('the mounted panel', () => {
     expect(panelRect.value).toBeNull()
   })
 
+  it('keeps the size and the zoom it was given when the caret enters the source of the diagram it shows', async () => {
+    await start()
+    await openOn(FIRST)
+    root
+      .querySelector<HTMLElement>('[data-panel-maximize]')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await nextTick()
+    expect(panel()?.style.width).toBe(`${String(window.innerWidth)}px`)
+    const entry = panelShown.value?.entry
+    // "Edit source" on the expanded diagram, with the live preview on: the panel goes live on the same entry.
+    diagramPanelHost.follow(FIRST, owner, true)
+    await nextTick()
+    expect(panelShown.value).toMatchObject({ code: FIRST, origin: 'live', entry })
+    expect(panel()?.style.width).toBe(`${String(window.innerWidth)}px`)
+    // Another diagram is another entry, and gets the panel's own size.
+    diagramPanelHost.follow(SECOND, owner, true)
+    await nextTick()
+    expect(panelShown.value?.entry).not.toBe(entry)
+    expect(panel()?.style.width).toBe('380px')
+  })
+
   it('has a button before the close button that maximizes and restores, as the double click does', async () => {
     await start()
     setPanelRect({ x: 100, y: 100, width: 600, height: 500 })
@@ -833,7 +896,7 @@ describe('the mounted panel', () => {
     expect(textOf()).not.toContain('One')
   })
 
-  it('closes with its close button: a live panel writes false, an expanded one leaves the setting', async () => {
+  it('closes with its close button, and leaves the setting alone whatever opened it', async () => {
     await start()
     await mountPanel()
     const close = (): void => {
@@ -850,9 +913,9 @@ describe('the mounted panel', () => {
     diagramPanelHost.follow(FIRST, owner, true)
     await nextTick()
     close()
-    await vi.waitFor(() => {
-      expect(settings.editor.mermaidLivePreview).toBe(false)
-    })
+    await nextTick()
     expect(panel()).toBeNull()
+    expect(settings.editor.mermaidLivePreview).toBe(true)
+    expect(fileObject()).toBeUndefined()
   })
 })

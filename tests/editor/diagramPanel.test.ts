@@ -16,8 +16,12 @@ import {
   type PanelOpening,
 } from '@/editor/livePreview/blocks/diagramPanel'
 import { codeCopy } from '@/editor/livePreview/codeCopy'
-import { refreshMermaid } from '@/editor/mermaid'
+import { refreshLivePreview, refreshMermaid } from '@/editor/mermaid'
+import { flipSetting } from '@/features/settings/quick'
+import { loadSettings, resetSettingsState } from '@/features/settings/store'
 import { resetSettings, settings } from '@/lib/settings'
+import { setHost } from '@/platform'
+import { createMockHost } from '@/platform/mock'
 import { mountPreview } from '../helpers/blocks'
 
 vi.setConfig({ testTimeout: 30_000 })
@@ -211,6 +215,39 @@ describe('the preview button of a Mermaid source (ISC-1002)', () => {
     settings.editor.mermaid = true
     refreshMermaid()
     expect(buttons(view)).toHaveLength(1)
+  })
+
+  it('is there only while the live preview is on, and the expand control is not tied to it', () => {
+    const view = mount(doc, inFirst)
+    expect(buttons(view)).toHaveLength(1)
+    settings.editor.mermaidLivePreview = false
+    refreshLivePreview()
+    expect(buttons(view)).toHaveLength(0)
+    // The show-rendered button is not the preview's, and stays.
+    expect(view.contentDOM.querySelectorAll('.cm-md-rendered')).toHaveLength(1)
+    settings.editor.mermaidLivePreview = true
+    refreshLivePreview()
+    expect(buttons(view)).toHaveLength(1)
+  })
+
+  it('follows the live preview setting through the palette command and the settings file, with no refresh by hand', async () => {
+    setHost(createMockHost({}))
+    try {
+      resetSettingsState()
+      await loadSettings()
+      const view = mount(doc, inFirst)
+      expect(buttons(view)).toHaveLength(1)
+      // The command a palette entry runs, as the Settings row does: it writes the file and reads it back.
+      await flipSetting('editor.mermaidLivePreview')
+      expect(settings.editor.mermaidLivePreview).toBe(false)
+      expect(buttons(view)).toHaveLength(0)
+      await flipSetting('editor.mermaidLivePreview')
+      expect(settings.editor.mermaidLivePreview).toBe(true)
+      expect(buttons(view)).toHaveLength(1)
+    } finally {
+      setHost(undefined)
+      resetSettingsState()
+    }
   })
 
   it('opens the panel on its diagram when pressed, without taking the caret or the focus', () => {

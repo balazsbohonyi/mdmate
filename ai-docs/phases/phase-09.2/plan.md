@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T16`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T17`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -226,6 +226,16 @@
 **Out:** a third size; saving the whole window as a size.
 
 **Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1047 closes on the tests, ISC-1048 is the owner's.
+
+## P9.2-T17: One clear model for the live preview setting
+
+**Why:** the owner did not understand how the live preview is turned on and off: the setting was changed by the settings, by the preview button and by closing the panel.
+
+**The change:** only the settings change `editor.mermaidLivePreview`. With it on, the preview button of a Mermaid source is drawn (a new view switch, `livePreviewEnabled`), and the panel opens when the caret enters a source and follows it between diagrams. Closing the panel closes it and nothing else; it stays closed while the caret stays in that diagram (`dismissed` in `store.ts`). The expand control is always there; with the setting off its panel still shows the edits of its own diagram (T15). The Settings row says all this.
+
+**Out:** a toggle button or a "Live" label in the panel header (the owner chose neither).
+
+**Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1049 closes on the tests, ISC-1050 is the owner's.
 
 ## Checks for the phase
 

@@ -26,7 +26,7 @@ import {
 } from './listLayout'
 import { diagramPanel } from './blocks/diagramPanel'
 import { drawsAsDiagram } from './blocks/scan'
-import { mermaidEnabled } from '../mermaid'
+import { livePreviewEnabled, mermaidEnabled } from '../mermaid'
 import { codeCopy } from './codeCopy'
 import { hexColor } from './swatch'
 
@@ -278,9 +278,14 @@ function fencedCode(
   if (word === 'mermaid' && drawsAsDiagram(state, node))
     items.push({ type: 'diagramRendered', at: node.from })
   // The preview button of a Mermaid source comes next, so it sits left of the copy button.
-  // Only while diagrams are drawn: with them off the panel does not follow a caret, so a panel opened here
-  // would stand still while the text changed.
-  if (word === 'mermaid' && state.facet(diagramPanel) !== null && mermaidEnabled(state))
+  // Only while diagrams are drawn and the live preview is on: it is the setting that says the panel opens on a
+  // diagram's source and follows the caret, and with it off the expand control of the drawn diagram is the way in.
+  if (
+    word === 'mermaid' &&
+    state.facet(diagramPanel) !== null &&
+    mermaidEnabled(state) &&
+    livePreviewEnabled(state)
+  )
     items.push({ type: 'diagramPreview', at: node.from })
   if (state.facet(codeCopy) !== null) items.push({ type: 'copy', at: node.from })
   const label = shown || word === '' ? undefined : (languageName(word) ?? word)
