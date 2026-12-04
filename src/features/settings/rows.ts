@@ -323,7 +323,7 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     group: 'Math, Mermaid & HTML',
     label: 'HTML',
     description:
-      'Draw HTML in a document while the caret is elsewhere: <mark>, <kbd>, <sub>, <sup>, <br> and the like in a line, and blocks such as <div align="center"> with a picture or a heading, and <img> tags. What GitHub does not show is not shown either (no style, class or script). Off, all HTML is plain source. The source comes back when the caret touches it.',
+      'Draw HTML in a document while the caret is elsewhere: <mark>, <kbd>, <sub>, <sup>, <br> and the like in a line, and blocks such as <div align="center"> with a picture or a heading. What GitHub does not show is not shown either (no style, class or script). Off, this HTML is plain source; a single <img> tag is drawn either way. The source comes back when the caret touches it.',
     control: { kind: 'switch' },
   },
   {

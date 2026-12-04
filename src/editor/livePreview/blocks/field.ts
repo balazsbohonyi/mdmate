@@ -28,7 +28,7 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
-import { htmlChanged, htmlSetting } from '../../html'
+import { htmlSetting } from '../../html'
 import { mathChanged, mathSetting } from '../../math'
 import { livePreviewSetting, mermaidChanged, mermaidSetting } from '../../mermaid'
 import { MermaidWidget } from './diagramWidget'
@@ -366,11 +366,7 @@ function update(value: BlockValue, tr: Transaction): BlockValue {
   }
   if (
     tr.effects.some(
-      (effect) =>
-        effect.is(imagesMoved) ||
-        effect.is(mathChanged) ||
-        effect.is(mermaidChanged) ||
-        effect.is(htmlChanged),
+      (effect) => effect.is(imagesMoved) || effect.is(mathChanged) || effect.is(mermaidChanged),
     )
   )
     dirty.push({ from: 0, to: treeTo })

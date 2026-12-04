@@ -472,27 +472,26 @@ describe('a tag with spaces around it (P9-T4)', () => {
   })
 })
 
-describe('the HTML setting and <img> tags (ISC-1061)', () => {
+describe('the HTML setting leaves <img> tags alone (ISC-1061)', () => {
   const TAG =
     '<img src="a.png" width="40">\n\ntext\n\n![alt](b.png)\n\nline <img src="c.png"> end\n'
   const pictures = (view: EditorView): number =>
     view.contentDOM.querySelectorAll('.cm-md-image-frame').length
 
-  it('draws no <img> tag with the setting off, in a block or in a line, and still draws Markdown images', () => {
+  it('draws every <img> tag with the setting off, as with it on', () => {
+    const on = images(TAG).map((item) => item.html)
     applySettingsText('{"editor": {"html": false}}')
-    const items = images(TAG)
-    expect(items.map((item) => item.html)).toEqual([false])
-    const view = mount(TAG, TAG.length)
-    expect(pictures(view)).toBe(1)
+    expect(images(TAG).map((item) => item.html)).toEqual(on)
+    expect(on).toEqual([true, false, true])
+    expect(pictures(mount(TAG, TAG.length))).toBe(3)
   })
 
-  it('takes the pictures from every open view and gives them back as the setting is switched', () => {
-    const [one, two] = [mount(TAG, TAG.length), mount(TAG, TAG.length)]
-    expect([pictures(one), pictures(two)]).toEqual([3, 3])
+  it('keeps the pictures of an open view as the setting is switched both ways', () => {
+    const view = mount(TAG, TAG.length)
+    expect(pictures(view)).toBe(3)
     applySettingsText('{"editor": {"html": false}}')
-    expect([pictures(one), pictures(two)]).toEqual([1, 1])
-    expect(one.dom.textContent).toContain('<img src="a.png" width="40">')
+    expect(pictures(view)).toBe(3)
     applySettingsText('{}')
-    expect([pictures(one), pictures(two)]).toEqual([3, 3])
+    expect(pictures(view)).toBe(3)
   })
 })

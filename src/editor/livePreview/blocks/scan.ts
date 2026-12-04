@@ -6,7 +6,6 @@
  */
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Text } from '@codemirror/state'
-import { htmlEnabled } from '../../html'
 import { mathEnabled } from '../../math'
 import { mermaidEnabled } from '../../mermaid'
 import { frontmatterEnd } from '../frontmatter'
@@ -648,8 +647,6 @@ export function scanBlocks(
     }
     // True while inside a top-level paragraph, the only place images are drawn.
     let inParagraph = false
-    // An `<img>` tag is HTML: with the HTML setting off it is source, as every other tag is.
-    const html = htmlEnabled(state)
     tree.iterate({
       from,
       to,
@@ -664,9 +661,7 @@ export function scanBlocks(
             const item =
               node.name === 'Image'
                 ? imageItem(state, node.node)
-                : html
-                  ? imgTagItem(state, node.from, node.to)
-                  : null
+                : imgTagItem(state, node.from, node.to)
             if (item !== null) items.push(item)
           }
           return false
@@ -720,7 +715,7 @@ export function scanBlocks(
         if (node.name === 'HTMLBlock') {
           if (!seen.has(node.from)) {
             seen.add(node.from)
-            if (html) items.push(...leadingImgTags(state, node.from, node.to))
+            items.push(...leadingImgTags(state, node.from, node.to))
           }
           return false
         }
