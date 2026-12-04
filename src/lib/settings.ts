@@ -160,7 +160,7 @@ export interface Settings {
     mermaidLivePreview: boolean
     /** Whether a drawn diagram is centered in the text column, as a formula is, rather than at its left edge. */
     centerDiagrams: boolean
-    /** Whether HTML in a document (`<mark>`, `<div align="center">`, `<img>` in a block) is drawn while no selection touches it. */
+    /** Whether HTML in a document (`<mark>`, `<div align="center">`, and `<img>` tags too) is drawn while no selection touches it; off, all of it is source. */
     html: boolean
     /** The font a drawn diagram's text is set in: the code font, the body font, or the system monospace. */
     diagramFont: DiagramFont

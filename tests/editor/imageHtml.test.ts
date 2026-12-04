@@ -18,6 +18,8 @@ import {
 } from '@/editor/livePreview/blocks'
 import { parseImgTag } from '@/editor/livePreview/blocks/imageTag'
 import { shownSize } from '@/editor/livePreview/blocks/widgets'
+import { applySettingsText, resetSettingsState } from '@/features/settings/store'
+import { resetSettings } from '@/lib/settings'
 import { blockStateOf, drawn, mountPreview } from '../helpers/blocks'
 
 const views: EditorView[] = []
@@ -25,6 +27,8 @@ afterEach(() => {
   for (const view of views.splice(0)) view.destroy()
   document.body.replaceChildren()
   resetImageSizes()
+  resetSettings()
+  resetSettingsState()
 })
 
 const context = imageContext.of({
@@ -465,5 +469,30 @@ describe('a tag with spaces around it (P9-T4)', () => {
     const [item] = images(doc)
     expect(item).toMatchObject({ block: true, html: true, width: 9 })
     expect(doc.slice(item?.from, item?.to)).toBe('  <img src="a.png" width="9">  ')
+  })
+})
+
+describe('the HTML setting and <img> tags (ISC-1061)', () => {
+  const TAG =
+    '<img src="a.png" width="40">\n\ntext\n\n![alt](b.png)\n\nline <img src="c.png"> end\n'
+  const pictures = (view: EditorView): number =>
+    view.contentDOM.querySelectorAll('.cm-md-image-frame').length
+
+  it('draws no <img> tag with the setting off, in a block or in a line, and still draws Markdown images', () => {
+    applySettingsText('{"editor": {"html": false}}')
+    const items = images(TAG)
+    expect(items.map((item) => item.html)).toEqual([false])
+    const view = mount(TAG, TAG.length)
+    expect(pictures(view)).toBe(1)
+  })
+
+  it('takes the pictures from every open view and gives them back as the setting is switched', () => {
+    const [one, two] = [mount(TAG, TAG.length), mount(TAG, TAG.length)]
+    expect([pictures(one), pictures(two)]).toEqual([3, 3])
+    applySettingsText('{"editor": {"html": false}}')
+    expect([pictures(one), pictures(two)]).toEqual([1, 1])
+    expect(one.dom.textContent).toContain('<img src="a.png" width="40">')
+    applySettingsText('{}')
+    expect([pictures(one), pictures(two)]).toEqual([3, 3])
   })
 })
