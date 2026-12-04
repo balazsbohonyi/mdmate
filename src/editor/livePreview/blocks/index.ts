@@ -19,6 +19,7 @@ export {
   type Align,
   type BlockItem,
   type Cell,
+  type HtmlBlockItem,
   type Inline,
   type MathBlockItem,
   type MermaidItem,

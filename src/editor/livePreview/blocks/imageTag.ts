@@ -26,7 +26,7 @@ export interface ImgTag {
 }
 
 /** A pixel size written as `300` or `300px`, or null. HTML takes whole numbers only. */
-function pixels(value: string | undefined): number | null {
+export function pixels(value: string | undefined): number | null {
   if (value === undefined) return null
   const match = /^(\d{1,5})(?:px)?$/i.exec(value.trim())
   if (match === null) return null

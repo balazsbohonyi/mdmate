@@ -6,6 +6,7 @@
  */
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Text } from '@codemirror/state'
+import { htmlEnabled } from '../../html'
 import { mathEnabled } from '../../math'
 import { mermaidEnabled } from '../../mermaid'
 import { frontmatterEnd } from '../frontmatter'
@@ -20,6 +21,7 @@ import {
 } from '../listLayout'
 import { imageContext, resolveImageAddress, type ImageAddress } from './image'
 import { infoWidth } from './diagramEdit'
+import { buildHtmlModel, type HtmlNode } from './htmlModel'
 import { parseImgTag } from './imageTag'
 
 type Tree = ReturnType<typeof syntaxTree>
@@ -163,7 +165,23 @@ export interface MermaidItem {
   readonly infoTo: number
 }
 
-export type BlockItem = TableItem | ImageItem | FrontmatterItem | MathBlockItem | MermaidItem
+/**
+ * An HTML block (a `<div align="center">` header, a `<p>`, a `<details>`…) drawn from the part of it
+ * the allowlist lists (htmlModel.ts). `from` and `to` are the start and end of its lines. A block
+ * that cannot be drawn faithfully has no item and stays source.
+ */
+export interface HtmlBlockItem {
+  readonly kind: 'html'
+  readonly from: number
+  readonly to: number
+  /** What is drawn, as plain data: nothing in it is markup. */
+  readonly nodes: readonly HtmlNode[]
+  /** The block's own text, which is what makes two widgets for it the same widget. */
+  readonly source: string
+}
+
+export type BlockItem =
+  TableItem | ImageItem | FrontmatterItem | MathBlockItem | MermaidItem | HtmlBlockItem
 
 /** True when any selection range touches `[from, to]`, edges included. */
 export function touchesRange(
@@ -570,6 +588,28 @@ function leadingImgTags(state: EditorState, from: number, to: number): ImageItem
   return items
 }
 
+/** What the webview may load for an image address as written in the document, or null when refused. */
+function loadableAddress(state: EditorState, address: string): string | null {
+  const context = state.facet(imageContext)
+  const image = resolveImageAddress(address, context?.folder() ?? null, context?.boundary() ?? null)
+  if (image.kind === 'local') return context?.url(image.path) ?? null
+  return image.kind === 'remote' ? image.url : null
+}
+
+/** The block widget for the HTML block `[from, to)`, or null when HTML is off or it stays source. */
+function htmlBlockItem(state: EditorState, from: number, to: number): HtmlBlockItem | null {
+  if (!htmlEnabled(state)) return null
+  const doc = state.doc
+  const start = doc.lineAt(from).from
+  const end = doc.lineAt(to).to
+  // A block that starts after other text on its line would lose that text.
+  if (doc.sliceString(start, from).trim() !== '') return null
+  const source = doc.sliceString(start, end)
+  const nodes = buildHtmlModel(source, (address) => loadableAddress(state, address))
+  if (nodes === null) return null
+  return { kind: 'html', from: start, to: end, nodes, source }
+}
+
 interface ImageParts {
   readonly address: string
   readonly alt: string
@@ -715,7 +755,12 @@ export function scanBlocks(
         if (node.name === 'HTMLBlock') {
           if (!seen.has(node.from)) {
             seen.add(node.from)
-            items.push(...leadingImgTags(state, node.from, node.to))
+            const images = leadingImgTags(state, node.from, node.to)
+            if (images.length > 0) items.push(...images)
+            else {
+              const item = htmlBlockItem(state, node.from, node.to)
+              if (item !== null) items.push(item)
+            }
           }
           return false
         }

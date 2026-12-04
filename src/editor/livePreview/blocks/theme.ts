@@ -276,6 +276,15 @@ export const blockTheme = EditorView.baseTheme({
   },
   '.cm-md-frontmatter-label': { fontWeight: '650', color: 'var(--foreground)' },
   '.cm-md-image-block': { padding: '14px 0' },
+  // An HTML block: its own whitespace is not text (the editor keeps spaces and line breaks).
+  '.cm-md-html-block': { padding: '0.45em 0', whiteSpace: 'normal', overflowWrap: 'anywhere' },
+  '.cm-md-html-block p, .cm-md-html-block figure': { margin: '0.4em 0' },
+  '.cm-md-html-block h1, .cm-md-html-block h2, .cm-md-html-block h3, .cm-md-html-block h4, .cm-md-html-block h5, .cm-md-html-block h6':
+    { margin: '0', paddingTop: '0.3em' },
+  '.cm-md-html-block figcaption': { color: 'var(--muted-foreground)', fontSize: '0.9em' },
+  // A picture that did not load keeps the size of a picture, not the width of the page.
+  '.cm-md-html-block .cm-md-image-frame.cm-md-image-failed': { display: 'inline-flex' },
+  '.cm-md-html-hr': { border: '0', borderTop: '1px solid var(--border)', margin: '0.8em 0' },
   '.cm-md-image-frame': {
     display: 'inline-block',
     position: 'relative',

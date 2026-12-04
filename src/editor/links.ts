@@ -1,5 +1,5 @@
 import { syntaxTree } from '@codemirror/language'
-import type { EditorState, Extension } from '@codemirror/state'
+import { Facet, type EditorState, type Extension } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import { htmlLinkAt } from './livePreview/htmlInline'
 
@@ -231,6 +231,15 @@ function followCursor(): Extension {
 }
 
 /**
+ * What follows a link the editor was asked to follow, for the block widgets that show links of
+ * their own (an HTML block's `<a>`): they cannot be found by position, so they call this directly.
+ * Null without `linkNavigation`, and then a link is only text.
+ */
+export const linkFollower = Facet.define<(hit: LinkHit) => void, ((hit: LinkHit) => void) | null>({
+  combine: (values) => values[0] ?? null,
+})
+
+/**
  * Follows a link on Ctrl+click: calls `follow` with the target as written and keeps the click
  * from moving the caret. A plain click is left to CodeMirror, which only places the caret. What a
  * target may do is decided by the link guard in Rust, never here. While Ctrl is held over a link
@@ -238,6 +247,7 @@ function followCursor(): Extension {
  */
 export function linkNavigation(follow: (hit: LinkHit) => void): Extension {
   return [
+    linkFollower.of(follow),
     EditorView.domEventHandlers({
       mousedown(event, view) {
         if (!isFollowGesture(event)) return false

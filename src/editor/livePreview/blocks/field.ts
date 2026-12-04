@@ -28,10 +28,11 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
-import { htmlSetting } from '../../html'
+import { htmlChanged, htmlSetting } from '../../html'
 import { mathChanged, mathSetting } from '../../math'
 import { livePreviewSetting, mermaidChanged, mermaidSetting } from '../../mermaid'
 import { MermaidWidget } from './diagramWidget'
+import { HtmlBlockWidget } from './htmlBlock'
 import { imageRefresh } from './imageRefresh'
 import { diagramEscape } from './diagramSource'
 import { imageSelection, isSelected, selectedImageOf, type SelectedImage } from './imageSelect'
@@ -100,6 +101,12 @@ function decorationFor(
   if (item.kind === 'mermaid') {
     return Decoration.replace({
       widget: new MermaidWidget(item, isSelected(selected, item)),
+      block: true,
+    }).range(item.from, item.to)
+  }
+  if (item.kind === 'html') {
+    return Decoration.replace({
+      widget: new HtmlBlockWidget(item),
       block: true,
     }).range(item.from, item.to)
   }
@@ -366,7 +373,11 @@ function update(value: BlockValue, tr: Transaction): BlockValue {
   }
   if (
     tr.effects.some(
-      (effect) => effect.is(imagesMoved) || effect.is(mathChanged) || effect.is(mermaidChanged),
+      (effect) =>
+        effect.is(imagesMoved) ||
+        effect.is(mathChanged) ||
+        effect.is(mermaidChanged) ||
+        effect.is(htmlChanged),
     )
   )
     dirty.push({ from: 0, to: treeTo })
