@@ -627,7 +627,7 @@ describe('the mounted panel', () => {
     expect(button('in').disabled).toBe(true)
   })
 
-  it('a double click of the header switches between the first size and the whole window, and forgets the saved one (ISC-1000)', async () => {
+  it('a double click of the header switches between the panel’s own size and the whole window, and keeps the own one (ISC-1000)', async () => {
     await start()
     setPanelRect({ x: 100, y: 100, width: 600, height: 500 })
     await openOn(FIRST)
@@ -640,23 +640,66 @@ describe('the mounted panel', () => {
     mouse(header, 'mousedown', 50, 50)
     mouse(window, 'mouseup', 50, 50)
     expect(panelRect.value).toEqual({ x: 100, y: 100, width: 600, height: 500 })
-    // A size of the owner's own goes back to the first size and place, and the saved one is forgotten.
-    await double()
-    expect(panelRect.value).toBeNull()
-    expect(panel()?.style.width).toBe('380px')
-    expect(panel()?.style.height).toBe('280px')
-    // From there it fills the window (the area the panel may lie in), and nothing is saved for it.
+    // The first double click fills the window (the area the panel may lie in), and saves nothing for it.
     await double()
     expect(panel()?.style.left).toBe('0px')
     expect(panel()?.style.top).toBe('0px')
     expect(panel()?.style.width).toBe(`${String(window.innerWidth)}px`)
     expect(panel()?.style.height).toBe(`${String(window.innerHeight)}px`)
+    expect(panelRect.value).toEqual({ x: 100, y: 100, width: 600, height: 500 })
+    // The next one goes back to the size the panel was left at, which is still the saved one.
+    await double()
+    expect(panel()?.style.left).toBe('100px')
+    expect(panel()?.style.width).toBe('600px')
+    expect(panel()?.style.height).toBe('500px')
+    expect(panelRect.value).toEqual({ x: 100, y: 100, width: 600, height: 500 })
+  })
+
+  it('a panel that was never moved goes to the whole window at the first double click, and back to its first size', async () => {
+    await start()
+    await openOn(FIRST)
+    const header = root.querySelector<HTMLElement>('[data-panel-header]') ?? root
+    const double = async (): Promise<void> => {
+      header.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      await nextTick()
+    }
+    expect(panel()?.style.width).toBe('380px')
+    await double()
+    expect(panel()?.style.width).toBe(`${String(window.innerWidth)}px`)
     expect(panelRect.value).toBeNull()
-    // And the next double click goes back to the first size.
     await double()
     expect(panel()?.style.width).toBe('380px')
     expect(panel()?.style.height).toBe('280px')
     expect(panelRect.value).toBeNull()
+  })
+
+  it('has a button before the close button that maximizes and restores, as the double click does', async () => {
+    await start()
+    setPanelRect({ x: 100, y: 100, width: 600, height: 500 })
+    await openOn(FIRST)
+    const header = root.querySelector<HTMLElement>('[data-panel-header]')
+    const buttons = [...(header?.querySelectorAll<HTMLElement>('button') ?? [])]
+    const maximize = root.querySelector<HTMLElement>('[data-panel-maximize]')
+    expect(maximize).not.toBeNull()
+    // Right before the close button, at the end of the header.
+    expect(buttons.at(-1)?.hasAttribute('data-panel-close')).toBe(true)
+    expect(buttons.at(-2)).toBe(maximize)
+    expect(maximize?.getAttribute('aria-label')).toBe('Maximize')
+    const click = async (): Promise<void> => {
+      maximize?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await nextTick()
+    }
+    await click()
+    expect(panel()?.style.width).toBe(`${String(window.innerWidth)}px`)
+    expect(maximize?.getAttribute('aria-label')).toBe('Restore')
+    expect(panelRect.value).toEqual({ x: 100, y: 100, width: 600, height: 500 })
+    await click()
+    expect(panel()?.style.width).toBe('600px')
+    expect(maximize?.getAttribute('aria-label')).toBe('Maximize')
+    // A double click on the button is not a double click on the header.
+    maximize?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect(panel()?.style.width).toBe('600px')
   })
 
   it('does not open as large as the window again after it was made that large', async () => {
@@ -673,17 +716,24 @@ describe('the mounted panel', () => {
     expect(panel()?.style.width).toBe('380px')
   })
 
-  it('after a drag the next double click goes back to the first size, not to the whole window', async () => {
+  it('after a drag the next double click goes to the whole window, and the one after it back to where the drag left it', async () => {
     await start()
     await openOn(FIRST)
     const header = root.querySelector<HTMLElement>('[data-panel-header]') ?? root
     mouse(header, 'mousedown', 50, 50)
     mouse(window, 'mousemove', 20, 20)
     mouse(window, 'mouseup', 20, 20)
-    expect(panelRect.value).not.toBeNull()
+    const dragged = panelRect.value
+    expect(dragged).not.toBeNull()
+    await nextTick()
+    const left = panel()?.style.left
     header.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     await nextTick()
-    expect(panelRect.value).toBeNull()
+    expect(panel()?.style.width).toBe(`${String(window.innerWidth)}px`)
+    header.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await nextTick()
+    expect(panelRect.value).toEqual(dragged)
+    expect(panel()?.style.left).toBe(left)
     expect(panel()?.style.width).toBe('380px')
   })
 

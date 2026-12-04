@@ -275,3 +275,9 @@ Against Pele: its layout is its own, so diagrams differ from GitHub's. Its mindm
 - **Cause, found by reproducing it:** with `mermaidLivePreview: false` (the owner's setting), `follow` returned before touching an expanded panel, so no edit reached it, for any diagram type. Why the pie chart worked for the owner is not known: they probably had the setting on then (the preview button of a source turns it on, and closing a live panel by hand turns it off), but I did not see it. With the setting on, a Sankey, a requirement and a pie diagram all follow and draw in jsdom; the real window is the owner's to check.
 - **Rule (my call):** an expanded panel shows the edits of the diagram it shows, when the caret is in its source (it came in with that text), and keeps its entry, so it is drawn after the last key. The caret in another diagram, a caret that left, and a panel opened over another do not reach it. The setting still decides whether the panel follows the caret between diagrams.
 - **Same text from two places:** the expand control gives the widget's `item.code`, the caret gives `mermaidSourceAt`; tracking needs them equal, so a test compares them for the gallery and for the places a fence can sit.
+
+## P9.2-T16: Two sizes for the preview panel, and a maximize button
+
+- **Owner request (2026-12-04):** only two sizes, the whole window and the one the owner resized the panel to; the header double click and a new button before the close button both toggle them. The small first size is no longer a state of its own: it is the own size until the first drag, and the saved one after. This revises the T9 round 3 toggle (ISC-1015).
+- **Own size kept:** going to the whole window saves nothing and going back reads the saved rect, or the first place, so a resize is never lost by a maximize.
+- **The button looks like the window's:** `Square` and `Copy` icons at 12 px and stroke 1.5, labels Maximize and Restore, as `TitleBarControls.vue`.

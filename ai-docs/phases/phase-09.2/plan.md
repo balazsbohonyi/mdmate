@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T15`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T16`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -216,6 +216,16 @@
 **Out:** a setting to make an expanded panel follow the caret; the two sizes of the panel (T16).
 
 **Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1045 closes on the tests, ISC-1046 is the owner's.
+
+## P9.2-T16: Two sizes for the preview panel, and a maximize button
+
+**Why:** a double click on the panel header went to the first (small) size before the whole window, and there was no button for it, as a window has.
+
+**The change:** `sizing` is `free` or `full`. A button before the close button (Square and Copy as in the title bar, hints Maximize and Restore) and a double click of the header toggle them. `full` is never saved, so the own size stays the dragged one, or the first place and size until a drag.
+
+**Out:** a third size; saving the whole window as a size.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1047 closes on the tests, ISC-1048 is the owner's.
 
 ## Checks for the phase
 
