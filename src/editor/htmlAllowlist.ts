@@ -5,7 +5,7 @@
  * Obsidian and VS Code draw and GitHub does not: `u` and `center`. Anything not listed is not drawn:
  * the tag is left as source in the editor, and a block is built from the listed part only.
  *
- * Nothing here touches the DOM; building elements from these lists is `livePreview/blocks/htmlWalk.ts`.
+ * Nothing here touches the DOM; building elements from these lists is `livePreview/blocks/htmlModel.ts` and `htmlBlock.ts`.
  */
 
 /** Phrasing tags: drawn in place, over the text between an opening and a closing tag. */

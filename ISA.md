@@ -22,7 +22,7 @@ Good inline Markdown editing is tied to heavy note-taking apps or locked inside 
 
 ## Vision
 
-You double-click a README and it is on screen before you have finished looking at it, rendered and ready to type in. The syntax appears only where your caret is. Tabs, a folder sidebar and free splits feel like SublimeText, and a 1 MB file feels the same as a short note. Rename a file and every link to it follows. Close the app mid-sentence, open it tomorrow, and your unsaved words are still there, and git shows only the lines you meant to change.
+You double-click a README and it is on screen before you have finished looking at it, rendered and ready to type in. The syntax appears only where your caret is, and the HTML a README leans on (a centred header, a fold, a keyboard key) draws too, without running anything. Tabs, a folder sidebar and free splits feel like SublimeText, and a 1 MB file feels the same as a short note. Rename a file and every link to it follows. Close the app mid-sentence, open it tomorrow, and your unsaved words are still there, and git shows only the lines you meant to change.
 
 ## Out of Scope
 
