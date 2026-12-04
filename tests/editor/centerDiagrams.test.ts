@@ -49,7 +49,11 @@ describe('the setting editor.centerDiagrams (ISC-1029)', () => {
   })
 
   it('is what the drawing and the overlay line up by, and falls back to the left without it', () => {
-    const theme = readFileSync('src/editor/livePreview/blocks/theme.ts', 'utf8')
+    // A checkout on Windows may have CRLF line ends (CI does); the source is read as if it had LF.
+    const theme = readFileSync('src/editor/livePreview/blocks/theme.ts', 'utf8').replaceAll(
+      '\r\n',
+      '\n',
+    )
     expect(FONT_VARIABLES.diagramAlign).toBe('--doc-diagram-align')
     expect(theme).toContain(
       "justifyContent: 'var(--doc-diagram-align, flex-start)',\n    overflow: 'hidden',",
