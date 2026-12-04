@@ -146,6 +146,11 @@ export function followableElement(target: Element | null): boolean {
   return target.closest('.cm-line') !== null && target.closest('.cm-md-link-broken') === null
 }
 
+/** True for a link drawn inside an HTML block (`data-href`), which Ctrl+click follows through `linkFollower`. */
+export function blockLinkElement(target: Element | null): boolean {
+  return target?.closest('.cm-md-html-block [data-href]') != null
+}
+
 /**
  * Shows the pointer cursor over a link while Ctrl (Cmd) is held, the way the click will behave: the
  * same `linkAt` that Ctrl+click asks decides. The class is on only while all three are true: the
@@ -155,7 +160,8 @@ export function followableElement(target: Element | null): boolean {
 function followCursor(): Extension {
   return [
     EditorView.baseTheme({
-      [`&.${FOLLOW_CLASS} .cm-content, &.${FOLLOW_CLASS} .cm-line`]: { cursor: 'pointer' },
+      [`&.${FOLLOW_CLASS} .cm-content, &.${FOLLOW_CLASS} .cm-line, &.${FOLLOW_CLASS} .cm-md-html-block [data-href]`]:
+        { cursor: 'pointer' },
     }),
     ViewPlugin.fromClass(
       class {
@@ -213,7 +219,9 @@ function followCursor(): Extension {
 
         #refresh(): void {
           let on = false
-          if (this.#held && this.#x >= 0 && followableElement(this.#target)) {
+          // A link in an HTML block is a link of the widget: the pointer is over it, no position to ask.
+          if (this.#held && this.#x >= 0 && blockLinkElement(this.#target)) on = true
+          else if (this.#held && this.#x >= 0 && followableElement(this.#target)) {
             const pos = this.#view.posAtCoords({ x: this.#x, y: this.#y })
             on = pos !== null && linkAt(this.#view.state, pos) !== null
           }

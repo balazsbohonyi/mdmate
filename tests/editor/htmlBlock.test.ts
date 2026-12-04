@@ -9,7 +9,7 @@ import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { htmlSetting } from '@/editor/html'
 import { readTag } from '@/editor/htmlTag'
-import { linkFollower } from '@/editor/links'
+import { blockLinkElement, linkFollower } from '@/editor/links'
 import { imageContext, imagesMoved, scanBlocks, type BlockItem } from '@/editor/livePreview/blocks'
 import { buildHtmlModel, isBalanced, type HtmlNode } from '@/editor/livePreview/blocks/htmlModel'
 import { applySettingsText, resetSettingsState } from '@/features/settings/store'
@@ -479,6 +479,43 @@ describe('a block in a list item keeps the item indent (ISC-1082)', () => {
     )
   })
 
+  it('makes the gap the width of the marker of the item and the space after it, so the block starts where the text of the item does', () => {
+    const view = mount(doc)
+    const gap = view.contentDOM.querySelector('.cm-md-table-indented > .cm-md-table-indent')
+    const stand = gap?.querySelector('.cm-md-indent-marker')
+    // A bullet is drawn as an en dash: the gap holds one (hidden with the rest of the gap), then the space.
+    expect(stand?.textContent).toBe('–')
+    expect(gap?.textContent).toBe('– ')
+  })
+
+  it('does the same for the number of an ordered item', () => {
+    const ordered = `1. First
+
+   <div>
+     <p>Under it.</p>
+   </div>
+
+end`
+    const view = mount(ordered)
+    const gap = view.contentDOM.querySelector('.cm-md-table-indented > .cm-md-table-indent')
+    expect(gap?.querySelector('.cm-md-indent-marker')?.textContent).toBe('1.')
+    // The gap is as many columns as the blanks it stands for: the marker, its space and the blank typed past them.
+    expect(gap?.textContent).toBe('1. ')
+  })
+
+  it('keeps the typed blanks where the text of the item starts earlier than the block', () => {
+    const wide = `- First
+
+     <div>
+       <p>Far in.</p>
+     </div>
+
+end`
+    const view = mount(wide)
+    const gap = view.contentDOM.querySelector('.cm-md-table-indented > .cm-md-table-indent')
+    expect(gap?.textContent).toBe('– ' + ' '.repeat(3))
+  })
+
   it('does not take a block that starts after the list marker', () => {
     expect(items('- <div>x</div>\n\nend').filter((item) => item.kind === 'html')).toEqual([])
   })
@@ -502,5 +539,18 @@ describe('a vertical step does not jump over an HTML block (ISC-1084)', () => {
     const state = blockStateOf(doc, end + 1, htmlSetting)
     const stepped = state.update({ selection: { anchor: start - 1 }, ...select }).state
     expect(stepped.selection.main.head).toBe(end)
+  })
+})
+
+describe('the pointer cursor over a link in an HTML block (polish after the owner review)', () => {
+  it('knows a link drawn in an HTML block, and nothing else in it', () => {
+    const view = mount(
+      '<div>\n  <p>See <a href="https://example.com">here</a> and <b>bold</b>.</p>\n</div>\n\nend',
+    )
+    const link = view.contentDOM.querySelector('.cm-md-html-block [data-href]')
+    expect(link).not.toBeNull()
+    expect(blockLinkElement(link)).toBe(true)
+    expect(blockLinkElement(view.contentDOM.querySelector('.cm-md-html-block b'))).toBe(false)
+    expect(blockLinkElement(null)).toBe(false)
   })
 })

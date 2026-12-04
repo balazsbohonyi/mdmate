@@ -25,6 +25,8 @@ export const blockTheme = EditorView.baseTheme({
     visibility: 'hidden',
     padding: '0.45em 0',
   },
+  // The marker a block under a list item stands in for: it is bold where the page draws it bold.
+  '.cm-md-indent-marker': { fontWeight: '700' },
   '.cm-md-table': {
     // Separate, not collapsed, so the outer corners can be rounded; each cell draws its own right
     // and bottom edge and the first row and column the top and left ones, which gives the same grid.
@@ -325,7 +327,12 @@ export const blockTheme = EditorView.baseTheme({
     padding: '0 0.6em',
     overflow: 'hidden',
   },
-  '.cm-md-image-label': { overflowWrap: 'anywhere' },
+  // The note of a picture that did not load is a note about files: the code family, at the code size.
+  '.cm-md-image-label': {
+    overflowWrap: 'anywhere',
+    fontFamily: `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
+    fontSize: 'calc(var(--doc-code-ratio, calc(14 / 16)) * 1em)',
+  },
   // A selected image: an outline on the picture and, once it has loaded, a handle at its corner, both
   // in --handle-active (one color whether or not the pointer is on the handle).
   '.cm-md-image-selected > .cm-md-image-frame': {

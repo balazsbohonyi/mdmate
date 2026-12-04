@@ -166,6 +166,20 @@ export interface MermaidItem {
 }
 
 /**
+ * The list marker of the item a block stands under, so the block's gap can be as wide as the marker
+ * and the space after it are on the item's own line (a proportional font makes them wider than the
+ * blanks typed in their place).
+ */
+export interface ItemMarker {
+  /** The column the marker starts at on its line. */
+  readonly column: number
+  /** The marker as typed: `-`, `*`, `+`, `1.`. */
+  readonly text: string
+  /** The spaces between the marker and the item's text. */
+  readonly after: number
+}
+
+/**
  * An HTML block (a `<div align="center">` header, a `<p>`, a `<details>`…) drawn from the part of it
  * the allowlist lists (htmlModel.ts). `from` and `to` are the start and end of its lines. A block
  * that cannot be drawn faithfully has no item and stays source.
@@ -182,6 +196,8 @@ export interface HtmlBlockItem {
   readonly indent: string
   /** The second copy of its list item's own indentation, drawn before `indent`. */
   readonly shift: string
+  /** The marker of the list item it stands under, when its width can be matched. */
+  readonly marker: ItemMarker | null
   /** True when a list ends with this block and other content follows directly. */
   readonly listEnd: boolean
 }
@@ -602,6 +618,25 @@ function loadableAddress(state: EditorState, address: string): string | null {
   return image.kind === 'remote' ? image.url : null
 }
 
+/**
+ * The marker of `item` as far as a block typed with `typed` can stand in for it: null when the
+ * marker's line has anything before it but blanks (a quote prefix), the text starts on the next line,
+ * or the block's own blanks do not reach the item's text.
+ */
+function markerOf(doc: Text, item: SyntaxNode, typed: string): ItemMarker | null {
+  const mark = item.getChild('ListMark')
+  if (mark === null) return null
+  const line = doc.lineAt(mark.from)
+  const column = mark.from - line.from
+  if (!/^[ \t]*$/.test(line.text.slice(0, column))) return null
+  const rest = line.text.slice(mark.to - line.from)
+  const after = /^ +/.exec(rest)?.[0].length ?? 0
+  const text = doc.sliceString(mark.from, mark.to)
+  if (after === 0 || rest.trim() === '' || !/^ *$/.test(typed)) return null
+  if (typed.length < column + text.length + after) return null
+  return { column, text, after }
+}
+
 /** The block widget for the HTML block `[from, to)`, or null when HTML is off or it stays source. */
 function htmlBlockItem(state: EditorState, node: SyntaxNode, nested = false): HtmlBlockItem | null {
   if (!htmlEnabled(state)) return null
@@ -624,6 +659,7 @@ function htmlBlockItem(state: EditorState, node: SyntaxNode, nested = false): Ht
     source,
     indent: nested ? typed : '',
     shift: item === null ? '' : itemShift(doc, item).text,
+    marker: item === null ? null : markerOf(doc, item, typed),
     listEnd: list !== null && gapLine(doc, list) === doc.lineAt(end).number,
   }
 }

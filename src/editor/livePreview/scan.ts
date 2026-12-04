@@ -49,6 +49,8 @@ export interface MarkItem {
   readonly from: number
   readonly to: number
   readonly class: string
+  /** The hover hint of the stretch, such as the `title` of an HTML `<abbr>`. */
+  readonly hint?: string
 }
 
 /** Styles the whole line that starts at `from`. */
@@ -175,6 +177,10 @@ export const classes = {
   htmlQuote: 'cm-md-html-q',
   /** An HTML comment: still there, and dim. */
   htmlComment: 'cm-md-html-comment',
+  /** The source of an HTML tag in a line: code, the inline code size. */
+  htmlSource: 'cm-md-html-source',
+  /** A line of HTML source (a block, a comment on its own lines): code, the code block size. */
+  htmlSourceLine: 'cm-md-html-source-line',
 } as const
 
 /** The class of a pair by its look. `code` goes through `codeMarks`, and `plain` has no class. */
@@ -277,13 +283,33 @@ function isBreak(text: string): boolean {
  * selection touches the pair, edges included (the rule of `**bold**`). A pair with nothing between
  * its tags is left as source, so there is always something for the caret to land on.
  */
+/** The code look of the source of an HTML tag that shows as text. */
+const sourceMark = (from: number, to: number): MarkItem => ({
+  type: 'mark',
+  from,
+  to,
+  class: classes.htmlSource,
+})
+
+/** The longest hint a title may give: the text of a title is free, and a hint is one small box. */
+const HINT_MAX = 300
+
+/** The hover hint a pair's `title` gives, for the mark over its text. */
+function hintOf(pair: HtmlPair): { hint: string } | undefined {
+  const title = (pair.attributes.get('title') ?? '').trim()
+  return title === '' ? undefined : { hint: title.slice(0, HINT_MAX) }
+}
+
 function htmlPair(
   state: EditorState,
   items: PreviewItem[],
   pair: HtmlPair,
   selection: readonly SelectionRange[],
 ): void {
-  if (pair.open.to >= pair.close.from) return
+  if (pair.open.to >= pair.close.from) {
+    items.push(sourceMark(pair.open.from, pair.open.to), sourceMark(pair.close.from, pair.close.to))
+    return
+  }
   if (pair.style === 'code') codeMarks(items, selection, pair.open.to, pair.close.from)
   else if (pair.style !== 'plain')
     items.push({
@@ -291,8 +317,13 @@ function htmlPair(
       from: pair.open.to,
       to: pair.close.from,
       class: HTML_CLASS[pair.style],
+      ...hintOf(pair),
     })
-  if (touched(selection, pair.open.from, pair.close.to)) return
+  if (touched(selection, pair.open.from, pair.close.to)) {
+    // The tags show, so they read as code.
+    items.push(sourceMark(pair.open.from, pair.open.to), sourceMark(pair.close.from, pair.close.to))
+    return
+  }
   hideLines(state, items, pair.open.from, pair.open.to)
   hideLines(state, items, pair.close.from, pair.close.to)
 }
@@ -628,6 +659,18 @@ export function scanPreview(
           return false
         }
 
+        if (name === 'HTMLBlock' || name === 'CommentBlock') {
+          // HTML is code: the lines of its source, where the page shows them, are in the code look.
+          const last = Math.min(doc.lineAt(node.to).number, doc.lineAt(to).number)
+          for (
+            let n = Math.max(doc.lineAt(node.from).number, doc.lineAt(from).number);
+            n <= last;
+            n++
+          )
+            items.push({ type: 'line', from: doc.line(n).from, class: classes.htmlSourceLine })
+          if (name === 'HTMLBlock') return false
+        }
+
         if (name === 'Comment' || name === 'CommentBlock') {
           // Dim, never hidden: text that cannot be seen is easy to lose.
           if (htmlEnabled(state))
@@ -664,14 +707,18 @@ export function scanPreview(
             pairs = pairsOf(state, parent)
             htmlPairs.set(key, pairs)
           }
+          let paired = false
           for (const pair of pairs) {
             const here =
               (node.from === pair.open.from && node.to === pair.open.to) ||
               (node.from === pair.close.from && node.to === pair.close.to)
+            if (here) paired = true
             if (!here || htmlDrawn.has(pair.open.from)) continue
             htmlDrawn.add(pair.open.from)
             htmlPair(state, items, pair, selection)
           }
+          // A tag with no pair stays in the text: it is code, in the size of inline code.
+          if (!paired) items.push(sourceMark(node.from, node.to))
           return false
         }
 

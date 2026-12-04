@@ -47,11 +47,15 @@ function scan(doc: string, caret: number = doc.length): PreviewItem[] {
   return scanPreview(stateOf(doc, caret), [{ from: 0, to: doc.length }])
 }
 
-/** The marks and hidden ranges of a scan as `class from-to` and `hide from-to`, in text order. */
+/**
+ * The marks and hidden ranges of a scan as `class from-to` and `hide from-to`, in text order. The code
+ * look of a tag that shows as text is left out here (`sourceOf` reads it): what these tests read is
+ * what is drawn and what is hidden.
+ */
 function seen(items: readonly PreviewItem[]): string[] {
   return items
     .flatMap((item) =>
-      item.type === 'mark'
+      item.type === 'mark' && item.class !== classes.htmlSource
         ? [`${item.class} ${String(item.from)}-${String(item.to)}`]
         : item.type === 'hide'
           ? [`hide ${String(item.from)}-${String(item.to)}`]
@@ -61,6 +65,15 @@ function seen(items: readonly PreviewItem[]): string[] {
 }
 
 const TAIL = '\n\nend'
+
+/** The ranges of tags that show as text, in the code look, as `from-to`. */
+function sourceOf(items: readonly PreviewItem[]): string[] {
+  return items.flatMap((item) =>
+    item.type === 'mark' && item.class === classes.htmlSource
+      ? [`${String(item.from)}-${String(item.to)}`]
+      : [],
+  )
+}
 
 describe('a pair is drawn over its text with the tags hidden (ISC-1062)', () => {
   it('marks <mark>TODO:</mark> in a line and hides both tags', () => {
@@ -283,5 +296,40 @@ describe('the HTML switch (ISC-1066)', () => {
     expect(view.contentDOM.textContent).toContain('say <mark>TODO:</mark> now')
     view.dispatch({ selection: { anchor: doc.length } })
     expect(view.contentDOM.textContent).toContain('say TODO: now')
+  })
+})
+
+describe('HTML source is code, and a title is a hint (polish after the owner review)', () => {
+  it('gives the tags of a pair no code look while they are hidden, and the code look while they show', () => {
+    const doc = `say <mark>TODO:</mark> now${TAIL}`
+    expect(sourceOf(scan(doc, doc.length))).toEqual([])
+    expect(sourceOf(scan(doc, 12))).toEqual(['4-10', '15-22'])
+  })
+
+  it('gives a tag with no partner and a tag that is not listed the code look', () => {
+    const doc = `a <mark>x and <blink>y</blink>${TAIL}`
+    expect(sourceOf(scan(doc))).toEqual(['2-8', '14-21', '22-30'])
+  })
+
+  it('gives a pair of tags with nothing between them the code look', () => {
+    expect(sourceOf(scan(`a <b></b> c${TAIL}`))).toEqual(['2-5', '5-9'])
+  })
+
+  it('gives the lines of an HTML block and of a comment on its own lines the code line look', () => {
+    const doc = '<div>\ntext\n</div>\n\n<!-- a\nb -->\n\nend'
+    const lines = scan(doc).flatMap((item) =>
+      item.type === 'line' && item.class === classes.htmlSourceLine ? [item.from] : [],
+    )
+    expect(lines).toEqual([0, 6, 11, 19, 26])
+  })
+
+  it('carries the title of a pair as the hover hint over its text, and nothing without one', () => {
+    const doc = `an <abbr title="HyperText Markup Language">HTML</abbr> file${TAIL}`
+    const hint = (text: string): string[] =>
+      scan(text).flatMap((item) =>
+        item.type === 'mark' && item.hint !== undefined ? [item.hint] : [],
+      )
+    expect(hint(doc)).toEqual(['HyperText Markup Language'])
+    expect(hint(`an <abbr>HTML</abbr> file${TAIL}`)).toEqual([])
   })
 })

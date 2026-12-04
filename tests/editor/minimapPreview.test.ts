@@ -743,3 +743,147 @@ describe('what painting the preview reads (ISC-929)', () => {
     expect(painted.length).toBeGreaterThan(0)
   })
 })
+
+describe('pictures that cannot be drawn and HTML blocks in the preview minimap (polish after the owner review)', () => {
+  /** What is painted in the mark color inside the muted box `found`. */
+  const marksIn = (found: Block | undefined): Block[] =>
+    found === undefined
+      ? []
+      : color('syntax-marker').filter(
+          (block) =>
+            block.x >= found.x &&
+            block.y >= found.y &&
+            block.x + block.width <= found.x + found.width &&
+            block.y + block.height <= found.y + found.height,
+        )
+
+  it('puts the picture mark in the box of a picture that cannot be read', async () => {
+    loads = false
+    await open(['first', '', '![a](pic.png)', '', ...filler])
+    await redraw()
+    await redraw()
+    const [found] = color('muted')
+    expect(found).toBeDefined()
+    const mark = marksIn(found)
+    expect(mark.length).toBeGreaterThan(0)
+    // 13 px square, in the top right corner, as the marks of a formula and a diagram.
+    const right = Math.max(...mark.map((block) => block.x + block.width))
+    const top = Math.min(...mark.map((block) => block.y))
+    expect((found?.x ?? 0) + (found?.width ?? 0) - right).toBe(2)
+    expect(top - (found?.y ?? 0)).toBe(2)
+    expect(Math.max(...mark.map((block) => block.y + block.height)) - top).toBe(13)
+  })
+
+  it('leaves a picture that is drawn without the mark', async () => {
+    await open(['first', '', '![a](pic.png)', '', ...filler])
+    await wait()
+    expect(pictures).toHaveLength(1)
+    expect(color('syntax-marker')).toHaveLength(0)
+  })
+
+  const block = [
+    '<div align="center">',
+    '  <h1>Title</h1>',
+    '  <p>one</p>',
+    '  <p>two</p>',
+    '  <p>three</p>',
+    '  <p>four</p>',
+    '  <p>five</p>',
+    '</div>',
+  ]
+
+  it('paints an HTML block as a box across its column with the HTML mark', async () => {
+    await open(['first', '', ...block, '', ...filler])
+    const boxes = color('muted')
+    expect(boxes).toHaveLength(1)
+    expect(boxes[0]?.x).toBe(0)
+    const mark = marksIn(boxes[0])
+    expect(mark.length).toBeGreaterThan(0)
+    const left = Math.min(...mark.map((m) => m.x))
+    const right = Math.max(...mark.map((m) => m.x + m.width))
+    expect(right - left).toBe(13)
+    expect((boxes[0]?.x ?? 0) + (boxes[0]?.width ?? 0) - right).toBe(2)
+  })
+
+  it('paints the lines of an HTML block the caret is in as text, not a box', async () => {
+    const view = await open(['first', '', ...block, '', ...filler])
+    expect(color('muted')).toHaveLength(1)
+    view.dispatch({ selection: { anchor: view.state.doc.toString().indexOf('<h1>') } })
+    await redraw()
+    expect(color('muted')).toHaveLength(0)
+  })
+})
+
+describe('the pictures of an HTML block in the preview minimap (polish after the owner review)', () => {
+  const doc = [
+    'first',
+    '',
+    '<div align="center">',
+    '  <img src="pic.png" alt="p" width="300" height="150">',
+    '  <p>one</p>',
+    '  <p>two</p>',
+    '  <p>three</p>',
+    '  <p>four</p>',
+    '</div>',
+    '',
+    ...filler,
+  ]
+
+  /** jsdom lays nothing out: the page's picture frame is told to be 300 by 150 px, 100 px into its block. */
+  const layout = (): void => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const frame = this.classList.contains('cm-md-image-frame')
+      return {
+        left: frame ? 100 : 0,
+        top: frame ? 40 : 0,
+        width: frame ? 300 : 0,
+        height: frame ? 150 : 0,
+        right: 0,
+        bottom: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }
+    })
+  }
+
+  it('paints the thumbnail of a picture the block holds where the page has it', async () => {
+    layout()
+    await open(doc)
+    await wait()
+    expect(pictures).toHaveLength(1)
+    expect(asked).toContain(disk)
+    // 100 px of 900 into the column, at the scale of the minimap.
+    expect(pictures[0]?.x).toBe(Math.round(100 * (112 / 900)))
+    expect(pictures[0]?.width).toBeGreaterThan(0)
+  })
+
+  it('paints a box with the picture mark for a picture that cannot be read', async () => {
+    layout()
+    loads = false
+    await open(doc)
+    await redraw()
+    await redraw()
+    expect(pictures).toEqual([])
+    const frameBox = color('border').find((block) => block.x === Math.round(100 * (112 / 900)))
+    expect(frameBox).toBeDefined()
+    const inside = color('syntax-marker').filter(
+      (block) =>
+        frameBox !== undefined &&
+        block.x >= frameBox.x &&
+        block.x + block.width <= frameBox.x + frameBox.width &&
+        block.y >= frameBox.y &&
+        block.y + block.height <= frameBox.y + frameBox.height,
+    )
+    expect(inside.length).toBeGreaterThan(0)
+  })
+
+  it('paints only the box of a block whose pictures are not on the page', async () => {
+    await open(doc)
+    await wait()
+    expect(pictures).toEqual([])
+    expect(color('muted')).toHaveLength(1)
+  })
+})

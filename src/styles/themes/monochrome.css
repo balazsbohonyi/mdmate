@@ -81,6 +81,7 @@
   --syntax-code-background: oklch(0.31 0 0);
   --syntax-code-border: oklch(0.42 0 0);
   --syntax-highlight: oklch(0.42 0 0);
+  --syntax-highlight-foreground: oklch(0.88 0 0);
   --syntax-quote: oklch(0.72 0 0);
   --syntax-marker: oklch(0.55 0 0);
   --syntax-keyword: oklch(0.97 0 0);

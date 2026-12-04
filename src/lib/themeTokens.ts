@@ -106,6 +106,7 @@ const NAMES: Readonly<Record<ThemeGroup, readonly string[]>> = {
     'syntax-code-background',
     'syntax-code-border',
     'syntax-highlight',
+    'syntax-highlight-foreground',
     'syntax-quote',
     'syntax-marker',
     'syntax-keyword',
@@ -193,8 +194,8 @@ export const CONTRAST_PAIRS: readonly (readonly [string, string, number])[] = [
   ['syntax-heading', 'background', 4.5],
   ['syntax-link', 'background', 4.5],
   ['syntax-code', 'syntax-code-background', 4.5],
-  // The text of a <mark> keeps the page's color, on the highlighter's fill.
-  ['foreground', 'syntax-highlight', 4.5],
+  // The text of a <mark> on the highlighter's fill.
+  ['syntax-highlight-foreground', 'syntax-highlight', 4.5],
   ['syntax-quote', 'background', 4.5],
   ['syntax-keyword', 'background', 4.5],
   ['syntax-string', 'background', 4.5],

@@ -95,7 +95,11 @@ export function decorationsFor(items: readonly PreviewItem[]): DecorationSet {
     } else if (item.type === 'mark') {
       // The marker's box goes round the bullet widget too, so it is an outer decoration (below).
       if (item.class === classes.boxLead) continue
-      const decoration = shared(marks, item.class, () => Decoration.mark({ class: item.class }))
+      // A mark with a hint is not shared: a title is free text and the cache is not bounded.
+      const decoration =
+        item.hint === undefined
+          ? shared(marks, item.class, () => Decoration.mark({ class: item.class }))
+          : Decoration.mark({ class: item.class, attributes: { 'data-hint': item.hint } })
       ranges.push(decoration.range(item.from, item.to))
     } else {
       // A line with attributes (a label) is not shared: labels are free text and the cache is not bounded.

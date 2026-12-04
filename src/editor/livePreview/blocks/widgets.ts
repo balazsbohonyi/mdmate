@@ -10,7 +10,42 @@ import { cancelDrag, createHandle } from './imageHandle'
 import { selectImage } from './imageSelect'
 import { createMath } from '../mathWidget'
 import { createSwatch, hexColor } from '../swatch'
-import type { BlockItem, ImageItem, Inline, MathBlockItem, TableItem, TableModel } from './scan'
+import type {
+  BlockItem,
+  ImageItem,
+  Inline,
+  ItemMarker,
+  MathBlockItem,
+  TableItem,
+  TableModel,
+} from './scan'
+
+/**
+ * Fills `gap`, the invisible stand-in for the blanks typed before a block in a list item. Where the
+ * item's marker is known, the stand-in is the marker itself (in the weight the page draws it in, and
+ * a bullet as the en dash it is drawn as) and the spaces after it, so the block starts where the
+ * item's text does in any font: blanks are narrower than a marker in a proportional one.
+ */
+export function fillIndent(
+  gap: HTMLElement,
+  shift: string,
+  typed: string,
+  marker: ItemMarker | null,
+): void {
+  if (marker === null) {
+    gap.textContent = shift + typed
+    return
+  }
+  const stand = document.createElement('span')
+  stand.className = 'cm-md-indent-marker'
+  stand.textContent = /^[-*+]$/.test(marker.text) ? '\u2013' : marker.text
+  const reach = marker.column + marker.text.length + marker.after
+  gap.replaceChildren(
+    document.createTextNode(shift + typed.slice(0, marker.column)),
+    stand,
+    document.createTextNode(' '.repeat(marker.after) + typed.slice(reach)),
+  )
+}
 
 /** Common ground of the block widgets: what kind of block this is, for the field and the tests. */
 export abstract class BlockWidget extends WidgetType {

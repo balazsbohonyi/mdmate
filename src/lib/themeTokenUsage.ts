@@ -134,7 +134,8 @@ export const THEME_TOKEN_USAGE: Readonly<Record<string, string>> = {
   'syntax-code-background': 'The background behind inline code and code blocks.',
   'syntax-code-border': 'The thin outline around inline code and code blocks.',
   'syntax-highlight':
-    'The fill behind text marked with the HTML <mark> tag, like a highlighter pen. The text on it keeps the main text color.',
+    'The fill behind text marked with the HTML <mark> tag, like a highlighter pen.',
+  'syntax-highlight-foreground': 'The text of the HTML <mark> tag, on the highlight fill.',
   'syntax-quote': 'Block quotes.',
   'syntax-marker':
     'Markdown marks such as the # of a heading, list bullets and the > of a quote, which stay dim.',

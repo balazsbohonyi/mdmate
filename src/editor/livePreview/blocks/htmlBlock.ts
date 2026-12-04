@@ -10,7 +10,14 @@ import { isFollowGesture, linkFollower } from '../../links'
 import { freshImageSrc, imageSizeOf, rememberImageSize, rememberLoadedPicture } from './image'
 import type { HtmlNode, HtmlPicture } from './htmlModel'
 import type { HtmlBlockItem } from './scan'
-import { BlockWidget, keepLine, LIST_GAP_EXTRA, lineItWouldMove, shownSize } from './widgets'
+import {
+  BlockWidget,
+  fillIndent,
+  keepLine,
+  LIST_GAP_EXTRA,
+  lineItWouldMove,
+  shownSize,
+} from './widgets'
 
 /** The height one line of text is guessed at, in px, and the height a picture is guessed at. */
 const LINE_GUESS = 26
@@ -101,12 +108,14 @@ export class HtmlBlockWidget extends BlockWidget {
   readonly indent: string
   /** True when a list ends with this block and other content follows directly. */
   readonly listEnd: boolean
+  readonly #item: HtmlBlockItem
 
   constructor(item: HtmlBlockItem) {
     super()
     this.nodes = item.nodes
     this.source = item.source
     this.indent = item.shift + item.indent
+    this.#item = item
     this.listEnd = item.listEnd
     this.#pictures = JSON.stringify(pictureSources(item.nodes))
   }
@@ -116,6 +125,7 @@ export class HtmlBlockWidget extends BlockWidget {
       other instanceof HtmlBlockWidget &&
       other.source === this.source &&
       other.indent === this.indent &&
+      JSON.stringify(other.#item.marker) === JSON.stringify(this.#item.marker) &&
       other.listEnd === this.listEnd &&
       other.#pictures === this.#pictures
     )
@@ -143,7 +153,7 @@ export class HtmlBlockWidget extends BlockWidget {
       shell.className = 'cm-md-table-indented'
       const gap = document.createElement('span')
       gap.className = 'cm-md-table-indent'
-      gap.textContent = this.indent
+      fillIndent(gap, this.#item.shift, this.#item.indent, this.#item.marker)
       shell.append(gap, content)
     }
     if (this.listEnd) shell.classList.add('cm-md-list-end')

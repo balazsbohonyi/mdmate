@@ -58,12 +58,15 @@ export const previewTheme = EditorView.baseTheme({
     backgroundColor: 'transparent',
     borderColor: 'transparent',
   },
-  // Inline HTML (P9.2-T22). <mark> is the highlighter pen; its text keeps the page's own color.
+  // Inline HTML (P9.2-T22). <mark> is the highlighter pen: the inline code box (its corners, its
+  // room and a border the color of the fill, so both boxes are the same size) in the highlight colors.
   '.cm-md-html-mark': {
+    color: 'var(--syntax-highlight-foreground)',
     backgroundColor: 'var(--syntax-highlight)',
-    borderRadius: '2px',
-    boxDecorationBreak: 'clone',
+    border: '1px solid var(--syntax-highlight)',
+    borderRadius: 'var(--radius)',
     padding: '0 2px',
+    boxDecorationBreak: 'clone',
   },
   // A key cap: the code look, with a heavier foot, as GitHub draws it.
   '.cm-md-html-kbd': {
@@ -86,10 +89,24 @@ export const previewTheme = EditorView.baseTheme({
   },
   '.cm-md-html-sub': { top: '0.35em' },
   '.cm-md-html-sup': { top: '-0.45em' },
-  // A comment stays in the text, dim, so it cannot be lost.
+  // A comment stays in the text, dim, so it cannot be lost. HTML is code, so its source has the code
+  // family; in a line of text it is the size of inline code, and on lines of its own the code block's.
   '.cm-md-html-comment, .cm-md-html-comment span': {
     color: 'var(--syntax-comment)',
     fontStyle: 'italic',
+  },
+  '.cm-md-html-source, .cm-md-html-comment': {
+    fontFamily: `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
+    fontSize: 'calc(var(--doc-inline-code-scale, 0.82) * 1em)',
+  },
+  '.cm-line.cm-md-html-source-line': {
+    fontFamily: `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
+    fontSize: 'calc(var(--doc-code-ratio, calc(14 / 16)) * 1em)',
+    lineHeight: 'var(--doc-code-line-height, 1.5)',
+  },
+  '.cm-md-html-source-line .cm-md-html-source, .cm-md-html-source-line .cm-md-html-comment': {
+    fontFamily: 'inherit',
+    fontSize: 'inherit',
   },
   '.cm-md-html-u': { textDecoration: 'underline', textUnderlineOffset: '2px' },
   '.cm-md-html-small': { fontSize: '0.85em' },
