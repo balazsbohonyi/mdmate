@@ -160,6 +160,8 @@ export interface Settings {
     mermaidLivePreview: boolean
     /** Whether a drawn diagram is centered in the text column, as a formula is, rather than at its left edge. */
     centerDiagrams: boolean
+    /** Whether HTML in a document (`<mark>`, `<div align="center">`, `<img>` in a block) is drawn while no selection touches it. */
+    html: boolean
     /** The font a drawn diagram's text is set in: the code font, the body font, or the system monospace. */
     diagramFont: DiagramFont
     /** Whether the headings over the top visible line stay stacked at the top of an editor. */
@@ -232,6 +234,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     mermaid: true,
     mermaidLivePreview: true,
     centerDiagrams: false,
+    html: true,
     diagramFont: 'code',
     stickyHeadings: true,
     minimap: true,

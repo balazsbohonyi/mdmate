@@ -10,6 +10,7 @@ import {
 import { updateContentWidth } from '@/editor/documentWidth'
 import { refreshSourceLanguages } from '@/editor/sourceLanguage'
 import { refreshLineNumbers } from '@/editor/lineNumbers'
+import { refreshHtml } from '@/editor/html'
 import { refreshMath } from '@/editor/math'
 import { refreshLivePreview, refreshMermaid } from '@/editor/mermaid'
 import { refreshMinimap } from '@/editor/minimap'
@@ -170,10 +171,12 @@ export function applySettingsText(text: string | null): void {
   const mapped = settings.editor.minimap
   const drawn = settings.editor.math
   const diagrams = settings.editor.mermaid
+  const html = settings.editor.html
   const livePreview = settings.editor.mermaidLivePreview
   assignSettings(settingsAfter(settings, parsed))
   if (settings.editor.math !== drawn) refreshMath()
   if (settings.editor.mermaid !== diagrams) refreshMermaid()
+  if (settings.editor.html !== html) refreshHtml()
   if (settings.editor.mermaidLivePreview !== livePreview) refreshLivePreview()
   if (settings.editor.minimap !== mapped) refreshMinimap()
   // The sticky headings end where the minimap begins, so they are asked again with it.

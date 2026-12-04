@@ -93,6 +93,7 @@ export const COMMAND_IDS = {
   toggleMermaid: 'view.toggleMermaid',
   toggleMermaidLivePreview: 'view.toggleMermaidLivePreview',
   toggleCenterDiagrams: 'view.toggleCenterDiagrams',
+  toggleHtml: 'view.toggleHtml',
   toggleContentWidth: 'view.toggleContentWidth',
   switchTheme: 'view.switchTheme',
   zoomIn: 'view.zoomIn',
@@ -397,6 +398,15 @@ export function registerDefaultCommands(): () => void {
       state: () => isToggleOn('editor.centerDiagrams'),
       run: async () => {
         await flipSetting('editor.centerDiagrams')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleHtml,
+      group: 'View',
+      title: 'Toggle HTML',
+      state: () => isToggleOn('editor.html'),
+      run: async () => {
+        await flipSetting('editor.html')
       },
     }),
     registerCommand({

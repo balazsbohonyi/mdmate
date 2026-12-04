@@ -300,3 +300,17 @@ Against Pele: its layout is its own, so diagrams differ from GitHub's. Its mindm
 - **Owner request (2026-12-04):** maximizing fits the diagram into the panel, so a small diagram is seen larger, and restoring fits it again, so a zoom made in the whole window is not carried into the small one.
 - **Revises D19 ("never scaled up") for the maximized panel:** the fit there may enlarge up to three times the natural size. Three is my choice: a one-box diagram would otherwise fill the window. The panel's own size keeps D19. I first worried that in the maximized panel the fitted scale would follow a diagram that grows while it is typed (Expand, Maximize, Edit source, type); the owner pointed out (2026-12-04) that the maximized panel covers the editor, so a diagram is not edited while it is maximized and the flow cannot happen. Holding the scale is therefore not built.
 - **Not asked, done with it:** the fit button and the zoom limits follow the same fit in both sizes, since they are relative to it.
+
+## P9.2-T21 to P9.2-T26: HTML in Markdown
+
+- **Scope (owner, 2026-12-04):** inline tags and layout blocks: `div p h1-h6 center img picture details/summary hr figure`. No HTML `table`, `ul/ol`, `blockquote`, `pre`, `dl`.
+- **Unsupported tags and attributes:** stripped, the text kept, as GitHub does; `script style iframe object embed noscript template textarea title xmp noembed noframes plaintext` go with their content. A block that ends up empty stays source.
+- **`style`, `class`, `id`, `target`, event handlers:** never allowed, on any tag (GitHub parity). A safe `style` subset can come later.
+- **Links:** an `<a href>` opens as a Markdown link does; other schemes are removed.
+- **`<details>`:** drawn only when the whole element has no blank line inside. The usual split form (summary, a blank line, a Markdown body) stays source until a follow-up task folds the body.
+- **Comments:** dimmed, not hidden; invisible text in an editor is easy to lose.
+- **`<br>`:** a real line break if a spike shows the caret and the line heights stay right, else a dimmed marker.
+- **Mechanism:** the browser's inert `DOMParser`, then fresh elements built from the allowlist with only validated attributes copied; never `innerHTML`, and no DOMPurify (it would have to load lazily because of the `math-mermaid-lazy` rule, and the block would show source first).
+- **My additions (owner can undo):** the `editor.html` setting, on by default, in the group now called Math, Mermaid & HTML; `u` and `center`, which GitHub strips and Obsidian and VS Code draw; `time` and `bdo`.
+- **One reader for tags:** `editor/htmlTag.ts` is the only place a tag's text is read. The `<img>` reader (`imageTag.ts`) was changed to call it, so the single image and the HTML drawn in a block cannot disagree about what a tag says; the 69 tests of `<img>` tags pass unchanged.
+- **Read, not copied:** MarkdownWeave's one-line regex pairer hides the text of a pair whose tag it does not style (e.g. `<u>`); here an unpaired or unsupported tag is never hidden. Its permissive URL pattern and ungated remote images are not copied either.

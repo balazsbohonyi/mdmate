@@ -28,6 +28,7 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
+import { htmlSetting } from '../../html'
 import { mathChanged, mathSetting } from '../../math'
 import { livePreviewSetting, mermaidChanged, mermaidSetting } from '../../mermaid'
 import { MermaidWidget } from './diagramWidget'
@@ -452,6 +453,7 @@ export function blockLayer(): Extension {
   return [
     blockTheme,
     mathSetting,
+    htmlSetting,
     mermaidSetting,
     livePreviewSetting,
     imageSelection(),

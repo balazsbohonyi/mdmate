@@ -45,6 +45,7 @@ export interface SettingValueMap {
   'editor.mermaid': boolean
   'editor.mermaidLivePreview': boolean
   'editor.centerDiagrams': boolean
+  'editor.html': boolean
   'editor.diagramFont': DiagramFont
   'editor.stickyHeadings': boolean
   'editor.minimap': boolean
@@ -470,6 +471,13 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     key: 'editor.centerDiagrams',
     path: ['editor', 'centerDiagrams'],
     default: DEFAULT_SETTINGS.editor.centerDiagrams,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.html': {
+    key: 'editor.html',
+    path: ['editor', 'html'],
+    default: DEFAULT_SETTINGS.editor.html,
     check: isBoolean,
     equals: same,
   },

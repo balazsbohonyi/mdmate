@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T20`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T26`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -261,6 +261,21 @@
 **The change:** `toggleMaximized` forgets the zoom and fits again after the size changes; the fit in the maximized panel may enlarge a diagram up to three times its natural size (`fitPlacement` takes the limit; `DiagramPanel.vue` passes it).
 
 **Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1054 closes on the tests, ISC-1055 is the owner's.
+
+## P9.2-T21 to P9.2-T26: HTML in Markdown
+
+**Why:** mdmate draws a single-line `<img>` and shows every other HTML as source. `<mark>TODO:</mark>` stays literal, and a README that opens with `<div align="center"><img …><h1>…</h1></div>` is a block of source. The owner asked for the minimum that makes real documents look as they do on GitHub, Obsidian and VS Code (2026-12-04).
+
+**The tasks (the approved plan, in order):**
+
+- **T21:** the `editor.html` setting, `editor/htmlTag.ts` (the one tag reader, which the `<img>` reader now uses) and `editor/htmlAllowlist.ts` (the tags and attributes, as data).
+- **T22:** inline pairs: a stack by name over the `HTMLTag` nodes of a paragraph, a mark over the content, the tags hidden unless the caret touches the pair; unpaired and unsupported tags stay source; the highlight tokens for `<mark>`.
+- **T23:** HTML comments dimmed; a spike for `<br>` as a real line break, falling back to a dimmed marker.
+- **T24:** an `HtmlBlockItem` and `HtmlBlockWidget` for an `HTMLBlock` that is not only `<img>` lines, built by an allowlist walker over an inert `DOMParser`, never `innerHTML`; images through the image rules; `align`; links as Markdown links.
+- **T25:** `<details>/<summary>` inside one block; list-item containers; heights and caret edge cases; the Riftle README header as a fixture.
+- **T26:** documents.
+
+**Decided with the owner:** see the section of `decisions.md` of the same name. Not in this phase: folding the split `<details>`, a `style` subset, HTML tables, lists and quotes.
 
 ## Checks for the phase
 

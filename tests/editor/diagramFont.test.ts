@@ -95,18 +95,19 @@ describe('the setting editor.diagramFont (ISC-1038)', () => {
   })
 })
 
-describe('the Math & Mermaid group in the Editor settings (ISC-1039)', () => {
-  it('holds the five math and diagram rows, next to each other and last', () => {
+describe('the Math, Mermaid & HTML group in the Editor settings (ISC-1039)', () => {
+  it('holds the math, diagram and HTML rows, next to each other and last', () => {
     const rows = rowsOf('editor')
-    const grouped = rows.filter((row) => row.group === 'Math & Mermaid').map((row) => row.key)
+    const grouped = rows.filter((row) => row.group === 'Math, Mermaid & HTML').map((row) => row.key)
     expect(grouped).toEqual([
       'editor.math',
       'editor.mermaid',
       'editor.mermaidLivePreview',
       'editor.centerDiagrams',
       'editor.diagramFont',
+      'editor.html',
     ])
-    const first = rows.findIndex((row) => row.group === 'Math & Mermaid')
+    const first = rows.findIndex((row) => row.group === 'Math, Mermaid & HTML')
     expect(rows.slice(first).map((row) => row.key)).toEqual(grouped)
     expect(rows.slice(0, first).every((row) => row.group === undefined)).toBe(true)
   })

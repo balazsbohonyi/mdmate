@@ -137,6 +137,19 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
     expect(fileObject()).toEqual({})
   })
 
+  it('toggles HTML from the palette, On by default, with no shortcut (ISC-1056)', async () => {
+    await start()
+    expect(paletteState(COMMAND_IDS.toggleHtml)).toBe(true)
+    expect(getCommand(COMMAND_IDS.toggleHtml)?.keybinding).toBeUndefined()
+    expect(await runCommand(COMMAND_IDS.toggleHtml)).toBe(true)
+    expect(settings.editor.html).toBe(false)
+    expect(fileObject()).toEqual({ editor: { html: false } })
+    expect(paletteState(COMMAND_IDS.toggleHtml)).toBe(false)
+    await runCommand(COMMAND_IDS.toggleHtml)
+    expect(settings.editor.html).toBe(true)
+    expect(fileObject()).toEqual({})
+  })
+
   it('toggles Center Diagrams from the palette, Off by default, with no shortcut (ISC-1037)', async () => {
     await start()
     expect(getCommand(COMMAND_IDS.toggleCenterDiagrams)?.title).toBe('Toggle Center Diagrams')

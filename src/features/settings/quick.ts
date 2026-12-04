@@ -30,6 +30,7 @@ export type ToggleKey =
   | 'editor.mermaid'
   | 'editor.mermaidLivePreview'
   | 'editor.centerDiagrams'
+  | 'editor.html'
   | 'editor.limitContentWidth'
 
 /** Whether a toggle is on now. Reads the live settings, so a computed or a command state follows it. */
@@ -51,6 +52,8 @@ export function isToggleOn(key: ToggleKey): boolean {
       return settings.editor.mermaidLivePreview
     case 'editor.centerDiagrams':
       return settings.editor.centerDiagrams
+    case 'editor.html':
+      return settings.editor.html
     case 'editor.limitContentWidth':
       return settings.editor.limitContentWidth
   }

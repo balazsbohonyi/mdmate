@@ -16,6 +16,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view'
+import { htmlSetting } from '../html'
 import { mathSetting, mathChanged } from '../math'
 import { livePreviewChanged } from '../mermaid'
 import { blockLayer } from './blocks'
@@ -182,7 +183,16 @@ const atomic = EditorView.atomicRanges.of((view) => view.plugin(plugin)?.hidden 
  * CodeMirror alone, which the walk test uses to show that atomic ranges change nothing today.
  */
 export function livePreview(options: { atomic?: boolean } = {}): Extension {
-  const base = [previewTheme, boxTheme, mathSetting, plugin, outer, listSpace, textSample]
+  const base = [
+    previewTheme,
+    boxTheme,
+    mathSetting,
+    htmlSetting,
+    plugin,
+    outer,
+    listSpace,
+    textSample,
+  ]
   const inline = options.atomic === false ? base : [...base, atomic]
   return [inline, blockLayer()]
 }
