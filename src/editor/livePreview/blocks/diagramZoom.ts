@@ -104,6 +104,26 @@ function remember(code: string, view: DiagramView): void {
   }
 }
 
+/** The width each diagram text was last drawn with (null for none), to notice a width taken out. */
+const widths = new Map<string, number | null>()
+
+/**
+ * Tells the zoom what width the fence of the diagram `code` asks for now. A fence that had a width
+ * and has none any more (the owner deleted `width=N`) puts the diagram back at its fitted view: the
+ * width and the view were set together, and are taken back together. Call it before `attachZoom`,
+ * which restores the remembered view.
+ */
+export function noteDiagramWidth(code: string, width: number | null): void {
+  const was = widths.get(code)
+  if (was !== undefined && was !== null && width === null) views.delete(code)
+  widths.delete(code)
+  widths.set(code, width)
+  if (widths.size > REMEMBERED) {
+    const oldest = widths.keys().next()
+    if (oldest.done !== true) widths.delete(oldest.value)
+  }
+}
+
 /** What opens the diagram larger: given by the app (the preview panel, T9); a view without one leaves the control inert. */
 export const diagramExpand = Facet.define<(code: string) => void, ((code: string) => void) | null>({
   combine: (values) => values[0] ?? null,

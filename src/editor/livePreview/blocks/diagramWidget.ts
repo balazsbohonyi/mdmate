@@ -22,7 +22,7 @@ import { drawDiagram, type DiagramOutcome } from '../../diagram'
 import { countDiagramOnPage, currentDrawEpoch } from '../../mermaid'
 import { createChrome, drawnSvg, fitChrome, watchDrawing } from './diagramDrawing'
 import { createDiagramHandle } from './diagramHandle'
-import { attachZoom, type DiagramZoom } from './diagramZoom'
+import { attachZoom, noteDiagramWidth, type DiagramZoom } from './diagramZoom'
 import { cancelDrag } from './imageHandle'
 import { reveal, selectImage } from './imageSelect'
 import type { MermaidItem } from './scan'
@@ -208,6 +208,8 @@ export class MermaidWidget extends BlockWidget {
             reveal(view, view.posAtDOM(shell) + item.inside)
             view.focus()
           }
+          // A width taken out of the fence takes the zoom and pan with it.
+          noteDiagramWidth(item.code, item.width)
           life.zoom = attachZoom(view, shell, chromeBox, host, item.code, edit)
           life.unwatch = watchDrawing(host, size, fit)
         }

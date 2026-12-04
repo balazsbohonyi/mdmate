@@ -727,6 +727,50 @@ describe('a diagram at the width its fence gives (ISC-991)', () => {
     })
   })
 
+  it('takes the width out of the fence: the view goes back to the fitted one, and a new width keeps it', async () => {
+    const body = bodyOf()
+    const { view } = await mount(docOf(body, 'mermaid width=300'))
+    clickOn(control(view, 'in'))
+    expect(rememberedView(body).scale).toBe(1.25)
+    // Another width is not the width gone: the view stays.
+    const at = view.state.doc.toString().indexOf('width=300') + 'width='.length
+    view.dispatch({ changes: { from: at, to: at + 3, insert: '360' } })
+    await settle(() => {
+      expect(svgOf(view)?.style.width).toBe('360px')
+    })
+    expect(viewOf(svgOf(view)!).scale).toBe(1.25)
+    // The width taken out: the diagram is drawn again at its natural size and its fitted view.
+    const word = view.state.doc.toString().indexOf(' width=360')
+    view.dispatch({ changes: { from: word, to: word + ' width=360'.length } })
+    await settle(() => {
+      expect(svgOf(view)?.style.width).toBe('')
+    })
+    expect(svgOf(view)?.style.transform).toBe('')
+    expect(rememberedView(body)).toBe(FIT)
+    // And the width put back does not bring the old view back with it.
+    view.dispatch({
+      changes: { from: view.state.doc.toString().indexOf('mermaid') + 7, insert: ' width=300' },
+    })
+    await settle(() => {
+      expect(svgOf(view)?.style.width).toBe('300px')
+    })
+    expect(svgOf(view)?.style.transform).toBe('')
+  })
+
+  it('a diagram that never had a width keeps its view through a change of its fence', async () => {
+    const body = bodyOf()
+    const { view, svg } = await mount(docOf(body))
+    clickOn(control(view, 'in'))
+    view.dispatch({
+      changes: { from: view.state.doc.toString().indexOf('mermaid') + 7, insert: ' dark' },
+    })
+    await settle(() => {
+      expect(svgOf(view)).not.toBeNull()
+      expect(svgOf(view)).not.toBe(svg)
+    })
+    expect(viewOf(svgOf(view)!).scale).toBe(1.25)
+  })
+
   it('the handle moves the overlay with the drawing while it is dragged, and puts it back on a cancel', async () => {
     const { view, shell, svg } = await mount(docOf(bodyOf(), 'mermaid width=300'))
     const frame = view.contentDOM.querySelector<HTMLElement>('.cm-md-diagram-frame')

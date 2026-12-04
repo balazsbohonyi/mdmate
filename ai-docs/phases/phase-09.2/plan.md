@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T13`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T14`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -196,6 +196,16 @@
 **Out:** per-diagram fonts; changing the math font; a shrink-to-fit box for short formulas.
 
 **Done when:** `pnpm check`, `pnpm test:web` and `pnpm check:rust` are green and the real window shows the changes. Closes ISC-1034 to ISC-1041; ISC-1042 is the owner's.
+
+## P9.2-T14: A width taken out of the fence resets the view
+
+**Why:** the owner passed the T13 changes ("everything looks great") and asked that a diagram whose fence loses its `width=N` word, which a resize wrote, also resets its view.
+
+**The change:** `noteDiagramWidth(code, width)` in `diagramZoom.ts` remembers the width each diagram text was last drawn with; the widget calls it before `attachZoom`, and a width that was there and is now null forgets the remembered view, so the diagram is drawn fitted at its natural size. A changed width keeps the view.
+
+**Out:** a reset when the width is changed by hand; the preview panel, which has its own view.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1043 closes on the test, ISC-1044 is the owner's.
 
 ## Checks for the phase
 

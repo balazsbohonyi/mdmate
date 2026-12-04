@@ -263,3 +263,9 @@ Against Pele: its layout is its own, so diagrams differ from GitHub's. Its mindm
 - **Group placement:** a group's rows must be one run, so the five rows moved after the ungrouped Editor rows; the settings file's order of keys is unchanged.
 - **Menu:** `TitleBarMenu` is controlled by `menuOpen`. A menu opened with Ctrl+. returns the focus to the editor on close, one opened with the button keeps returning it to the button, and `keepQuestionFocus` still wins when an entry asked a question.
 - **Shortcut:** Ctrl+. (`Mod+.`) was unused by every default command and the editor keymaps; it sits beside Ctrl+, (Settings). F10 would match the Windows habit but needs Fn on many laptops. `keybindings.json` can move it.
+
+## P9.2-T14: A width taken out of the fence resets the view
+
+- **Owner request (2026-12-04):** deleting `width=N` from a diagram's fence should also reset the view. A diagram's view is kept by its text, and the redraw after the edit restored it, so the natural size came back zoomed.
+- **Rule:** only a width that is taken out resets. The request covers taking the width out, so a changed width keeps the view (my call), and a diagram that never had a width is not touched. Putting a width back does not bring the old view with it, since it was forgotten.
+- **Where it is kept:** a map of text to last width next to the views in `diagramZoom.ts`, noted when the drawing arrives. Two diagrams with the same text share a view already, and share this too: a copy without a width, drawn after its twin that has one, resets the shared view each time it is drawn.
