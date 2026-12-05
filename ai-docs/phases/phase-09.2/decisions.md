@@ -376,6 +376,17 @@ Planned in a grilling session on 2026-12-05 (owner request, two rounds of questi
 - **Large files:** the new tab is made in live and then put in its view with `showTabView`, so a file above the size limit is rendered first, as for the button.
 - **A flake seen on the way:** two full runs after T31 failed one checkbox drawing test each (`checkboxStyle`, `checkbox`: the last item missing from a synchronous parse), then 7 full runs passed, and 4 runs before T31 passed. These tests parse inside a time budget, so CPU load can cut the parse short; I did not change them. Left for the owner to decide.
 
+## T32, as built (2026-12-06)
+
+- **What moves:** each shown tab registers a `Scroller` (read the line on top, put one there, say the offset) in `linkedScroll.ts`; `followLink` is what `EditorHost` calls for the tab its pane shows. A scroll of the page calls `scrolled`, which puts the partner on the same line; a partner that is not shown has the line kept for it and is put there the next time it is shown (`registerScroller`).
+- **The line is a position and a share:** the document position of the line on top and how far down its block the top edge is (0 to 1). The same text is drawn at other heights in live, source and reading, so a percentage or a pixel would not match.
+- **No bounce:** the partner's own scroll event is not passed back, for 250 ms and while its offset is within 3 px of what was set (a browser rounds an offset to a device pixel, and a rounded offset reads back as a different line; a test with a rounded partner fails without this). A tab just put on screen leaves its first scrolls alone for 200 ms, since they are its own place coming back.
+- **Held until still:** a line put on top is set again each frame until it has been where it should be for two frames in a row, with a cap of 60 frames, because blocks and lines are measured and parsed after they are drawn and their heights keep changing. A newer move, or the reader's wheel, keys, touch or a press on the page, ends it.
+- **Joining on put:** a tab still being parsed joins the link when it is put on screen (`PaneEditor.afterPut`), not when it is chosen, so a line kept for it is set on its real page and its own scroll restore is not taken for the reader's.
+- **What is kept goes with the link:** a line kept for a partner that is not shown is applied only while that tab is still its partner; kept lines, echoes and registrations of a tab that leaves the layout are dropped, since ids restart after a reset.
+- **Opening to the right** puts the new tab on the line the first is on (`openLinkedView`, which wraps `openOtherView`).
+- **Left open, ISC-1129:** the mapping is exact for every pair of views when line heights are fixed, and the page showed live to reading exact. Far jumps into a live view were 2 to 6 lines off after 8 s in the hidden dev page, which fires no scroll events and runs few frames, so I could not tell a slow convergence from a real limit. The owner's check in a visible window (ISC-1132) decides; I did not close the claim on the tests alone.
+
 ## The minimap's rows in a split pane (2026-12-05, T34)
 
 - **Owner request:** "the boxes/rectangles of text are thicker" in a split pane than in a single one; "it should be proportional with the minimap's width probably".

@@ -4,6 +4,7 @@ import { followerOfTab } from '@/documents/store'
 import { rowsVersion, searchMarksShown } from '@/features/search/store'
 import { syncSearchTicks } from '@/features/search/ticks'
 import { editorFocusRequest, isEditorFocusHeld } from './focus'
+import { followLink } from './linkedScroll'
 import { PaneEditor } from './paneEditor'
 import { tabRecord } from './store'
 import type { TabView } from './tabs'
@@ -30,6 +31,9 @@ const room = ref(0)
 /** Only a Markdown tab has a view to switch. */
 const switchable = computed(() => tabRecord(tabId)?.kind === 'markdown')
 
+/** Takes the tab off the link's scrolling when another one is shown here. */
+let leaveScroll: (() => void) | undefined
+
 function show(id: string): void {
   const follower = followerOfTab(id)
   if (follower === undefined || host.value === null) return
@@ -42,6 +46,9 @@ function show(id: string): void {
   // A tree click shows a file without taking focus away from the tree (ISC-255).
   editor.show(follower, active && !isEditorFocusHeld(), rendered, view)
   syncSearchTicks(id)
+  // This tab's scrolling goes to its partner and back, while it is the one shown.
+  leaveScroll?.()
+  leaveScroll = followLink(id, editor)
 }
 
 onMounted(() => {
@@ -75,6 +82,8 @@ watch(
   },
 )
 onBeforeUnmount(() => {
+  leaveScroll?.()
+  leaveScroll = undefined
   editor?.destroy()
   editor = undefined
 })

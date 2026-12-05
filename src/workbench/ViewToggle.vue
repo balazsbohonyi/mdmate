@@ -3,7 +3,7 @@ import { Glasses, Pencil } from '@lucide/vue'
 import { computed } from 'vue'
 import HoverHint from '@/components/HoverHint.vue'
 import type { TabView } from './tabs'
-import { openOtherView } from './tabLinks'
+import { openLinkedView } from './linkedScroll'
 import { toggleReading, viewButtonHint } from './viewMode'
 
 /**
@@ -24,7 +24,7 @@ const hint = computed(() => viewButtonHint(view))
 function press(event: MouseEvent): void {
   // Ctrl+click is the other action of the button: open the other view to the right, or show the
   // partner the tab has. It never switches this tab.
-  if (event.ctrlKey || event.metaKey) openOtherView(tabId)
+  if (event.ctrlKey || event.metaKey) openLinkedView(tabId)
   else toggleReading(tabId)
 }
 </script>

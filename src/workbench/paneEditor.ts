@@ -3,10 +3,15 @@ import type { Follower } from '@/documents/follower'
 import { blankState, createView } from '@/editor/create'
 import { previewEffect } from '@/editor/previewMode'
 import { readingEffect } from '@/editor/readingView'
+import type { PageTop, Scroller } from './linkedScroll'
 import type { TabView } from './tabs'
 
 /** Parse time a switch may take before the pane goes empty and parses in slices instead. */
 const QUICK_MS = 40
+/** A line put on top is held until it has been there this many frames in a row, */
+const STILL_FRAMES = 2
+/** and for at most this many frames. */
+const MOVE_FRAMES = 60
 /** One slice of that parsing: short, so another tab can be chosen meanwhile. */
 const SLICE_MS = 30
 /** A wait this long shows how far the parse is, */
@@ -53,6 +58,12 @@ export class PaneEditor {
   /** Tells the host how far from the right edge the minimap and the scrollbar end, when it changes. */
   #watchRoom: ResizeObserver | undefined
   #onRoom: ((right: number) => void) | undefined
+
+  /** Called once when a tab is next put on screen. */
+  readonly #afterPut = new Set<() => void>()
+
+  /** Told when the page is scrolled, by the reader or by anything else. */
+  #onScroll: (() => void) | undefined
 
   /** Takes the percentage the progress bar is to show, or null to take the bar away. */
   readonly #report: (percent: number | null) => void
@@ -117,6 +128,79 @@ export class PaneEditor {
     requestAnimationFrame(hold)
   }
 
+  /**
+   * What a linked tab shown here can do for its partner: say which line is on top and put one
+   * there. The line is a position and how far into its block the top edge is, which holds across
+   * views that draw the text at other heights.
+   */
+  scroller(): Scroller {
+    return {
+      read: () => {
+        const view = this.#view
+        if (view === undefined) return null
+        const top = view.scrollDOM.scrollTop
+        const block = view.lineBlockAtHeight(top + 1)
+        const fraction = block.height > 0 ? (top - block.top) / block.height : 0
+        return { pos: block.from, fraction: Math.min(1, Math.max(0, fraction)) }
+      },
+      apply: (line, moved) => {
+        this.#putOnTop(line, moved)
+      },
+      offset: () => this.#view?.scrollDOM.scrollTop ?? 0,
+    }
+  }
+
+  /** Counts the moves of the page for a link and the reader's own, so a newer stops an older. */
+  #moves = 0
+
+  /**
+   * Puts a line on top and keeps it there until the page stops moving: lines that were never drawn
+   * have only estimated heights, and heights keep changing as they are measured and parsed. It is
+   * done when the line has been where it should be for two frames in a row, or after a long while.
+   * `moved` hears each offset set, so the scroll events they cause are known for what they are.
+   */
+  #putOnTop(line: PageTop, moved: (offset: number) => void): void {
+    const view = this.#view
+    if (view === undefined) return
+    const move = ++this.#moves
+    /** True when the offset had to be set. */
+    const set = (): boolean => {
+      const block = view.lineBlockAt(Math.min(line.pos, view.state.doc.length))
+      const wanted = Math.max(0, block.top + line.fraction * block.height)
+      if (Math.abs(view.scrollDOM.scrollTop - wanted) < 1) return false
+      view.scrollDOM.scrollTop = wanted
+      moved(view.scrollDOM.scrollTop)
+      return true
+    }
+    set()
+    let still = 0
+    let frames = 0
+    const again = (): void => {
+      if (this.#view !== view || this.#moves !== move) return
+      still = set() ? 0 : still + 1
+      if (still < STILL_FRAMES && ++frames < MOVE_FRAMES) requestAnimationFrame(again)
+    }
+    requestAnimationFrame(again)
+  }
+
+  /** True while the tab chosen is still being parsed and the pane shows nothing of it. */
+  get waiting(): boolean {
+    return this.#stopWaiting !== null
+  }
+
+  /** Calls `then` when a tab is next put on screen, once. Returns the way to take the call back. */
+  afterPut(then: () => void): () => void {
+    this.#afterPut.add(then)
+    return () => {
+      this.#afterPut.delete(then)
+    }
+  }
+
+  /** Calls `listener` on every scroll of the page; a new call replaces the one before. */
+  watchScroll(listener: () => void): void {
+    this.#onScroll = listener
+  }
+
   focus(): void {
     if (this.#stopWaiting === null) this.#view?.focus()
     else this.#focusWanted = { from: document.activeElement }
@@ -166,8 +250,25 @@ export class PaneEditor {
   }
 
   #put(follower: Follower): void {
-    this.#view ??= createView(this.#parent, follower.state)
+    if (this.#view === undefined) {
+      this.#view = createView(this.#parent, follower.state)
+      this.#view.scrollDOM.addEventListener('scroll', () => this.#onScroll?.(), { passive: true })
+      // A reader who takes over the page ends the settling of a move made for a link.
+      for (const type of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
+        this.#view.dom.addEventListener(
+          type,
+          () => {
+            this.#moves++
+          },
+          { passive: true, capture: true },
+        )
+      }
+    }
     follower.show(this.#view)
+    for (const then of [...this.#afterPut]) {
+      this.#afterPut.delete(then)
+      then()
+    }
     // The one place a view is made; once the observer is attached this does nothing more.
     this.#measureRoom()
     const wanted = this.#focusWanted
