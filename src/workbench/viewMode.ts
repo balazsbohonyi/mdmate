@@ -1,4 +1,5 @@
-import { setTabView, tabView } from './store'
+import { documentOfTab } from '@/documents/store'
+import { isTabRendered, setTabRendered, setTabView, tabView } from './store'
 import type { TabView } from './tabs'
 
 /**
@@ -27,4 +28,29 @@ export function toggleRaw(tabId: string): TabView {
   const next = afterSourceToggle(tabView(tabId))
   setTabView(tabId, next)
   return next
+}
+
+/**
+ * Switches a tab to a view. Reading draws the page, so a tab of a file above the size limit is
+ * asked to be rendered first, which parses its whole text behind the progress bar.
+ */
+export function showTabView(tabId: string, view: TabView): void {
+  if (view === 'reading' && documentOfTab(tabId)?.renderable === true && !isTabRendered(tabId)) {
+    setTabRendered(tabId, true)
+  }
+  setTabView(tabId, view)
+}
+
+/**
+ * What Toggle Raw Markdown does to a tab above the size limit: it turns the tab between rendered
+ * and plain source, as before. From reading it goes to the plain source, and the next press renders
+ * it live, so no press shows reading (ISC-1106, ISC-1116).
+ */
+export function toggleRenderedTab(tabId: string): void {
+  if (tabView(tabId) === 'reading') {
+    setTabRendered(tabId, false)
+    setTabView(tabId, 'live')
+    return
+  }
+  setTabRendered(tabId, !isTabRendered(tabId))
 }

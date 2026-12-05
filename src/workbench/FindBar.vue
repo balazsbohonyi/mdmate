@@ -32,6 +32,7 @@ import {
   type FindAction,
 } from './find'
 import { shortcutLabel } from './commands'
+import { tabView } from './store'
 import { COMMAND_IDS } from './defaultCommands'
 import { detectPlatform } from './keybinding'
 import { toggleVariant } from '@/lib/toggle'
@@ -45,6 +46,8 @@ const findInput = useTemplateRef<HTMLInputElement>('findInput')
 const platform = detectPlatform()
 
 const readOnly = computed(() => (docMeta(docId)?.readOnly ?? null) !== null)
+/** A tab in reading view is searched, and has no replace row to open. */
+const reading = computed(() => tabView(tabId) === 'reading')
 const valid = computed(() => isValidFind(spec.value))
 const problem = computed(() => regexpProblem(spec.value))
 
@@ -139,7 +142,10 @@ const input =
     class="grid shrink-0 grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_auto] items-center gap-x-1 gap-y-1 border-t border-border bg-muted px-2 py-1.5 text-chrome text-muted-foreground"
     @keydown.esc.prevent.stop="close"
   >
-    <HoverHint :text="bar?.replace === true ? 'Hide replace' : 'Show replace'">
+    <HoverHint
+      v-if="!reading"
+      :text="bar?.replace === true ? 'Hide replace' : 'Show replace'"
+    >
       <Button
         type="button"
         variant="ghost"
@@ -239,7 +245,7 @@ const input =
         <X />
       </Button>
     </HoverHint>
-    <template v-if="bar?.replace === true">
+    <template v-if="bar?.replace === true && !reading">
       <input
         type="text"
         data-replace-input

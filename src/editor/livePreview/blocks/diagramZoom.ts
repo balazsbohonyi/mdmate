@@ -14,6 +14,7 @@
 import { Facet } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { icon } from '../codeCopy'
+import { isReading } from '../../readingView'
 import { drawingWidth, drawnSvg } from './diagramDrawing'
 
 /** The least and the most a diagram is scaled to, as a multiple of its fitted size. */
@@ -274,8 +275,10 @@ export function attachZoom(
       if (control.name === 'out') zoomAtCentre(1 / ZOOM_STEP)
       else if (control.name === 'in') zoomAtCentre(ZOOM_STEP)
       else if (control.name === 'reset') apply(FIT)
-      else if (control.name === 'source') edit?.()
-      else view.state.facet(diagramExpand)?.(code)
+      // Reading view has no source to go to: the control is hidden, and does nothing if it is reached.
+      else if (control.name === 'source') {
+        if (!isReading(view.state)) edit?.()
+      } else view.state.facet(diagramExpand)?.(code)
     })
     buttons.set(control.name, button)
     controls.append(button)

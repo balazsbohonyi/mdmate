@@ -19,13 +19,15 @@ import { createMockHost, type MockHost } from '@/platform/mock'
 import { runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import PaneView from '@/workbench/PaneView.vue'
-import { isRawTab } from '@/workbench/viewMode'
+import { isReading } from '@/editor/readingView'
+import { isRawTab, showTabView } from '@/workbench/viewMode'
 import { allTabs, panesOf } from '@/workbench/splitTree'
 import {
   closeTabById,
   isTabRendered,
   resetWorkbench,
   selectTab,
+  tabView,
   workbenchLayout,
 } from '@/workbench/store'
 
@@ -299,6 +301,26 @@ describe('ISC-880: a tab in source view', () => {
     expect(previewShown(viewOf().state)).toBe(false)
     expect(isRawTab(small)).toBe(true)
     expect(isRawTab(large)).toBe(false)
+  })
+})
+
+describe('ISC-1116: reading view of a tab above the limit', () => {
+  it('parses the whole text, then draws it in reading view; Toggle Raw Markdown then draws source, and live', async () => {
+    const tab = await openLarge()
+    showTabView(tab, 'reading')
+    expect(isTabRendered(tab)).toBe(true)
+    await until(() => rendered(viewOf()) && isReading(viewOf().state))
+    expect(partial).toBe(0)
+    expect(viewOf().state.readOnly).toBe(true)
+
+    await toggle()
+    await until(() => plain(viewOf()))
+    expect(tabView(tab)).toBe('live')
+    expect(isReading(viewOf().state)).toBe(false)
+    await toggle()
+    await until(() => rendered(viewOf()))
+    expect(isReading(viewOf().state)).toBe(false)
+    expect(partial).toBe(0)
   })
 })
 

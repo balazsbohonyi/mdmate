@@ -42,15 +42,8 @@ import { reportError } from '@/shell/toasts'
 import { registerCommand, removeCommand } from './commands'
 import { canFind, openFind, stepFind } from './find'
 import { findPane } from './splitTree'
-import {
-  isTabRendered,
-  openSettingsTab,
-  setTabRendered,
-  tabRecord,
-  splitActivePane,
-  workbenchLayout,
-} from './store'
-import { toggleRaw } from './viewMode'
+import { openSettingsTab, tabRecord, splitActivePane, workbenchLayout } from './store'
+import { toggleRaw, toggleRenderedTab } from './viewMode'
 import { showSidebar, toggleSidebar } from './sidebar'
 import { canCycleTabs, cycleTabs, stepTabs } from './tabCycle'
 import { devtoolsShown, toggleDevtools } from './devtools'
@@ -661,7 +654,7 @@ export function registerDefaultCommands(): () => void {
       run: () => {
         const tab = activeTab()
         if (tab !== null && documentOfTab(tab)?.renderable === true) {
-          setTabRendered(tab, !isTabRendered(tab))
+          toggleRenderedTab(tab)
         } else if (tab !== null) {
           toggleRaw(tab)
         }

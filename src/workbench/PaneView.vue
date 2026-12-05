@@ -10,7 +10,6 @@ import ImageView from './ImageView.vue'
 import LargeFileStrip from './LargeFileStrip.vue'
 import PaneNotice from './PaneNotice.vue'
 import { pinnedCount, type PaneNode } from './splitTree'
-import { isRawTab } from './viewMode'
 import {
   focusPane,
   isTabRendered,
@@ -18,6 +17,7 @@ import {
   tabInfo,
   tabRecord,
   tabTitle,
+  tabView,
   unpinTabById,
 } from './store'
 import { docIdOf } from './tabs'
@@ -112,7 +112,7 @@ function startDrag(id: string, event: PointerEvent): void {
           <EditorHost
             :tab-id="pane.activeTab"
             :active="active"
-            :raw="isRawTab(pane.activeTab)"
+            :view="tabView(pane.activeTab)"
             :rendered="isTabRendered(pane.activeTab)"
           />
         </div>

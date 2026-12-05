@@ -36,6 +36,7 @@ import { HtmlBlockWidget } from './htmlBlock'
 import { imageRefresh } from './imageRefresh'
 import { diagramEscape } from './diagramSource'
 import { imageSelection, isSelected, selectedImageOf, type SelectedImage } from './imageSelect'
+import { isReading, revealRanges } from '../../readingView'
 import { scanBlocks, touchesRange, type BlockItem } from './scan'
 import { blockTheme } from './theme'
 import {
@@ -260,7 +261,7 @@ function rescan(
     scanned.push({ from, to })
     set = clear(set, from, to)
     hidden = hidden.filter((other) => !overlaps(other, { from, to }))
-    const ranges = state.selection.ranges
+    const ranges = revealRanges(state)
     const items = scanBlocks(state, [{ from, to }])
     // A block can reach past the span (a table that now swallows the lines after it), and what it
     // covers is no longer a block of its own.
@@ -372,6 +373,7 @@ function update(value: BlockValue, tr: Transaction): BlockValue {
     }
   }
   if (
+    isReading(tr.startState) !== isReading(tr.state) ||
     tr.effects.some(
       (effect) =>
         effect.is(imagesMoved) ||

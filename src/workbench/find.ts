@@ -13,7 +13,7 @@ import {
 } from '@/editor/find'
 import { focusActiveEditor } from './focus'
 import { findPane } from './splitTree'
-import { workbenchLayout } from './store'
+import { tabView, workbenchLayout } from './store'
 
 /**
  * Find and replace in the active file (P7-T1). There is one query for the whole window, as in
@@ -92,7 +92,8 @@ export function openFind(replace = false, takeFocus = true): void {
   findSpec.value = seedFromSelection(t.follower.state, findSpec.value)
   const open = findBars.get(t.paneId)
   findBars.set(t.paneId, {
-    replace: replace || (open?.replace ?? false),
+    // A tab in reading view is searched, never replaced in.
+    replace: tabView(t.tabId) !== 'reading' && (replace || (open?.replace ?? false)),
     focus: (open?.focus ?? 0) + (takeFocus ? 1 : 0),
   })
 }

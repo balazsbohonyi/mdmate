@@ -5,12 +5,14 @@ import { rowsVersion, searchMarksShown } from '@/features/search/store'
 import { syncSearchTicks } from '@/features/search/ticks'
 import { editorFocusRequest, isEditorFocusHeld } from './focus'
 import { PaneEditor } from './paneEditor'
+import type { TabView } from './tabs'
 import ParseProgress from './ParseProgress.vue'
 
-const { tabId, active, raw, rendered } = defineProps<{
+const { tabId, active, view, rendered } = defineProps<{
   tabId: string
   active: boolean
-  raw: boolean
+  /** The tab's own view: live preview, raw Markdown or reading. */
+  view: TabView
   /** The tab shows a file above the size limit and was asked to draw it rendered. */
   rendered: boolean
 }>()
@@ -29,7 +31,7 @@ function show(id: string): void {
     progress.value = percent
   })
   // A tree click shows a file without taking focus away from the tree (ISC-255).
-  editor.show(follower, active && !isEditorFocusHeld(), rendered, raw)
+  editor.show(follower, active && !isEditorFocusHeld(), rendered, view)
   syncSearchTicks(id)
 }
 
@@ -58,9 +60,9 @@ watch(editorFocusRequest, () => {
   if (active) editor?.focus()
 })
 watch(
-  () => raw,
-  (isRaw) => {
-    editor?.setRaw(isRaw)
+  () => view,
+  (next) => {
+    editor?.setView(next)
   },
 )
 onBeforeUnmount(() => {

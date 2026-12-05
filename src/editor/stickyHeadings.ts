@@ -11,6 +11,7 @@ import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { HEADING_SCAN_DELAY_MS } from '@/lib/headingScan'
 import { settings } from '@/lib/settings'
 import { BUILT_IN_CODE_FAMILY } from './documentFonts'
+import { isReading } from './readingView'
 import {
   buildOutline,
   depthAt,
@@ -61,7 +62,9 @@ const outlineField = StateField.define<Outline>({
 const views = new Set<EditorView>()
 
 const asked = (view: EditorView): boolean =>
-  settings.editor.stickyHeadings && view.state.facet(headingSource) !== null
+  settings.editor.stickyHeadings &&
+  !isReading(view.state) &&
+  view.state.facet(headingSource) !== null
 
 interface Row {
   readonly pos: number
@@ -121,7 +124,9 @@ class StickyStack {
 
   update(update: ViewUpdate): void {
     if (!this.sourced) return
-    const toggled = update.transactions.some((tr) => tr.effects.some((e) => e.is(refresh)))
+    const toggled =
+      update.transactions.some((tr) => tr.effects.some((e) => e.is(refresh))) ||
+      isReading(update.startState) !== isReading(update.state)
     if (update.docChanged) {
       this.since = this.since?.compose(update.changes) ?? null
       if (asked(update.view)) this.scanIn(HEADING_SCAN_DELAY_MS)

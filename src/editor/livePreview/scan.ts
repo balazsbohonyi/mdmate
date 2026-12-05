@@ -29,6 +29,7 @@ import {
 import { diagramPanel } from './blocks/diagramPanel'
 import { drawsAsDiagram } from './blocks/scan'
 import { livePreviewEnabled, mermaidEnabled } from '../mermaid'
+import { isReading, revealRanges } from '../readingView'
 import { codeCopy } from './codeCopy'
 import { hexColor } from './swatch'
 import { pairsOf, type HtmlPair, type HtmlStyle } from './htmlInline'
@@ -372,16 +373,17 @@ function fencedCode(
     if (child.name === 'CodeMark') marks.push(child)
     else if (child.name === 'CodeInfo') info = child
   }
-  const shown = touched(state.selection.ranges, node.from, node.to)
+  const shown = touched(revealRanges(state), node.from, node.to)
   const word = info === null ? '' : (/\S+/.exec(doc.sliceString(info.from, info.to))?.[0] ?? '')
   // The show-rendered button comes first of the three, so it sits left of the preview button.
-  if (word === 'mermaid' && drawsAsDiagram(state, node))
+  if (word === 'mermaid' && drawsAsDiagram(state, node) && !isReading(state))
     items.push({ type: 'diagramRendered', at: node.from })
   // The preview button of a Mermaid source comes next, so it sits left of the copy button.
   // Only while diagrams are drawn and the live preview is on: it is the setting that says the panel opens on a
   // diagram's source and follows the caret, and with it off the expand control of the drawn diagram is the way in.
   if (
     word === 'mermaid' &&
+    !isReading(state) &&
     state.facet(diagramPanel) !== null &&
     mermaidEnabled(state) &&
     livePreviewEnabled(state)
@@ -471,7 +473,7 @@ export function scanPreview(
   ranges: readonly { readonly from: number; readonly to: number }[],
 ): PreviewItem[] {
   const items: PreviewItem[] = []
-  const selection = state.selection.ranges
+  const selection = revealRanges(state)
   const doc = state.doc
   const tree = syntaxTree(state)
   // The parser sees a rule and a paragraph there; the frontmatter pill owns that range.

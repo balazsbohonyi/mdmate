@@ -10,6 +10,7 @@ import {
 import { DEFAULT_HEADING_SCALE, settings } from '@/lib/settings'
 import { FrontmatterWidget } from './livePreview/blocks/widgets'
 import { frontmatterEnd } from './livePreview/frontmatter'
+import { isReading } from './readingView'
 
 /**
  * The line-number gutter, from `editor.lineNumbers` in settings.json (off by default; P9.1-T16).
@@ -105,21 +106,25 @@ const widest = (lines: number): string => '9'.repeat(Math.max(2, String(lines).l
 const numberOf = (view: EditorView, pos: number): NumberMarker =>
   new NumberMarker(String(view.state.doc.lineAt(pos).number), headingLevel(view.state, pos))
 
+/** The gutter is drawn while the setting is on, and never in reading view. */
+const shown = (state: EditorState): boolean => settings.editor.lineNumbers && !isReading(state)
+
 const numbers = gutter({
   class: 'cm-lineNumbers',
   lineMarker(view, line) {
-    return settings.editor.lineNumbers ? numberOf(view, line.from) : null
+    return shown(view.state) ? numberOf(view, line.from) : null
   },
   // A block widget (a table, a picture) shows the number of its first source line. The frontmatter
   // pill has none.
   widgetMarker(view, widget, block) {
-    return settings.editor.lineNumbers && !(widget instanceof FrontmatterWidget)
+    return shown(view.state) && !(widget instanceof FrontmatterWidget)
       ? numberOf(view, block.from)
       : null
   },
   // The tree can grow with no edit (a long document parses in steps), and a heading is read from it.
   lineMarkerChange: (update) =>
     syntaxTree(update.startState) !== syntaxTree(update.state) ||
+    isReading(update.startState) !== isReading(update.state) ||
     update.transactions.some((transaction) => transaction.effects.some((e) => e.is(refresh))),
   initialSpacer: (view) => new NumberMarker(widest(view.state.doc.lines)),
   updateSpacer(spacer, update) {
@@ -132,8 +137,8 @@ export const lineNumbers: Extension = [
   numbers,
   highlightActiveLineGutter(),
   // The class the theme keys the gutter's place and its visibility on.
-  EditorView.editorAttributes.of(() =>
-    settings.editor.lineNumbers ? { class: 'cm-lineNumbersOn' } : null,
+  EditorView.editorAttributes.of((view) =>
+    shown(view.state) ? { class: 'cm-lineNumbersOn' } : null,
   ),
   tracker,
 ]

@@ -4,7 +4,9 @@
 import { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { followerOfTab, openInActivePane, resetDocuments } from '@/documents/store'
+import type { Extension } from '@codemirror/state'
 import { createState, createView } from '@/editor/create'
+import { readingEffect, readingSlot } from '@/editor/readingView'
 import { findEffect, findNext, EMPTY_FIND } from '@/editor/find'
 import { jumpSpec } from '@/editor/goToLine'
 import { headingSource, refreshStickyHeadings, ROW_FALLBACK } from '@/editor/stickyHeadings'
@@ -72,10 +74,13 @@ const source = (view: () => EditorView) =>
     async () => (await host.outlineScan({ id: 1, text: view().state.doc.toString() })).headings,
   )
 
-async function mount(text = DOC, preview = true): Promise<EditorView> {
+async function mount(text = DOC, preview = true, extra: Extension = []): Promise<EditorView> {
   const parent = document.createElement('div')
   document.body.append(parent)
-  const view: EditorView = createView(parent, createState(text, [source(() => view)], { preview }))
+  const view: EditorView = createView(
+    parent,
+    createState(text, [source(() => view), extra], { preview }),
+  )
   views.push(view)
   place(view)
   await flush()
@@ -261,6 +266,26 @@ describe('the caret and jumps stay below the stack (ISC-765)', () => {
     })
     findNext(view)
     expect(margin(view)).toBe(2 * ROW)
+  })
+})
+
+describe('reading view (ISC-1110)', () => {
+  const turn = (view: EditorView, on: boolean): void => {
+    const effect = readingEffect(view.state, on)
+    if (effect === null) throw new Error('no reading slot')
+    view.dispatch({ effects: effect })
+  }
+
+  it('draws no stack and keeps no room above the caret for one, and the other views draw it', async () => {
+    const view = await mount(DOC, true, readingSlot())
+    await under(view, 'body 12 of  Two', 2)
+    expect(rows(view)).toEqual(['# One', '## Two'])
+    turn(view, true)
+    await flush()
+    expect([rows(view), margin(view)]).toEqual([[], 0])
+    turn(view, false)
+    await flush()
+    expect(rows(view)).toEqual(['# One', '## Two'])
   })
 })
 

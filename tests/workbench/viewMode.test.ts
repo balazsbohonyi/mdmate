@@ -15,12 +15,14 @@ import { createMockHost } from '@/platform/mock'
 import { runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import PaneView from '@/workbench/PaneView.vue'
+import { closeFind, findBars, openFind } from '@/workbench/find'
 import { panesOf } from '@/workbench/splitTree'
 import {
   dropTabOnEdge,
   moveTabTo,
   resetWorkbench,
   selectTab,
+  setTabView,
   workbenchLayout,
 } from '@/workbench/store'
 
@@ -111,6 +113,20 @@ describe('ISC-1104, ISC-1105: the editor follows the tab it shows', () => {
     await runCommand(COMMAND_IDS.toggleRawSource)
     await settle()
     expect([live(0), live(1)]).toEqual([true, false])
+  })
+})
+
+describe('ISC-1113: the find bar of a tab in reading view', () => {
+  it('opens with no replace row, also when asked to open with it', async () => {
+    const [a] = await start()
+    setTabView(a, 'reading')
+    selectTab(a)
+    openFind(true)
+    expect(findBars.get(workbenchLayout.value.activePane)?.replace).toBe(false)
+    closeFind(workbenchLayout.value.activePane, false)
+    setTabView(a, 'live')
+    openFind(true)
+    expect(findBars.get(workbenchLayout.value.activePane)?.replace).toBe(true)
   })
 })
 

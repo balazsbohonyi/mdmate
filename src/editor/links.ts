@@ -2,6 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import { Facet, type EditorState, type Extension } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
 import { htmlLinkAt } from './livePreview/htmlInline'
+import { isReading } from './readingView'
 
 /** A node of the syntax tree, typed without a direct `@lezer/common` dependency (as in scan.ts). */
 type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>['resolve']>
@@ -123,6 +124,11 @@ export function isFollowGesture(event: MouseEvent): boolean {
   return event.button === 0 && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
 }
 
+/** True for a click of the main button with no key held. */
+function isPlainClick(event: MouseEvent): boolean {
+  return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+}
+
 /** True while the keys of the follow gesture are held: Ctrl (Cmd on macOS), and not Alt or Shift. */
 export function followKeysHeld(event: {
   readonly ctrlKey: boolean
@@ -160,6 +166,11 @@ export function blockLinkElement(target: Element | null): boolean {
 function followCursor(): Extension {
   return [
     EditorView.baseTheme({
+      // Reading view follows a link on a plain click, so the pointer says so with no key held.
+      '&.cm-reading .cm-md-link:not(.cm-md-link-broken), &.cm-reading .cm-md-html-block [data-href]':
+        {
+          cursor: 'pointer',
+        },
       [`&.${FOLLOW_CLASS} .cm-content, &.${FOLLOW_CLASS} .cm-line, &.${FOLLOW_CLASS} .cm-md-html-block [data-href]`]:
         { cursor: 'pointer' },
     }),
@@ -259,6 +270,18 @@ export function linkNavigation(follow: (hit: LinkHit) => void): Extension {
     EditorView.domEventHandlers({
       mousedown(event, view) {
         if (!isFollowGesture(event)) return false
+        const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
+        if (pos === null) return false
+        const hit = linkAt(view.state, pos)
+        if (hit === null) return false
+        event.preventDefault()
+        follow(hit)
+        return true
+      },
+      // Reading view follows a link on a plain click, once the press has not made a selection.
+      click(event, view) {
+        if (!isReading(view.state) || !isPlainClick(event)) return false
+        if (!view.state.selection.main.empty) return false
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
         if (pos === null) return false
         const hit = linkAt(view.state, pos)

@@ -7,6 +7,7 @@
  */
 import type { WidgetType, EditorView } from '@codemirror/view'
 import { isFollowGesture, linkFollower } from '../../links'
+import { isReading } from '../../readingView'
 import { freshImageSrc, imageSizeOf, rememberImageSize, rememberLoadedPicture } from './image'
 import type { HtmlNode, HtmlPicture } from './htmlModel'
 import type { HtmlBlockItem } from './scan'
@@ -181,12 +182,20 @@ export class HtmlBlockWidget extends BlockWidget {
       const start = view.posAtDOM(shell)
       const link = target?.closest<HTMLElement>('[data-href]')
       const follow = view.state.facet(linkFollower)
-      if (link !== null && link !== undefined && follow !== null && isFollowGesture(event)) {
+      const reading = isReading(view.state)
+      if (
+        link !== null &&
+        link !== undefined &&
+        follow !== null &&
+        (isFollowGesture(event) || reading)
+      ) {
         event.preventDefault()
         follow({ from: start, to: start + this.source.length, href: link.dataset.href ?? '' })
         return
       }
       event.preventDefault()
+      // Reading view has no caret to put there, and a click on a block must not scroll it.
+      if (reading) return
       view.dispatch({ selection: { anchor: start }, scrollIntoView: true })
       view.focus()
     })

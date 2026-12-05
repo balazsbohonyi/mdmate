@@ -29,6 +29,7 @@ import { CopyWidget } from './codeCopy'
 import { IndentWidget } from './indent'
 import { MathWidget } from './mathWidget'
 import { listSpace } from './listSpace'
+import { isReading } from '../readingView'
 import { SwatchWidget } from './swatch'
 import { textSample } from './textSample'
 import { previewTheme } from './theme'
@@ -166,6 +167,7 @@ class PreviewPlugin {
       update.docChanged ||
       update.viewportChanged ||
       update.selectionSet ||
+      isReading(update.startState) !== isReading(update.state) ||
       update.transactions.some((tr) =>
         tr.effects.some(
           (effect) =>

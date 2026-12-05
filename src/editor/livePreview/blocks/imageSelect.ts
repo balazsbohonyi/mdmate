@@ -18,6 +18,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { Prec, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
+import { isReading } from '../../readingView'
 import { resizeEdits, type ResizeTarget, type TextEdit } from './imageEdit'
 
 /** The source range of the selected image. */
@@ -32,6 +33,8 @@ export const selectImage = StateEffect.define<SelectedImage | null>()
 export const selectedImage = StateField.define<SelectedImage | null>({
   create: () => null,
   update(value, tr) {
+    // Reading view has no selected image: nothing there can be resized or deleted.
+    if (isReading(tr.state)) return null
     for (const effect of tr.effects) if (effect.is(selectImage)) return effect.value
     if (value === null) return null
     if (tr.docChanged) return null

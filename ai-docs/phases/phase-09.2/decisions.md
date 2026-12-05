@@ -348,6 +348,18 @@ Planned in a grilling session on 2026-12-05 (owner request, two rounds of questi
 - **A split copies the view**, as it copies `rendered`: the new tab is the same document in the same view until it is switched. ISC-1104 is about a tab opened after another was switched, which is live.
 - **Disabled where it did nothing:** Toggle Raw Markdown is enabled on a Markdown tab only. On a plain-source, image or Settings tab the old command flipped a flag of the pane that showed nothing there.
 
+## T29, as built (2026-12-05)
+
+- **One facet, one compartment:** `readingView.ts` holds a `reading` facet and a compartment in every follower state. Everything that must change asks `isReading(state)`: the reveal of syntax (`revealRanges`), the gutter, the sticky headings, the image selection, the diagram's show-source control, the find bar's replace row, and a link's click.
+- **Edits are stopped where they begin:** a transaction filter drops any change without the sync annotation, so a control of a block that dispatches by itself cannot edit; read-only and not editable come with it, which also takes the caret away. Undo and redo keys are swallowed in reading, so they do not reach the document's history.
+- **Copy:** in reading the editor's own copy would take the source lines of a caret nobody can see, so a handler puts the page's own selection on the clipboard as it is drawn.
+- **Links:** a plain click follows in reading, on `click` rather than `mousedown`, and not after a selection was made, so selecting link text still works.
+- **Scroll:** `PaneEditor.setView` holds the first line on screen through a switch and for three frames after, since blocks and gutters are measured late; measured in the dev page.
+- **Large tabs:** `showTabView(tab, 'reading')` asks a tab above the limit to be rendered first; from reading, Toggle Raw Markdown goes to its plain source and the next press renders it live.
+- **Focus:** the content of a reading tab has `tabindex="0"`, since a page that is not editable is not focusable, and the keys that scroll it and the pane's own need it. A pane becomes the active one on a press (`pointerdown.capture`), not on focus; Ctrl+F and Ctrl+E were pressed in the dev page on a reading tab: the bar opened with no replace toggle, and the view went to source, then live.
+- **Every change to a follower from its document** passes `Follower.receive` or its pending path, both annotated, so the filter does not drop them; read in `follower.ts` and `document.ts`.
+- **Not done:** the diagram panel was not driven in the dev page, since the diagram renderer did not load there in any view.
+
 ## The minimap's rows in a split pane (2026-12-05, T34)
 
 - **Owner request:** "the boxes/rectangles of text are thicker" in a split pane than in a single one; "it should be proportional with the minimap's width probably".

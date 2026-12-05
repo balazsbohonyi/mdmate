@@ -2,6 +2,8 @@ import type { EditorView } from '@codemirror/view'
 import type { Follower } from '@/documents/follower'
 import { blankState, createView } from '@/editor/create'
 import { previewEffect } from '@/editor/previewMode'
+import { readingEffect } from '@/editor/readingView'
+import type { TabView } from './tabs'
 
 /** Parse time a switch may take before the pane goes empty and parses in slices instead. */
 const QUICK_MS = 40
@@ -11,6 +13,23 @@ const SLICE_MS = 30
 const BAR_AFTER_MS = 200
 /** but only while at least this much of it is still expected, so a short wait does not flash. */
 const BAR_LEFT_MS = 300
+
+/** The line on top of a view: where it starts, and how far above the top edge its own top is. */
+interface TopLine {
+  readonly pos: number
+  readonly offset: number
+}
+
+function topLine(view: EditorView): TopLine {
+  const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop + 1)
+  return { pos: block.from, offset: block.top - view.scrollDOM.scrollTop }
+}
+
+/** Scrolls so that the line is where it was. */
+function holdLine(view: EditorView, line: TopLine): void {
+  const wanted = view.lineBlockAt(line.pos).top - line.offset
+  if (Math.abs(view.scrollDOM.scrollTop - wanted) >= 1) view.scrollDOM.scrollTop = wanted
+}
 
 /**
  * The editor of one pane. The view is made once and lives as long as the pane; each tab's state
@@ -25,7 +44,7 @@ export class PaneEditor {
   readonly #parent: HTMLElement
   #view: EditorView | undefined
   #shown: Follower | undefined
-  #raw = false
+  #tabView: TabView = 'live'
   /** Stops the parsing of a tab that is not on screen yet, or null when none is waited for. */
   #stopWaiting: (() => void) | null = null
   /** Whether that tab is to take the keyboard, and what had it when it was asked for. */
@@ -44,19 +63,19 @@ export class PaneEditor {
     return this.#view
   }
 
-  /** True while the tab on show is raw Markdown. */
-  get raw(): boolean {
-    return this.#raw
+  /** The view of the tab on show. */
+  get tabView(): TabView {
+    return this.#tabView
   }
 
   /**
-   * Shows a tab's follower, rendered on request or not, raw Markdown or live preview. Does nothing
-   * when it is already the one chosen, drawn the same way.
+   * Shows a tab's follower, rendered on request or not, in the tab's view: live preview, raw
+   * Markdown or reading. Does nothing when it is already the one chosen, drawn the same way.
    */
-  show(follower: Follower, focus = false, rendered = false, raw = false): void {
+  show(follower: Follower, focus = false, rendered = false, view: TabView = 'live'): void {
     const again = follower === this.#shown
-    if (again && rendered === follower.rendered && raw === this.#raw) return
-    this.#raw = raw
+    if (again && rendered === follower.rendered && view === this.#tabView) return
+    this.#tabView = view
     const had = this.#view?.hasFocus === true || (again && this.#focusWanted !== null)
     this.#letGo()
     this.#shown = follower
@@ -73,10 +92,25 @@ export class PaneEditor {
     this.#waitFor(follower, began, from)
   }
 
-  /** Switches the tab on show between raw Markdown and live preview. */
-  setRaw(raw: boolean): void {
-    this.#raw = raw
+  /** Switches the tab on show to another view. The line on top of the page stays on top. */
+  setView(view: TabView): void {
+    // A tab that was just shown has its view already, and its own scroll to restore.
+    if (view === this.#tabView) return
+    this.#tabView = view
+    const editor = this.#view
+    const top = editor === undefined ? null : topLine(editor)
     this.#applyMode()
+    if (editor === undefined || top === null) return
+    // A view draws blocks, gutters and marks of other heights, and the measuring that settles them
+    // takes a frame or two: the line goes back to where it was after each.
+    let frames = 3
+    const hold = (): void => {
+      if (this.#view !== editor) return
+      holdLine(editor, top)
+      if (--frames > 0) requestAnimationFrame(hold)
+    }
+    holdLine(editor, top)
+    requestAnimationFrame(hold)
   }
 
   focus(): void {
@@ -161,7 +195,13 @@ export class PaneEditor {
   #applyMode(): void {
     if (this.#shown === undefined) return
     // Through the follower, so the document knows it is a setting and not an edit.
-    const effect = previewEffect(this.#shown.state, !this.#raw || this.#shown.rendered)
-    if (effect !== null) this.#shown.reconfigure(effect)
+    const { state, rendered } = this.#shown
+    const view = this.#tabView
+    // Reading is a live preview that cannot be edited, so it needs the preview first.
+    const effects = [
+      previewEffect(state, view !== 'source' || rendered),
+      readingEffect(state, view === 'reading'),
+    ]
+    for (const effect of effects) if (effect !== null) this.#shown.reconfigure(effect)
   }
 }
