@@ -34,6 +34,7 @@ import {
   type SettingsTab,
   type TabInfo,
   type TabRecord,
+  type TabView,
   type ThemePreviewTab,
 } from './tabs'
 
@@ -115,6 +116,20 @@ export function setTabRendered(id: TabId, rendered: boolean): void {
   tabRecordsVersion.value++
 }
 
+/** The view of a tab: live unless it was switched. A tab that is not Markdown is always live. */
+export function tabView(id: TabId): TabView {
+  const record = records.get(id)
+  return record?.kind === 'markdown' ? (record.view ?? 'live') : 'live'
+}
+
+/** Switches a Markdown tab's view. A split of the tab copies it. */
+export function setTabView(id: TabId, view: TabView): void {
+  const record = records.get(id)
+  if (record?.kind !== 'markdown' || tabView(id) === view) return
+  records.set(id, { ...record, view: view === 'live' ? undefined : view })
+  tabRecordsVersion.value++
+}
+
 /** Notes that the text of a rendered tab is being parsed, or that the parse reached its end. */
 export function setTabParsing(id: TabId, parsing: boolean): void {
   const record = records.get(id)
@@ -125,7 +140,7 @@ export function setTabParsing(id: TabId, parsing: boolean): void {
 
 /**
  * Counts the changes to a tab's record that the layout does not show, so the session knows to write
- * them: the category the Settings tab is on, and whether a large tab is rendered.
+ * them: the category the Settings tab is on, whether a large tab is rendered, and the view of a tab.
  */
 export const tabRecordsVersion = ref(0)
 

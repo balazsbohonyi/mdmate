@@ -46,10 +46,11 @@ import {
   isTabRendered,
   openSettingsTab,
   setTabRendered,
+  tabRecord,
   splitActivePane,
   workbenchLayout,
 } from './store'
-import { toggleRaw } from './rawMode'
+import { toggleRaw } from './viewMode'
 import { showSidebar, toggleSidebar } from './sidebar'
 import { canCycleTabs, cycleTabs, stepTabs } from './tabCycle'
 import { devtoolsShown, toggleDevtools } from './devtools'
@@ -651,15 +652,18 @@ export function registerDefaultCommands(): () => void {
       group: 'View',
       title: 'Toggle Raw Source',
       keybinding: 'Mod+E',
-      // The mode belongs to the active pane, so it needs a tab to look at.
-      enabled: () => activeTab() !== null,
+      // The view belongs to the active tab, and only a Markdown tab has one.
+      enabled: () => {
+        const tab = activeTab()
+        return tab !== null && tabRecord(tab)?.kind === 'markdown'
+      },
       // On a file above the size limit it is the tab that turns: source or, on request, rendered.
       run: () => {
         const tab = activeTab()
         if (tab !== null && documentOfTab(tab)?.renderable === true) {
           setTabRendered(tab, !isTabRendered(tab))
-        } else {
-          toggleRaw(workbenchLayout.value.activePane)
+        } else if (tab !== null) {
+          toggleRaw(tab)
         }
       },
     }),

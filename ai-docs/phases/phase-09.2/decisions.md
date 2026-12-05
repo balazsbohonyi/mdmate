@@ -342,6 +342,12 @@ Planned in a grilling session on 2026-12-05 (owner request, two rounds of questi
 - **A stale id in keybindings.json:** a file that still names `tools.openDevtools` gets "is not a command" and binds nothing. I did not alias it to the toggle, because a shortcut the owner chose for Open or Close should not silently move to a command that also changes the setting. The ISC-1102 wording follows what the registry does.
 - **Not changed:** the Settings row text names F12; if the toggle is rebound the text is stale, as the old text was.
 
+## T28, as built (2026-12-05)
+
+- **Where the view lives:** on the Markdown tab's record, as `view` (`source` or `reading`, absent for live), with `tabView` and `setTabView` in `store.ts`; `viewMode.ts` holds the rule of Toggle Raw Markdown (source from live and from reading, live from source). The old per-pane `rawMode.ts` is gone. The record is what a move, a split, a close and the coming session write already follow.
+- **A split copies the view**, as it copies `rendered`: the new tab is the same document in the same view until it is switched. ISC-1104 is about a tab opened after another was switched, which is live.
+- **Disabled where it did nothing:** Toggle Raw Markdown is enabled on a Markdown tab only. On a plain-source, image or Settings tab the old command flipped a flag of the pane that showed nothing there.
+
 ## The minimap's rows in a split pane (2026-12-05, T34)
 
 - **Owner request:** "the boxes/rectangles of text are thicker" in a split pane than in a single one; "it should be proportional with the minimap's width probably".

@@ -25,14 +25,11 @@ const progress = ref<number | null>(null)
 function show(id: string): void {
   const follower = followerOfTab(id)
   if (follower === undefined || host.value === null) return
-  if (editor === undefined) {
-    editor = new PaneEditor(host.value, (percent) => {
-      progress.value = percent
-    })
-    editor.setRaw(raw)
-  }
+  editor ??= new PaneEditor(host.value, (percent) => {
+    progress.value = percent
+  })
   // A tree click shows a file without taking focus away from the tree (ISC-255).
-  editor.show(follower, active && !isEditorFocusHeld(), rendered)
+  editor.show(follower, active && !isEditorFocusHeld(), rendered, raw)
   syncSearchTicks(id)
 }
 

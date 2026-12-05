@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1083/1131
+progress: 1087/1131
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -131,7 +131,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-58 | bash | move caret out, measure update | under 16 ms | pnpm perf reveal | literal | | |
 | ISC-59 | bash | property test: scripted arrow-key walks over fixtures | no stuck position | pnpm test:web tests/editor/caretWalk.test.ts | literal | | |
 | ISC-60 | screenshot | walk down a decorated document | no line skipped | Interceptor on pnpm dev | literal | | |
-| ISC-61 | bash | toggle one pane | other pane unchanged | pnpm test:web tests/editor/sourceMode.test.ts | literal | | |
+| ISC-61 | bash | toggle one tab in an editor, with a second editor on the same document | the other editor is unchanged, and a tab shown after it is drawn in the view it is shown with | pnpm test:web tests/editor/sourceMode.test.ts | literal | | |
 | ISC-62 | bash | copy across hidden syntax | raw Markdown | pnpm test:web tests/editor/copy.test.ts | derived: byte-exact | | |
 | ISC-63 | bash | compare decoration time on 1 MB and 10 MB | within 35 percent | pnpm perf decorations-scale | derived: fast | | deep |
 | ISC-64 | screenshot | render the GFM table fixture | table shown | Interceptor on pnpm dev | literal | | |
@@ -940,8 +940,8 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-876 | bash | run the command on a plain tab above the limit | live preview after the whole parse | pnpm test:web tests/documents/largeRender.test.ts; Real app run | derived: reported-by-owner |  |  |
 | ISC-877 | bash | run it again on the rendered tab | plain source | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
 | ISC-878 | bash | run it while the render is under way | plain source and no further parsing | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
-| ISC-879 | bash | run it with other tabs and a second pane open | only that tab changes | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
-| ISC-880 | bash | render a tab above the limit in a pane in raw mode | live preview | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
+| ISC-879 | bash | run it on a tab above the limit with other tabs and a second pane open | its own view and every other tab are unchanged, only that tab is rendered | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
+| ISC-880 | bash | render a tab above the limit with a small tab in source view and the large tab chosen | live preview, and the small tab still source | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
 | ISC-881 | bash | split a rendered tab above the limit | the new tab is rendered | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner |  |  |
 | ISC-882 | bash | edit, render and go back on a file with mixed endings | same text, endings, dirty mark and undo | pnpm test:web tests/documents/largeRender.test.ts | derived: reported-by-owner | critical |  |
 | ISC-883 | bash | render a file of exactly 32 MiB, release build | rendered, the app alive, time and memory recorded | Real app run on a release build | derived: reported-by-owner |  | deep |
@@ -1164,10 +1164,10 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1101 | bash | press F12 with the window open | the window closed and the setting off | pnpm test:web tests/workbench/devtools.test.ts | owner request |  |  |
 | ISC-1102 | bash | load a keybindings file that names the removed command id and another command | the old id binds nothing and is reported as not a command, the other entry works | pnpm test:web tests/features/keybindings.test.ts | owner request |  |  |
 | ISC-1103 | manual | F12 and the palette command in the real window | owner verdict | owner review | literal |  |  |
-| ISC-1104 | bash | switch one tab to reading, then open a file and a second tab of one file | the new tabs are live and the first is still reading | pnpm test:web tests/workbench/viewMode.test.ts | owner request |  |  |
-| ISC-1105 | bash | two tabs in one pane and a tab of the same document in another, press Toggle Raw Markdown in one | only that tab changes view | pnpm test:web tests/workbench/viewMode.test.ts tests/workbench/rawMode.test.ts | owner request |  |  |
-| ISC-1106 | bash | press Toggle Raw Markdown twice on a reading tab | source, then live, never reading | pnpm test:web tests/workbench/viewMode.test.ts | owner request |  |  |
-| ISC-1107 | bash | move a tab to another pane and drag it within its strip | the tab has the view it had | pnpm test:web tests/workbench/viewMode.test.ts tests/workbench/tabDrag.test.ts | owner request |  |  |
+| ISC-1104 | bash | switch one tab to source (reading comes with T29), then open a file and a second tab of one file | the new tabs are live and the first is still source | pnpm test:web tests/workbench/viewMode.test.ts tests/workbench/defaultCommands.test.ts | owner request |  |  |
+| ISC-1105 | bash | two tabs in one pane and a tab of the same document in another, press Toggle Raw Markdown in one | only that tab changes view | pnpm test:web tests/workbench/viewMode.test.ts tests/workbench/defaultCommands.test.ts | owner request |  |  |
+| ISC-1106 | bash | press Toggle Raw Markdown three times on a tab set to reading | source, live, source: never reading | pnpm test:web tests/workbench/defaultCommands.test.ts | owner request |  |  |
+| ISC-1107 | bash | move a tab to another pane, to another place in its strip and onto a pane edge, with the panes mounted | the tab has the view it had, drawn as that view | pnpm test:web tests/workbench/viewMode.test.ts tests/workbench/defaultCommands.test.ts | owner request |  |  |
 | ISC-1108 | bash | in a reading tab type, paste, cut, drop, undo, redo, drag text and press a block's controls | the text is the same and the tab is not edited | pnpm test:web tests/editor/readingView.test.ts | owner request | critical |  |
 | ISC-1109 | bash | click and select over every kind of marked and block text in a reading tab | no caret, no mark shown, every block still drawn | pnpm test:web tests/editor/readingView.test.ts | owner request |  |  |
 | ISC-1110 | bash | a reading tab and a live tab in one pane, line numbers and sticky headings on | the reading tab has neither, the live tab both, the minimap in both | pnpm test:web tests/editor/readingView.test.ts tests/editor/stickyHeadings.test.ts | owner request |  |  |
@@ -1248,8 +1248,8 @@ Why: these promises hold everywhere, and any single feature could quietly break 
 - [x] ISC-876: On a Markdown tab above the size limit, Toggle Raw Markdown draws that tab in live preview, once its whole text is parsed behind the progress bar.
 - [x] ISC-877: On a rendered tab above the limit, the same command brings back plain source.
 - [x] ISC-878: The same command during such a render cancels it and leaves plain source.
-- [x] ISC-879: Anti: the command on a tab above the limit changes neither the raw mode of its pane nor any other tab.
-- [x] ISC-880: A rendered tab above the limit is in live preview also in a pane that is in raw mode.
+- [x] ISC-879: Anti: the command on a tab above the limit changes neither the view of that tab nor any other tab.
+- [x] ISC-880: A rendered tab above the limit is in live preview also while the view of the tab is source, and the other tabs keep their views.
 - [x] ISC-881: Splitting a rendered tab above the limit gives a rendered tab.
 - [x] ISC-882: Anti: rendering a tab above the limit and going back changes no byte of its text, no line ending, not its dirty mark and not its undo history.
 - [x] ISC-883: A Markdown file at the 32 MiB opening cap renders on request in the release build.
@@ -1363,7 +1363,7 @@ Why: this is the reason mdmate exists; you read the rendered page and edit it in
 - [x] ISC-58: Syntax hides again within 16 ms of the caret leaving.
 - [x] ISC-59: Anti: the caret never sticks inside hidden syntax.
 - [x] ISC-60: Anti: vertical arrow keys never skip a line.
-- [x] ISC-61: A per-pane toggle shows raw source.
+- [x] ISC-61: A per-tab toggle shows raw source.
 - [x] ISC-62: Copying a selection copies raw Markdown.
 - [x] ISC-63: Decoration time stays flat between 1 MB and 10 MB files.
 - [x] ISC-623: A list item written with `-`, `*` or `+` is drawn with an en dash "–" in place of the marker while the selection is away from it; ordered lists, task checkboxes and the text are unchanged.
@@ -2384,10 +2384,10 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 ### F18 · Reading view and linked tabs
 Why: a note can be read as a page, not only edited, and the same note can be edited in one pane while it is read in the other, the two scrolling together.
 
-- [ ] ISC-1104: Each tab has its own view (live, source or reading), and a tab opened after another tab was switched opens in live whatever view the others show.
-- [ ] ISC-1105: Toggle Raw Markdown (Ctrl+E) changes the view of the active tab only: another tab in the same pane, and a tab of the same document in another pane, keep theirs.
-- [ ] ISC-1106: Toggle Raw Markdown on a tab in reading view shows its source, and the next press shows live; no press of it ever shows reading.
-- [ ] ISC-1107: A tab keeps its view when it is moved to another pane or to another place in its strip.
+- [x] ISC-1104: Each tab has its own view (live, source or reading), and a tab opened after another tab was switched opens in live whatever view the others show.
+- [x] ISC-1105: Toggle Raw Markdown (Ctrl+E) changes the view of the active tab only: another tab in the same pane, and a tab of the same document in another pane, keep theirs.
+- [x] ISC-1106: Toggle Raw Markdown on a tab in reading view shows its source, and the next press shows live; no press of it ever shows reading.
+- [x] ISC-1107: A tab keeps its view when it is moved to another pane or to another place in its strip.
 - [ ] ISC-1108: In reading view typing, pasting, cutting, dropping, undo, redo, dragging selected text and every control of a drawn block change nothing, and the document is not marked edited.
 - [ ] ISC-1109: In reading view no caret is drawn and no syntax shows: a click or a selection over a heading, emphasis, link, code block, formula, diagram, table or HTML block leaves it drawn as it is, with fences and marks hidden.
 - [ ] ISC-1110: Line numbers and sticky headings are not drawn in a tab in reading view, whatever their settings say, and are drawn in every other tab, also one in the same pane; the minimap is drawn.
@@ -2742,11 +2742,14 @@ Why: a note can be read as a page, not only edited, and the same note can be edi
 
 - 2026-12-05 (P9.2-T27, refined): ISC-249 now reads that the host opens the developer tools only while the setting is on and that Toggle Developer Tools turns it on, and its probe is the mock-host test; the Rust side (the host refuses while the setting is off, the default in a release build is off) was not touched and keeps its evidence from P8-T1 and P9.1-T59. ISC-1100 and ISC-1101 are probed by tests in the mock host only: the command F12 runs changed and the Rust path did not, so a release build adds nothing the page tests do not show; ISC-1100 no longer names a release build. ISC-1102 was written as "loads without an error"; the registry reports an id that names no command (as it has for any unknown id since P8-T2), so it now says the id is reported as not a command and the other entries keep working. The real-window F12 stays the owner's check, ISC-1103.
 
+- 2026-12-05 (P9.2-T28, refined): the view of a Markdown tab is a field of its record (`view`, absent for live), not a set of pane ids, so a move, a split (which copies the record, as it copies `rendered`), a close and, in T33, the session need nothing of their own. ISC-61, ISC-879 and ISC-880 said "pane" for the raw mode and now say "tab"; ISC-763 keeps its words (its panes are the stacks of headings, not the mode). Toggle Raw Markdown is enabled on a Markdown tab only: on a plain-source, image or Settings tab it used to flip a pane flag with nothing to show, and now it is disabled. ISC-1104 and ISC-1106 are probed with source and with a tab set to reading by the test, since the reading view itself comes in T29; ISC-1107 is probed by `moveTabTo`, the call a drag ends in, with the pane mounted, and the drag gesture keeps its own tests. The same views are what the editor of a pane is told every time it shows a tab.
+
 ## Learning
 
 - 2026-12-02 (P9.2-T2): **Conjectured:** the build half of `languages-lazy` (ISC-71) inspected the chunks the page loads first. **Refuted by:** running `node scripts/check-arch.mjs languages-lazy --dist <a real --sourcemap build>` failed on the bundler's runtime stub (`rolldown-runtime-*.js`: 158 bytes, no map, no `sourceMappingURL` line), and the plain run only printed "build not inspected", so no real build had ever been scanned. **Learned:** a rule that passes with a note when its input is missing proves nothing until it has been run on a real input. **Criterion now:** the scan skips a chunk with no map and no `sourceMappingURL` line, fails one that names a map it lacks, and fails a build in which no chunk has a map; `math-mermaid-lazy` (ISC-1007) shares the scan, and both pass on a real build (tests/scripts/checkArch.test.ts).
 
 ## Verification
+- ISC-1104 to ISC-1107 (2026-12-05, P9.2-T28): `tests/workbench/viewMode.test.ts` mounts the panes (two tabs in one pane drawn in their own views as they are chosen; a split with the same document, only the focused pane changes; a moved tab drawn as source in its new pane; it fails on a `PaneEditor.show` that ignores the view), `tests/workbench/defaultCommands.test.ts` (the shortcut changes the active tab only, a new tab is live, reading goes to source then live and back to source, the view survives moves, disabled with no tab and on a Settings tab). ISC-61, ISC-879 and ISC-880 still pass in `tests/documents/largeRender.test.ts` with their wording on tabs.
 - ISC-249 and ISC-1099 to ISC-1102 (2026-12-05, P9.2-T27): `tests/workbench/devtools.test.ts` (F12 found by its shortcut is Toggle Developer Tools and nothing else has it; with the setting off it turns the setting on and opens the window; pressed again it closes it and turns the setting off), `tests/features/settings.test.ts` (the host refuses to open until the toggle turns the setting on), `tests/features/keybindings.test.ts` (a file that names `tools.openDevtools` binds nothing, is reported as not a command and leaves the other entries working), `tests/workbench/defaultCommands.test.ts`, `tests/shell/menuEntries.test.ts`, `tests/features/palette.test.ts`. F12 in the real window is the owner's (ISC-1103).
 - ISC-1138 (2026-12-05, P9.2-T34): `tests/editor/minimapPreview.test.ts` ("draws the rows of a text at one thickness in a wide column and in a narrow one") fails on the old rule (strokes 1 and 2) and passes on the new. In the page (`pnpm dev` served at 1420, Interceptor, display scale 1.25, 20 px lines, the same 281-line text alone and after Split Right): the heights of the `fillRect` calls on the minimaps' canvases were read back: with the old rule a text row was 1 px thick alone and 2 px split (headings 2 and 3), with the new rule 1 px in both (headings 2 in both); the ink on the first 500 canvas rows was 0.336 alone and 0.502 split with the old rule, and 0.336 alone and 0.302 split with the new one. The first version of the rule multiplied by the display scale, which the columns already include; the page showed it and it now uses the pixel unit of the minimap.
 

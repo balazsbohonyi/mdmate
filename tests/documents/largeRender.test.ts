@@ -19,8 +19,8 @@ import { createMockHost, type MockHost } from '@/platform/mock'
 import { runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import PaneView from '@/workbench/PaneView.vue'
-import { isRaw, resetRawModes } from '@/workbench/rawMode'
-import { panesOf } from '@/workbench/splitTree'
+import { isRawTab } from '@/workbench/viewMode'
+import { allTabs, panesOf } from '@/workbench/splitTree'
 import {
   closeTabById,
   isTabRendered,
@@ -118,7 +118,6 @@ beforeEach(() => {
   }
   resetWorkbench()
   resetDocuments()
-  resetRawModes()
   resetSession()
   removeCommands = registerDefaultCommands()
   partial = 0
@@ -145,7 +144,6 @@ afterEach(() => {
   app = undefined
   removeCommands()
   vi.restoreAllMocks()
-  resetRawModes()
   resetWorkbench()
   resetDocuments()
   setHost(undefined)
@@ -271,7 +269,7 @@ describe('ISC-878: the command during a render', () => {
 })
 
 describe('ISC-879: the command changes that tab only', () => {
-  it('leaves the pane mode, the other tabs and another tab of the same file alone', async () => {
+  it('leaves its own view, the other tabs and another tab of the same file alone', async () => {
     const large = await openLarge()
     const small = await openPath('/n/small.md')
     selectTab(large)
@@ -279,13 +277,13 @@ describe('ISC-879: the command changes that tab only', () => {
     await until(() => plain(viewOf(1)))
     await toggle()
     await until(() => rendered(viewOf(1)))
-    for (const pane of panesOf(workbenchLayout.value)) expect(isRaw(pane.id)).toBe(false)
+    for (const tab of allTabs(workbenchLayout.value)) expect(isRawTab(tab)).toBe(false)
     expect(plain(viewOf(0))).toBe(true)
     expect(previewShown(followerOfTab(small)?.state ?? viewOf(0).state)).toBe(true)
   })
 })
 
-describe('ISC-880: a pane in raw mode', () => {
+describe('ISC-880: a tab in source view', () => {
   it('shows a rendered tab above the limit in live preview, and stays raw for the rest', async () => {
     const large = await openLarge()
     const small = await openPath('/n/small.md')
@@ -299,7 +297,8 @@ describe('ISC-880: a pane in raw mode', () => {
     selectTab(small)
     await until(() => viewOf().state.doc.length === SMALL.length)
     expect(previewShown(viewOf().state)).toBe(false)
-    expect(isRaw(workbenchLayout.value.activePane)).toBe(true)
+    expect(isRawTab(small)).toBe(true)
+    expect(isRawTab(large)).toBe(false)
   })
 })
 
@@ -359,7 +358,6 @@ async function restart(): Promise<void> {
   resetSession()
   resetWorkbench()
   resetDocuments()
-  resetRawModes()
   await restoreSession()
   mountPanes()
 }

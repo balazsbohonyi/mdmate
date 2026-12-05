@@ -14,13 +14,12 @@ const BAR_LEFT_MS = 300
 
 /**
  * The editor of one pane. The view is made once and lives as long as the pane; each tab's state
- * is swapped in with `setState`, which keeps a tab switch cheap. Whether the pane shows live
- * preview or raw Markdown belongs to the pane, not to a tab, so it is applied again every time a
- * tab is shown: a tab that was last shown in another pane, or before the toggle, still comes up in
- * the pane's mode. A tab whose text is not parsed far enough to be drawn rendered leaves the pane
+ * is swapped in with `setState`, which keeps a tab switch cheap. Whether a tab shows live preview
+ * or raw Markdown belongs to the tab, not to its pane, so the view is told with every tab shown: a
+ * tab that was last shown in another pane still comes up in its own. A tab whose text is not parsed far enough to be drawn rendered leaves the pane
  * empty until it is, and a long wait reports how far the parse has got. A tab of a file above the
  * size limit is plain source unless it was asked to be rendered; then it waits for its whole text,
- * and is in live preview whatever the pane's mode.
+ * and is in live preview whatever its view.
  */
 export class PaneEditor {
   readonly #parent: HTMLElement
@@ -45,18 +44,19 @@ export class PaneEditor {
     return this.#view
   }
 
-  /** True while the pane shows raw Markdown. */
+  /** True while the tab on show is raw Markdown. */
   get raw(): boolean {
     return this.#raw
   }
 
   /**
-   * Shows a tab's follower, rendered on request or not. Does nothing when it is already the one
-   * chosen, drawn the same way.
+   * Shows a tab's follower, rendered on request or not, raw Markdown or live preview. Does nothing
+   * when it is already the one chosen, drawn the same way.
    */
-  show(follower: Follower, focus = false, rendered = false): void {
+  show(follower: Follower, focus = false, rendered = false, raw = false): void {
     const again = follower === this.#shown
-    if (again && rendered === follower.rendered) return
+    if (again && rendered === follower.rendered && raw === this.#raw) return
+    this.#raw = raw
     const had = this.#view?.hasFocus === true || (again && this.#focusWanted !== null)
     this.#letGo()
     this.#shown = follower
@@ -73,7 +73,7 @@ export class PaneEditor {
     this.#waitFor(follower, began, from)
   }
 
-  /** Switches the pane between raw Markdown and live preview. */
+  /** Switches the tab on show between raw Markdown and live preview. */
   setRaw(raw: boolean): void {
     this.#raw = raw
     this.#applyMode()

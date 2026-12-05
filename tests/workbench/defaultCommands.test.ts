@@ -16,15 +16,19 @@ import {
 import { menuOpen, openedByButton, wasOpenedByKey } from '@/shell/menuState'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { installKeybindings } from '@/workbench/keyboard'
-import { isRaw, resetRawModes } from '@/workbench/rawMode'
+import { isRawTab } from '@/workbench/viewMode'
 import { sidebarVisible } from '@/workbench/sidebar'
 import { findPane, panesOf, type Layout } from '@/workbench/splitTree'
 import {
+  moveTabTo,
+  openSettingsTab,
   resetWorkbench,
   selectTab,
+  setTabView,
   settingsTabId,
   tabRecord,
   tabTitle,
+  tabView,
   workbenchLayout,
 } from '@/workbench/store'
 import { openNewTab } from '../helpers/tabs'
@@ -81,7 +85,6 @@ afterEach(() => {
   removeCommands()
   clearCommands()
   resetWorkbench()
-  resetRawModes()
 })
 
 describe('the default commands', () => {
@@ -325,25 +328,78 @@ describe('toggle sidebar', () => {
 })
 
 describe('toggle raw source', () => {
-  it('switches the active pane only, from its shortcut', async () => {
-    openNewTab('a.md')
-    const left = workbenchLayout.value.activePane
-    await runCommand(COMMAND_IDS.splitRight)
-    const right = workbenchLayout.value.activePane
-    expect(right).not.toBe(left)
+  const press = async (): Promise<void> => {
+    keydown(keys.toggleRawSource)
+    await settle()
+  }
 
-    keydown(keys.toggleRawSource)
-    await settle()
-    expect([isRaw(left), isRaw(right)]).toEqual([false, true])
-    keydown(keys.toggleRawSource)
-    await settle()
-    expect([isRaw(left), isRaw(right)]).toEqual([false, false])
+  it('switches the active tab only, from its shortcut (ISC-1105)', async () => {
+    const a = openNewTab('a.md')
+    const b = openNewTab('b.md')
+    await press()
+    expect([isRawTab(a), isRawTab(b)]).toEqual([false, true])
+    await press()
+    expect([isRawTab(a), isRawTab(b)]).toEqual([false, false])
+  })
+
+  it('leaves a tab of the same document in another pane alone (ISC-1105)', async () => {
+    openNewTab('a.md')
+    await runCommand(COMMAND_IDS.splitRight)
+    const [left = '', right = ''] = panesOf(workbenchLayout.value).map(
+      (pane) => pane.activeTab ?? '',
+    )
+    expect(left).not.toBe(right)
+    await press()
+    expect([isRawTab(left), isRawTab(right)]).toEqual([false, true])
+    selectTab(left)
+    await press()
+    expect([isRawTab(left), isRawTab(right)]).toEqual([true, true])
+    await press()
+    expect([isRawTab(left), isRawTab(right)]).toEqual([false, true])
+  })
+
+  it('opens a new tab in live, whatever the others show (ISC-1104)', async () => {
+    const a = openNewTab('a.md')
+    await press()
+    const b = openNewTab('b.md')
+    expect(tabView(b)).toBe('live')
+    expect(tabView(a)).toBe('source')
+  })
+
+  it('goes from reading to source and from source to live, never to reading (ISC-1106)', async () => {
+    const a = openNewTab('a.md')
+    setTabView(a, 'reading')
+    await press()
+    expect(tabView(a)).toBe('source')
+    await press()
+    expect(tabView(a)).toBe('live')
+    await press()
+    expect(tabView(a)).toBe('source')
+  })
+
+  it('keeps the view of a tab that moves to another pane or place (ISC-1107)', async () => {
+    const a = openNewTab('a.md')
+    const b = openNewTab('b.md')
+    await press()
+    setTabView(a, 'reading')
+    await runCommand(COMMAND_IDS.splitRight)
+    const target = workbenchLayout.value.activePane
+    moveTabTo(b, target, 0)
+    moveTabTo(a, target, 1)
+    expect(findPane(workbenchLayout.value, target)?.tabs.slice(0, 2)).toEqual([b, a])
+    expect([tabView(a), tabView(b)]).toEqual(['reading', 'source'])
+    moveTabTo(a, target, 0)
+    expect([tabView(a), tabView(b)]).toEqual(['reading', 'source'])
   })
 
   it('is disabled with no tab, and its key does nothing', async () => {
     expect(getCommand(COMMAND_IDS.toggleRawSource)?.enabled?.()).toBe(false)
     await expect(runCommand(COMMAND_IDS.toggleRawSource)).resolves.toBe(false)
-    expect(isRaw(workbenchLayout.value.activePane)).toBe(false)
+  })
+
+  it('is disabled on a tab that is not Markdown', () => {
+    openSettingsTab()
+    expect(getCommand(COMMAND_IDS.toggleRawSource)?.enabled?.()).toBe(false)
   })
 })
 
