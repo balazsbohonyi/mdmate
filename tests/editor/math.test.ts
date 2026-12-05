@@ -200,7 +200,7 @@ describe('display math in a list item and a block quote (ISC-969)', () => {
     const view = mount(DOC, AWAY)
     const blocks = [...view.dom.querySelectorAll('.cm-md-math-block')]
     expect(blocks).toHaveLength(2)
-    expect(blocks[0]?.querySelector('.cm-md-table-indent')?.textContent).toBe('  ')
+    expect(blocks[0]?.querySelector('.cm-md-table-indent')?.textContent).toBe('– ')
     expect(blocks[0]?.classList.contains('cm-md-math-quoted')).toBe(false)
     expect(blocks[1]?.classList.contains('cm-md-math-quoted')).toBe(true)
   })

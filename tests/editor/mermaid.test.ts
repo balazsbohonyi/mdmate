@@ -299,6 +299,45 @@ describe('the height a drawn diagram leaves behind (ISC-985)', () => {
   })
 })
 
+describe('a diagram under a list item starts where the text of the item does (ISC-1094)', () => {
+  const doc = (marker: string, pad: string): string =>
+    [
+      marker + ' item',
+      '',
+      pad + '```mermaid',
+      pad + 'flowchart LR',
+      pad + '  A --> B',
+      pad + '```',
+      '',
+      'after',
+      '',
+    ].join('\n')
+
+  it('has the marker of the item in its gap, a bullet and a number', () => {
+    for (const [marker, pad, stand] of [
+      ['-', '  ', '–'],
+      ['1.', '   ', '1.'],
+    ] as const) {
+      const text = doc(marker, pad)
+      const view = mount(text, text.length - 1)
+      const [item] = items(view.state)
+      expect(item?.marker).toEqual({ column: 0, text: marker, after: 1 })
+      const gap = view.dom.querySelector('.cm-md-mermaid-block > .cm-md-table-indent')
+      expect(gap?.querySelector('.cm-md-indent-marker')?.textContent).toBe(stand)
+      expect(gap?.textContent).toBe(stand + ' ' + ' '.repeat(pad.length - marker.length - 1))
+    }
+  })
+
+  it('is another drawing when the marker is another, so the page is redrawn', () => {
+    const text = doc('-', '  ')
+    const [item] = items(mount(text, text.length - 1).state)
+    const same = new MermaidWidget(item!)
+    const other = new MermaidWidget({ ...item!, marker: { ...item!.marker!, after: 2 } })
+    expect(same.eq(other)).toBe(false)
+    expect(same.eq(new MermaidWidget({ ...item! }))).toBe(true)
+  })
+})
+
 describe('how a diagram is drawn (ISC-983, ISC-985)', () => {
   it('keeps the colours an author sets with classDef and style', async () => {
     const lines = [

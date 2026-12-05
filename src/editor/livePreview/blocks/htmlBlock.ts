@@ -152,7 +152,7 @@ export class HtmlBlockWidget extends BlockWidget {
       shell = document.createElement('div')
       shell.className = 'cm-md-table-indented'
       const gap = document.createElement('span')
-      gap.className = 'cm-md-table-indent'
+      gap.className = 'cm-md-table-indent cm-md-html-gap'
       fillIndent(gap, this.#item.shift, this.#item.indent, this.#item.marker)
       shell.append(gap, content)
     }

@@ -71,25 +71,13 @@ export function pictureRects(size: number): readonly GlyphRect[] {
   return rects
 }
 
+/** The side of the square the HTML5 logo's path is drawn on. */
+export const HTML5_VIEWBOX = 24
+
 /**
- * An HTML mark: `</>`, an opening and a closing angle bracket with a slash between them. A list of
- * filled rectangles on a square of `size` pixels.
+ * The HTML5 logo, the shield with the 5, from the Simple Icons set (https://simpleicons.org, icon
+ * "HTML5", path data under CC0 1.0; the logo itself is the W3C's mark and its trademark rights are not
+ * waived). Drawn on a `HTML5_VIEWBOX` square, as the Mermaid logo is.
  */
-export function htmlRects(size: number): readonly GlyphRect[] {
-  const t = Math.max(1, Math.round(size / 10))
-  const rects: GlyphRect[] = []
-  const reach = Math.max(2, Math.round(size * 0.26))
-  const middle = (size - 1) / 2
-  for (let row = 0; row < size; row++) {
-    // How far this row is from the tip of each bracket, which is at the middle.
-    const away = Math.round((Math.abs(row - middle) / middle) * (reach - 1))
-    rects.push([away, row, t, 1])
-    rects.push([size - 1 - away - (t - 1), row, t, 1])
-  }
-  // The slash runs from the foot to the head of the space between the brackets.
-  const near = reach + 1
-  const far = size - reach - 2
-  for (let row = 0; row < size; row++)
-    rects.push([Math.round(far - ((far - near) * row) / Math.max(1, size - 1)), row, 1, 1])
-  return rects
-}
+export const HTML5_PATH =
+  'M1.5 0h21l-1.91 21.563L11.977 24l-8.564-2.438L1.5 0zm7.031 9.75l-.232-2.718 10.059.003.23-2.622L5.412 4.41l.698 8.01h9.126l-.326 3.426-2.91.804-2.955-.81-.188-2.11H6.248l.33 4.171L12 19.351l5.379-1.443.744-8.157H8.531z'

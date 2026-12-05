@@ -19,7 +19,8 @@ import {
 import { setSearchHits } from '@/editor/matchTicks'
 import { minimap, refreshMinimap } from '@/editor/minimap'
 import { resetThumbnails } from '@/editor/minimapPictures'
-import { MERMAID_PATH } from '@/editor/minimapGlyphs'
+import { HTML5_PATH, MERMAID_PATH } from '@/editor/minimapGlyphs'
+import { resetRememberedFrames } from '@/editor/minimapPreview'
 import { previewEffect } from '@/editor/previewMode'
 import { resetSettings } from '@/lib/settings'
 
@@ -157,6 +158,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   resetSettings()
   resetThumbnails()
+  resetRememberedFrames()
   resetLoadedPictures()
   resetImageSizes()
 })
@@ -792,17 +794,19 @@ describe('pictures that cannot be drawn and HTML blocks in the preview minimap (
     '</div>',
   ]
 
-  it('paints an HTML block as a box across its column with the HTML mark', async () => {
+  it('paints an HTML block as a box across its column with the HTML5 logo, 13 px, in its top right corner', async () => {
     await open(['first', '', ...block, '', ...filler])
     const boxes = color('muted')
     expect(boxes).toHaveLength(1)
     expect(boxes[0]?.x).toBe(0)
-    const mark = marksIn(boxes[0])
-    expect(mark.length).toBeGreaterThan(0)
-    const left = Math.min(...mark.map((m) => m.x))
-    const right = Math.max(...mark.map((m) => m.x + m.width))
-    expect(right - left).toBe(13)
-    expect((boxes[0]?.x ?? 0) + (boxes[0]?.width ?? 0) - right).toBe(2)
+    expect(shapes).toHaveLength(1)
+    const [logo] = shapes
+    expect(logo?.path).toBe(HTML5_PATH)
+    expect(logo?.color).toBe('var(--syntax-marker)')
+    expect(logo?.size).toBe(13)
+    const [found] = boxes
+    expect((found?.x ?? 0) + (found?.width ?? 0) - ((logo?.x ?? 0) + (logo?.size ?? 0))).toBe(2)
+    expect((logo?.y ?? 0) - (found?.y ?? 0)).toBe(2)
   })
 
   it('paints the lines of an HTML block the caret is in as text, not a box', async () => {
@@ -830,11 +834,13 @@ describe('the pictures of an HTML block in the preview minimap (polish after the
   ]
 
   /** jsdom lays nothing out: the page's picture frame is told to be 300 by 150 px, 100 px into its block. */
+  let laidOut = true
   const layout = (): void => {
+    laidOut = true
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: Element,
     ) {
-      const frame = this.classList.contains('cm-md-image-frame')
+      const frame = laidOut && this.classList.contains('cm-md-image-frame')
       return {
         left: frame ? 100 : 0,
         top: frame ? 40 : 0,
@@ -858,6 +864,24 @@ describe('the pictures of an HTML block in the preview minimap (polish after the
     // 100 px of 900 into the column, at the scale of the minimap.
     expect(pictures[0]?.x).toBe(Math.round(100 * (112 / 900)))
     expect(pictures[0]?.width).toBeGreaterThan(0)
+  })
+
+  it('keeps the thumbnail of a block that has left the page, so its box does not change', async () => {
+    layout()
+    const view = await open(doc)
+    await wait()
+    expect(pictures).toHaveLength(1)
+    const first = pictures[0]
+    // The block is no longer drawn on the page (scrolled far away): its frames cannot be read now.
+    laidOut = false
+    pictures = []
+    view.dispatch({ selection: { anchor: view.state.doc.length } })
+    await redraw()
+    await redraw()
+    expect(pictures).toHaveLength(1)
+    expect(pictures[0]?.x).toBe(first?.x)
+    expect(pictures[0]?.width).toBe(first?.width)
+    expect(pictures[0]?.height).toBe(first?.height)
   })
 
   it('paints a box with the picture mark for a picture that cannot be read', async () => {

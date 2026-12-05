@@ -68,6 +68,8 @@ export interface TableItem {
   readonly indent: string
   /** The second copy of its list item's own indentation, drawn before `indent` (listLayout.ts). */
   readonly shift: string
+  /** The marker of the list item it stands under, when its width can be matched. */
+  readonly marker: ItemMarker | null
   /** True when a list ends with this table and other content follows directly. */
   readonly listEnd: boolean
 }
@@ -131,6 +133,8 @@ export interface MathBlockItem {
   readonly indent: string
   /** The second copy of its list item's own indentation, drawn before `indent`. */
   readonly shift: string
+  /** The marker of the list item it stands under, when its width can be matched. */
+  readonly marker: ItemMarker | null
   /** How many block quotes it is in. A block in a list item is in none. */
   readonly quotes: number
   /** True when a list ends with this block and other content follows directly. */
@@ -156,6 +160,8 @@ export interface MermaidItem {
   readonly indent: string
   /** The second copy of its list item's own indentation, drawn before `indent`. */
   readonly shift: string
+  /** The marker of the list item it stands under, when its width can be matched. */
+  readonly marker: ItemMarker | null
   /** True when a list ends with this block and other content follows directly. */
   readonly listEnd: boolean
   /** The width in pixels the fence's info string asks for (`width=480`), or null for the natural size. */
@@ -409,6 +415,7 @@ function tableItem(state: EditorState, node: SyntaxNode, nested = false): TableI
     source: doc.sliceString(from, to),
     indent,
     shift: item === null ? '' : itemShift(doc, item).text,
+    marker: item === null ? null : markerOf(doc, item, indent),
     listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
   }
 }
@@ -468,6 +475,7 @@ function mathBlockItem(state: EditorState, node: SyntaxNode): MathBlockItem | nu
     inside: (sameLine ? open.to : Math.min(openLine.to + 1, to)) - from,
     indent,
     shift: item === null ? '' : itemShift(doc, item).text,
+    marker: item === null ? null : markerOf(doc, item, indent),
     quotes: atTop ? 0 : Math.max(quotes, 0),
     listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
   }
@@ -527,6 +535,7 @@ function mermaidItem(state: EditorState, node: SyntaxNode, nested: boolean): Mer
     inside: Math.min(openLine.to + 1, to) - from,
     indent,
     shift: item === null ? '' : itemShift(doc, item).text,
+    marker: item === null ? null : markerOf(doc, item, indent),
     listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
     width: info === null ? null : infoWidth(doc.sliceString(infoFrom, infoTo)),
     infoFrom: infoFrom - from,

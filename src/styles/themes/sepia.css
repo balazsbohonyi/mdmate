@@ -85,8 +85,8 @@
   --syntax-code: var(--foreground);
   --syntax-code-background: #ece0c4;
   --syntax-code-border: #cdbd97;
-  --syntax-highlight: #f2de86;
-  --syntax-highlight-foreground: #3b2f1e;
+  --syntax-highlight: #f5b835;
+  --syntax-highlight-foreground: #2b2010;
   --syntax-quote: #6b4f38;
   --syntax-marker: #9a8264;
   --syntax-keyword: oklch(0.46 0.13 335);

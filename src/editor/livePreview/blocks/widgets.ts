@@ -136,6 +136,8 @@ export class TableWidget extends BlockWidget {
    * the second copy of the item's indentation (listLayout.ts), then what is typed before the table.
    */
   readonly indent: string
+  /** What the gap is drawn from (`fillIndent`): the second copy of the indentation, what is typed, the marker. */
+  readonly #gap: { shift: string; typed: string; marker: ItemMarker | null }
   /** True when a list ends with this table and other content follows directly. */
   readonly listEnd: boolean
 
@@ -144,6 +146,7 @@ export class TableWidget extends BlockWidget {
     this.model = item.model
     this.source = item.source
     this.indent = item.shift + item.indent
+    this.#gap = { shift: item.shift, typed: item.indent, marker: item.marker }
     this.listEnd = item.listEnd
   }
 
@@ -153,6 +156,7 @@ export class TableWidget extends BlockWidget {
       other instanceof TableWidget &&
       other.source === this.source &&
       other.indent === this.indent &&
+      JSON.stringify(other.#gap.marker) === JSON.stringify(this.#gap.marker) &&
       other.listEnd === this.listEnd
     )
   }
@@ -196,7 +200,7 @@ export class TableWidget extends BlockWidget {
       shell.className = 'cm-md-table-indented'
       const gap = document.createElement('span')
       gap.className = 'cm-md-table-indent'
-      gap.textContent = this.indent
+      fillIndent(gap, this.#gap.shift, this.#gap.typed, this.#gap.marker)
       shell.append(gap, wrap)
     }
     // On what the editor holds: the table's own room below gives way to one line of body text.
@@ -302,6 +306,7 @@ export class MathBlockWidget extends BlockWidget {
       other.item.source === this.item.source &&
       other.item.indent === this.item.indent &&
       other.item.shift === this.item.shift &&
+      JSON.stringify(other.item.marker) === JSON.stringify(this.item.marker) &&
       other.item.quotes === this.item.quotes &&
       other.item.listEnd === this.item.listEnd
     )
@@ -322,7 +327,7 @@ export class MathBlockWidget extends BlockWidget {
       // The invisible stand-in for the typed whitespace, so the formula lines up under the item's text.
       const gap = document.createElement('span')
       gap.className = 'cm-md-table-indent'
-      gap.textContent = indent
+      fillIndent(gap, this.item.shift, this.item.indent, this.item.marker)
       shell.append(gap)
     }
     shell.append(

@@ -26,7 +26,7 @@ import { attachZoom, noteDiagramWidth, type DiagramZoom } from './diagramZoom'
 import { cancelDrag } from './imageHandle'
 import { reveal, selectImage } from './imageSelect'
 import type { MermaidItem } from './scan'
-import { BlockWidget, keepLine, lineItWouldMove } from './widgets'
+import { BlockWidget, fillIndent, keepLine, lineItWouldMove } from './widgets'
 
 /** The height of a diagram not yet drawn, in px, when its text has never been drawn before. */
 const DIAGRAM_HEIGHT = 220
@@ -85,7 +85,7 @@ const lives = new WeakMap<HTMLElement, Life>()
 
 /** What a diagram's element is drawn from, selection aside: its text, its indent and its place at the end of a list. */
 function drawingOf(item: MermaidItem, epoch: number): string {
-  return JSON.stringify([item.source, item.indent, item.shift, item.listEnd, epoch])
+  return JSON.stringify([item.source, item.indent, item.shift, item.marker, item.listEnd, epoch])
 }
 
 export class MermaidWidget extends BlockWidget {
@@ -135,7 +135,7 @@ export class MermaidWidget extends BlockWidget {
       // The invisible stand-in for the typed whitespace, so the diagram lines up under the item's text.
       const gap = document.createElement('span')
       gap.className = 'cm-md-table-indent'
-      gap.textContent = indent
+      fillIndent(gap, item.shift, item.indent, item.marker)
       shell.append(gap)
     }
     if (this.selected) shell.classList.add('cm-md-mermaid-selected')

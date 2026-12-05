@@ -24,7 +24,12 @@ export const blockTheme = EditorView.baseTheme({
     whiteSpace: 'pre',
     visibility: 'hidden',
     padding: '0.45em 0',
+    // The text of a line starts after the line's own 6px of padding, which a block does not have: a
+    // table, a formula or a diagram has its edge where the text of the item does.
+    marginRight: '6px',
   },
+  // An HTML block has that padding itself, so its text lines up without the extra room.
+  '.cm-md-table-indent.cm-md-html-gap': { marginRight: '0' },
   // The marker a block under a list item stands in for: it is bold where the page draws it bold.
   '.cm-md-indent-marker': { fontWeight: '700' },
   '.cm-md-table': {

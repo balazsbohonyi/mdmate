@@ -29,7 +29,14 @@ import {
   type BlockWidget,
 } from './livePreview/blocks/widgets'
 import { classes, scanPreview, type PreviewItem } from './livePreview/scan'
-import { htmlRects, MERMAID_PATH, MERMAID_VIEWBOX, pictureRects, sigmaRects } from './minimapGlyphs'
+import {
+  HTML5_PATH,
+  HTML5_VIEWBOX,
+  MERMAID_PATH,
+  MERMAID_VIEWBOX,
+  pictureRects,
+  sigmaRects,
+} from './minimapGlyphs'
 import { rowRuns } from './minimapModel'
 import {
   fitted,
@@ -152,6 +159,43 @@ function htmlFrames(view: EditorView): Map<number, FrameRect[]> {
     )
   }
   return found
+}
+
+/** The most blocks whose picture frames are remembered. */
+const REMEMBERED = 200
+/**
+ * Where the pictures of each HTML block were when the block was last on the page, by the block's text
+ * and indent. The editor drops the DOM of a block that scrolls out of view, and without this its
+ * pictures would leave the minimap while the block keeps its height.
+ */
+const remembered = new Map<string, readonly FrameRect[]>()
+
+/** The frames of the pictures of `widget`: those on the page, else those last seen there. */
+function framesOf(
+  widget: HtmlBlockWidget,
+  onPage: readonly FrameRect[] | undefined,
+): readonly FrameRect[] {
+  const key = `${widget.indent}\u0000${widget.source}`
+  if (
+    onPage !== undefined &&
+    onPage.length > 0 &&
+    onPage.every((f) => f.width > 0 && f.height > 0)
+  ) {
+    // Re-set so the most recently seen is the last to go.
+    remembered.delete(key)
+    remembered.set(key, onPage)
+    if (remembered.size > REMEMBERED) {
+      const oldest = remembered.keys().next().value
+      if (oldest !== undefined) remembered.delete(oldest)
+    }
+    return onPage
+  }
+  return remembered.get(key) ?? []
+}
+
+/** For tests. */
+export function resetRememberedFrames(): void {
+  remembered.clear()
 }
 
 /** The pictures of `nodes`, in the order they are drawn. */
@@ -449,7 +493,7 @@ export function paintPage(
       brush.fill(MARK_TOKEN, at + dx, from + dy, w, h)
   }
   const htmlMark = (size: number, at: number, from: number): void => {
-    for (const [dx, dy, w, h] of htmlRects(size)) brush.fill(MARK_TOKEN, at + dx, from + dy, w, h)
+    brush.shape(MARK_TOKEN, HTML5_PATH, HTML5_VIEWBOX, at, from, size)
   }
   const logo = (size: number, at: number, from: number): void => {
     brush.shape(MARK_TOKEN, MERMAID_PATH, MERMAID_VIEWBOX, at, from, size)
@@ -574,7 +618,7 @@ export function paintPage(
         const height = Math.max(1, Math.round((block.height - 2 * padding) * scale))
         brush.fill('muted', boxLeft, top, width, height)
         // Each picture of the block where the page has it: its thumbnail, or a box with the picture mark.
-        const frames = read.frames.get(block.from) ?? []
+        const frames = framesOf(whole, read.frames.get(block.from))
         picturesOf(whole.nodes).forEach((found, at) => {
           const frame = frames[at]
           if (frame === undefined || frame.width <= 0 || frame.height <= 0) return

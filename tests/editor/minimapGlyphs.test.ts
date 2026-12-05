@@ -1,7 +1,8 @@
 // P9.2-T11: the marks the preview minimap draws in the boxes of display math and diagrams (ISC-1024).
 import { describe, expect, it } from 'vitest'
 import {
-  htmlRects,
+  HTML5_PATH,
+  HTML5_VIEWBOX,
   MERMAID_PATH,
   MERMAID_VIEWBOX,
   pictureRects,
@@ -53,11 +54,10 @@ describe('the minimap marks', () => {
   })
 })
 
-describe('the picture and HTML marks (polish after the owner review)', () => {
+describe('the picture mark and the HTML5 logo (polish after the owner review)', () => {
   for (const size of [8, 10, 13, 18, 26]) {
     it(`stay inside a square of ${String(size)} px`, () => {
       expect(() => draw(pictureRects(size), size)).not.toThrow()
-      expect(() => draw(htmlRects(size), size)).not.toThrow()
     })
   }
 
@@ -76,14 +76,14 @@ describe('the picture and HTML marks (polish after the owner review)', () => {
     expect(sun).toBe(true)
   })
 
-  it('give HTML two brackets and a slash between them, on every row', () => {
-    const rows = draw(htmlRects(18), 18)
-    for (const row of rows) expect((row.match(/#/g) ?? []).length).toBeGreaterThanOrEqual(3)
-    // The tip of the opening bracket is at the left edge and its arms are further right at the ends.
-    const first = (row: string): number => row.indexOf('#')
-    expect(first(rows[8] ?? '')).toBe(0)
-    expect(first(rows[0] ?? '')).toBeGreaterThan(0)
-    // The closing bracket's tip is at the right edge.
-    expect((rows[8] ?? '').lastIndexOf('#')).toBe(17)
+  it('give the HTML5 logo as one closed path set on a 24 unit square', () => {
+    expect(HTML5_VIEWBOX).toBe(24)
+    expect(HTML5_PATH.startsWith('M')).toBe(true)
+    expect(HTML5_PATH.endsWith('z')).toBe(true)
+    expect(HTML5_PATH).not.toMatch(/[^MmAaLlHhVvCcSsQqTtZz0-9.,\s-]/)
+    const numbers = (HTML5_PATH.match(/-?\d*\.?\d+/g) ?? []).map(Number)
+    expect(numbers.length).toBeGreaterThan(10)
+    // Every coordinate of an absolute move stays inside the square.
+    expect(Math.max(...numbers.map(Math.abs))).toBeLessThanOrEqual(24)
   })
 })

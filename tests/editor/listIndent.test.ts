@@ -114,8 +114,8 @@ describe('the drawn indent of a list (ISC-744)', () => {
 
   it('moves a table in a nested item by the same blanks', () => {
     const view = mount('- a\n  - b\n\n    | x |\n    |---|\n    | 1 |\n\nend')
-    // The four typed blanks and the two the nested item adds.
-    expect(view.contentDOM.querySelector('.cm-md-table-indent')?.textContent).toBe(' '.repeat(6))
+    // The two blanks the nested item adds and its own column, then its marker and the space after it.
+    expect(view.contentDOM.querySelector('.cm-md-table-indent')?.textContent).toBe('    – ')
   })
 
   it('follows an edit of the indentation', () => {
@@ -125,7 +125,47 @@ describe('the drawn indent of a list (ISC-744)', () => {
       changes: [2, 4, 5, 6].map((n) => ({ from: view.state.doc.line(n).from, insert: '  ' })),
     })
     view.dispatch({ selection: { anchor: view.state.doc.length } })
-    expect(view.contentDOM.querySelector('.cm-md-table-indent')?.textContent).toBe(' '.repeat(10))
+    expect(view.contentDOM.querySelector('.cm-md-table-indent')?.textContent).toBe('        – ')
+  })
+})
+
+describe('a table and a formula under an item start where its text does (ISC-1094)', () => {
+  const table_ = (marker: string, pad: string): string =>
+    [marker + ' item', '', pad + '| x |', pad + '|---|', pad + '| 1 |', '', 'end'].join('\n')
+  const math = (marker: string, pad: string): string =>
+    [marker + ' item', '', pad + '$$', pad + 'x', pad + '$$', '', 'end'].join('\n')
+
+  it('draw the marker of the item in the gap, for a bullet and for a number', () => {
+    for (const [marker, pad, stand] of [
+      ['-', '  ', '–'],
+      ['1.', '   ', '1.'],
+    ] as const) {
+      const wanted = stand + ' ' + ' '.repeat(pad.length - marker.length - 1)
+      const tabled = mount(table_(marker, pad))
+      expect(tabled.contentDOM.querySelector('.cm-md-table-indent')?.textContent).toBe(wanted)
+      expect(tabled.contentDOM.querySelector('.cm-md-indent-marker')?.textContent).toBe(stand)
+      const formula = mount(math(marker, pad))
+      expect(formula.contentDOM.querySelector('.cm-md-table-indent')?.textContent).toBe(wanted)
+      expect(formula.contentDOM.querySelector('.cm-md-indent-marker')?.textContent).toBe(stand)
+    }
+  })
+
+  it('leave the room of the padding of a line after the gap, which an HTML block has itself', () => {
+    expect(valuesOf('.cm-md-table-indent', 'margin-right')).toEqual(['6px'])
+    expect(valuesOf('.cm-md-table-indent.cm-md-html-gap', 'margin-right')).toEqual(['0'])
+    const html = mount('- item\n\n  <div>\n    <p>x</p>\n  </div>\n\nend')
+    expect(html.contentDOM.querySelector('.cm-md-table-indent')?.classList).toContain(
+      'cm-md-html-gap',
+    )
+    const table = mount(table_('-', '  '))
+    expect(table.contentDOM.querySelector('.cm-md-table-indent')?.classList).not.toContain(
+      'cm-md-html-gap',
+    )
+  })
+
+  it('keep the typed blanks where there is no marker to match, as after a quote bar', () => {
+    const view = mount('> - item\n>\n>   | x |\n>   |---|\n>   | 1 |\n\nend')
+    expect(view.contentDOM.querySelector('.cm-md-indent-marker')).toBeNull()
   })
 })
 
