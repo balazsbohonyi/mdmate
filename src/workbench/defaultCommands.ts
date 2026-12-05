@@ -35,7 +35,6 @@ import { zoomBy, zoomTo } from '@/features/settings/zoom'
 import { showOutline } from '@/features/outline/store'
 import { showSearch } from '@/features/search/store'
 import { focusTree, openFolderDialog } from '@/features/tree/store'
-import { settings } from '@/lib/settings'
 import { ZOOM_DEFAULT } from '@/lib/zoom'
 import { getHost } from '@/platform'
 import { toggleMenu } from '@/shell/menuState'
@@ -53,7 +52,7 @@ import {
 import { toggleRaw } from './rawMode'
 import { showSidebar, toggleSidebar } from './sidebar'
 import { canCycleTabs, cycleTabs, stepTabs } from './tabCycle'
-import { devtoolsShown, openOrCloseDevtools, toggleDevtools } from './devtools'
+import { devtoolsShown, toggleDevtools } from './devtools'
 import { activeTabId, findTabReferences, renameTab, tabMenuState, tabPath } from './tabMenu'
 
 export const COMMAND_IDS = {
@@ -109,7 +108,6 @@ export const COMMAND_IDS = {
   strikethrough: 'format.strikethrough',
   headingUp: 'format.headingUp',
   headingDown: 'format.headingDown',
-  openDevtools: 'tools.openDevtools',
   toggleDevtools: 'tools.toggleDevtools',
   openMenu: 'app.openMenu',
   openSettings: 'tools.openSettings',
@@ -321,19 +319,11 @@ export function registerDefaultCommands(): () => void {
       },
     }),
     registerCommand({
-      id: COMMAND_IDS.openDevtools,
-      group: 'App',
-      title: 'Open or Close Developer Tools',
-      keybinding: 'F12',
-      // Off until the `devtools` setting turns it on; Rust refuses to open them too while it is off.
-      enabled: () => settings.devtools,
-      run: openOrCloseDevtools,
-    }),
-    registerCommand({
       id: COMMAND_IDS.toggleDevtools,
       group: 'App',
       title: 'Toggle Developer Tools',
-      // On while the window is open. It moves the setting that lets F12 open it along with it.
+      keybinding: 'F12',
+      // On while the window is open. It moves the `devtools` setting, which lets the window open, along with it.
       state: devtoolsShown,
       run: toggleDevtools,
     }),

@@ -180,7 +180,7 @@ export interface AppliedSettings {
   readonly gitEnabled: boolean
   /** The full path of the git program, or empty to find it. */
   readonly gitPath: string
-  /** Whether F12 may open the developer tools. */
+  /** Whether the developer tools may open: Toggle Developer Tools (F12) turns it on first. */
   readonly devtools: boolean
 }
 

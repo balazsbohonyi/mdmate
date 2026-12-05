@@ -233,7 +233,7 @@ Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with z
 
 Reading view and developer tools (owner request, 2026-12-05; plan: [T27 to T33](phases/phase-09.2/plan.md), answers in [decisions](phases/phase-09.2/decisions.md)):
 
-- [ ] P9.2-T27: One developer tools command: Toggle Developer Tools with F12, "Open or Close" removed — closes ISC-249, ISC-1099 to ISC-1102; ISC-1103 is the owner's
+- [x] P9.2-T27: One developer tools command: Toggle Developer Tools with F12, "Open or Close" removed — closes ISC-249, ISC-1099 to ISC-1102; ISC-1103 is the owner's
 - [ ] P9.2-T28: A view per tab (live, source, reading) in place of the per-pane raw mode; Ctrl+E acts on the tab (after T27) — closes ISC-1104 to ISC-1107
 - [ ] P9.2-T29: Reading view in the editor: read-only, no revealed syntax, no line numbers or sticky headings, locked blocks, a diagram's expand and panel kept, large files (after T28) — closes ISC-1108 to ISC-1116 and ISC-1137
 - [ ] P9.2-T30: The view button, its hint and Toggle Reading View (after T29) — closes ISC-1117 to ISC-1120; ISC-1121 is the owner's

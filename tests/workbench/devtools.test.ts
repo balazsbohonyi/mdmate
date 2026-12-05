@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Toggle Developer Tools and F12: the command moves the setting and the window together (ISC-851,
- * ISC-852), F12 moves only the window (ISC-853), On or Off follows the window (ISC-854), turning
- * the setting off closes it (ISC-855), and nothing else opens it (ISC-856). The mock host stands in
+ * Toggle Developer Tools, which F12 runs: the command moves the setting and the window together
+ * (ISC-851, ISC-852, ISC-1099 to ISC-1101), On or Off follows the window (ISC-854), turning the
+ * setting off closes it (ISC-855), and nothing else opens it (ISC-856). The mock host stands in
  * for the window, and closes it on a setting turned off as Rust does.
  */
 
@@ -30,7 +30,7 @@ import { resetSettings, settings } from '@/lib/settings'
 import { setHost } from '@/platform'
 import { createMockHost, MOCK_SETTINGS_FILE, type MockHost } from '@/platform/mock'
 import { buildMenuEntries, findMenuItem } from '@/shell/menuEntries'
-import { clearCommands, commandState, runCommand } from '@/workbench/commands'
+import { clearCommands, commandForEvent, commandState, runCommand } from '@/workbench/commands'
 import { refreshDevtools, resetDevtools } from '@/workbench/devtools'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { resetWorkbench } from '@/workbench/store'
@@ -56,8 +56,11 @@ const toggle = async (): Promise<void> => {
   await runCommand(COMMAND_IDS.toggleDevtools)
   await settle()
 }
+/** A press of F12, found as the app finds it: by the shortcut, not by the command's name. */
 const f12 = async (): Promise<void> => {
-  await runCommand(COMMAND_IDS.openDevtools)
+  const command = commandForEvent(new KeyboardEvent('keydown', { key: 'F12' }), 'other')
+  if (command === undefined) throw new Error('F12 is bound to no command')
+  await runCommand(command.id)
   await settle()
 }
 const shown = (): boolean => host.runtime.devtoolsShown
@@ -188,16 +191,31 @@ describe('ISC-852: with unsaved settings.json edits', () => {
   })
 })
 
-describe('ISC-853: F12 moves the window and leaves the setting', () => {
-  it('opens and closes it', async () => {
-    await start('{"devtools": true}')
-    const text = host.files.read(MOCK_SETTINGS_FILE)
+describe('ISC-1099 to ISC-1101: F12 is the toggle', () => {
+  it('is the shortcut of Toggle Developer Tools and of no other command', async () => {
+    await start()
+    expect(commandForEvent(new KeyboardEvent('keydown', { key: 'F12' }), 'other')?.id).toBe(
+      COMMAND_IDS.toggleDevtools,
+    )
+    expect(commandRows('developer tools').map((row) => row.key)).toEqual([
+      COMMAND_IDS.toggleDevtools,
+    ])
+  })
+
+  it('opens the window and turns the setting on, with the setting off (ISC-1100)', async () => {
+    await start()
     await f12()
     expect(shown()).toBe(true)
+    expect(settings.devtools).toBe(true)
+    expect(host.files.read(MOCK_SETTINGS_FILE)).toContain('"devtools": true')
+  })
+
+  it('closes the window and turns the setting off (ISC-1101)', async () => {
+    await start()
+    await f12()
     await f12()
     expect(shown()).toBe(false)
-    expect(settings.devtools).toBe(true)
-    expect(host.files.read(MOCK_SETTINGS_FILE)).toBe(text)
+    expect(settings.devtools).toBe(false)
   })
 
   it('opens it again after it was closed by its own button', async () => {
@@ -207,12 +225,6 @@ describe('ISC-853: F12 moves the window and leaves the setting', () => {
     await f12()
     expect(shown()).toBe(true)
     expect(host.runtime.devtoolsOpened).toBe(2)
-  })
-
-  it('does nothing while the setting is off', async () => {
-    await start()
-    await f12()
-    expect(host.runtime.devtoolsOpened).toBe(0)
   })
 })
 

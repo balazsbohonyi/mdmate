@@ -336,6 +336,12 @@ Planned in a grilling session on 2026-12-05 (owner request, two rounds of questi
 - **Saved:** each tab's view and each link come back after a restart (raw mode was lost on restart before).
 - **Large files:** switching a tab above the size limit to reading runs the same render as Show Rendered, with the progress bar, then shows reading view. The strip's Show Rendered and Ctrl+E on such a tab keep drawing live (ISC-876). My reading of the owner's "I assume it would switch to rendered Markdown in editing view (not reading view)": that is what Show Rendered and Ctrl+E do, and the view button is the one that ends in reading. If the owner meant the button too, ISC-1116 changes.
 
+## T27, as built (2026-12-05)
+
+- **How F12 is checked:** the page tests run F12 as the app does, by its shortcut, in the mock host (the host counts opens, refuses while the setting is off, and closes the window when it goes off, as Rust does). No release build was made: the Rust code did not change, so what a release build would add is already shown by the earlier P8-T1 and P9.1-T59 runs. The page check was F12 twice in `pnpm dev`: the palette row read On, then Off. ISC-1103 is the owner's check in the real window.
+- **A stale id in keybindings.json:** a file that still names `tools.openDevtools` gets "is not a command" and binds nothing. I did not alias it to the toggle, because a shortcut the owner chose for Open or Close should not silently move to a command that also changes the setting. The ISC-1102 wording follows what the registry does.
+- **Not changed:** the Settings row text names F12; if the toggle is rebound the text is stale, as the old text was.
+
 ## The minimap's rows in a split pane (2026-12-05, T34)
 
 - **Owner request:** "the boxes/rectangles of text are thicker" in a split pane than in a single one; "it should be proportional with the minimap's width probably".

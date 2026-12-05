@@ -216,6 +216,7 @@ describe('the app menu', () => {
         kind: 'item',
         id: COMMAND_IDS.toggleDevtools,
         label: 'Toggle Developer Tools',
+        shortcut: 'F12',
         state: false,
         disabled: false,
       },
@@ -250,6 +251,7 @@ describe('the app menu', () => {
       '⌘0',
       '⌘,',
       '⌘T',
+      'F12',
     ])
   })
 

@@ -669,10 +669,8 @@ describe('toggles run from the palette and show their state (ISC-153, ISC-370)',
     await flush()
     await type('developer')
     const rows = rowsText()
-    expect(rows).toContain('Toggle Developer Tools Off')
-    expect(rows.find((row) => row.startsWith('Open or Close Developer Tools'))).toBe(
-      'Open or Close Developer Tools F12',
-    )
+    expect(rows).toContain('Toggle Developer Tools F12 Off')
+    expect(rows.some((row) => row.startsWith('Open or Close Developer Tools'))).toBe(false)
     await type('toggle developer')
     press({ key: 'Enter' })
     await flush()

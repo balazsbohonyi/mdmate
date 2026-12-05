@@ -26,13 +26,7 @@ import { resetSettings, settings } from '@/lib/settings'
 import { setHost } from '@/platform'
 import { createMockHost, MOCK_SETTINGS_FILE, type MockHost } from '@/platform/mock'
 import { buildMenuEntries, findMenuItem } from '@/shell/menuEntries'
-import {
-  clearCommands,
-  commandState,
-  getCommand,
-  isCommandEnabled,
-  runCommand,
-} from '@/workbench/commands'
+import { clearCommands, commandState, getCommand, runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { resetDevtools } from '@/workbench/devtools'
 import { resetWorkbench, settingsTabId } from '@/workbench/store'
@@ -221,20 +215,18 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
     vi.restoreAllMocks()
   })
 
-  it('shows developer tools Off at the default, On after the toggle, and F12 follows it', async () => {
+  it('shows developer tools Off at the default, and On after the toggle', async () => {
     await start()
     expect(menuState(COMMAND_IDS.toggleDevtools)).toBe(false)
     expect(paletteState(COMMAND_IDS.toggleDevtools)).toBe(false)
-    expect(isCommandEnabled(COMMAND_IDS.openDevtools)).toBe(false)
 
     await runCommand(COMMAND_IDS.toggleDevtools)
     expect(fileObject()).toEqual({ devtools: true })
     expect(menuState(COMMAND_IDS.toggleDevtools)).toBe(true)
     expect(paletteState(COMMAND_IDS.toggleDevtools)).toBe(true)
-    expect(isCommandEnabled(COMMAND_IDS.openDevtools)).toBe(true)
 
     await runCommand(COMMAND_IDS.toggleDevtools)
-    expect(isCommandEnabled(COMMAND_IDS.openDevtools)).toBe(false)
+    expect(menuState(COMMAND_IDS.toggleDevtools)).toBe(false)
   })
 
   it('follows a hand edit of the file too, since the state reads the live setting', async () => {

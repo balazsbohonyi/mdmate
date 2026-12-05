@@ -24,7 +24,7 @@ import {
 import { BUILT_IN_EXCLUDED_FOLDERS, resetSettings, settings } from '@/lib/settings'
 import { setHost } from '@/platform'
 import { createMockHost, MOCK_SETTINGS_FILE, type MockHost } from '@/platform/mock'
-import { isCommandEnabled, runCommand } from '@/workbench/commands'
+import { runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { toasts } from '../helpers/toasts'
 
@@ -350,25 +350,21 @@ describe('the behaviour behind each key (P8-T1b)', () => {
     expect(host.runtime.values.recentFiles).toBe(8)
   })
 
-  it('ISC-249: F12 opens the developer tools only while the devtools setting is on', async () => {
+  it('ISC-249: the host opens the developer tools only while the devtools setting is on, and Toggle Developer Tools turns it on', async () => {
     await start()
     const dispose = registerDefaultCommands()
     try {
-      expect(isCommandEnabled(COMMAND_IDS.openDevtools)).toBe(false)
-      expect(await runCommand(COMMAND_IDS.openDevtools)).toBe(false)
-      expect(host.runtime.devtoolsOpened).toBe(0)
       // A page that skips its own check still gets refused by the host.
       await expect(host.devtoolsOpen()).rejects.toMatchObject({ kind: 'not-allowed' })
+      expect(host.runtime.devtoolsOpened).toBe(0)
 
-      expect(await changeSetting('devtools', true)).toBe(true)
+      expect(await runCommand(COMMAND_IDS.toggleDevtools)).toBe(true)
       await settledRuntime()
-      expect(isCommandEnabled(COMMAND_IDS.openDevtools)).toBe(true)
-      expect(await runCommand(COMMAND_IDS.openDevtools)).toBe(true)
+      expect(settings.devtools).toBe(true)
       expect(host.runtime.devtoolsOpened).toBe(1)
 
       expect(await resetSetting('devtools')).toBe(true)
       await settledRuntime()
-      expect(isCommandEnabled(COMMAND_IDS.openDevtools)).toBe(false)
       await expect(host.devtoolsOpen()).rejects.toMatchObject({ kind: 'not-allowed' })
     } finally {
       dispose()

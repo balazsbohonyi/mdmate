@@ -398,7 +398,7 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     category: 'advanced',
     label: 'Developer tools',
     description:
-      'Allow the web inspector: F12 opens and closes it, and turning this off closes it. Off by default.',
+      'Allow the web inspector. Toggle Developer Tools (F12) turns this on and opens it, or closes it and turns this off; turning this off from here closes it too. Off by default.',
     control: { kind: 'switch' },
   },
 ]
