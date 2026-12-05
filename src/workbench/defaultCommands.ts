@@ -42,8 +42,8 @@ import { reportError } from '@/shell/toasts'
 import { registerCommand, removeCommand } from './commands'
 import { canFind, openFind, stepFind } from './find'
 import { findPane } from './splitTree'
-import { openSettingsTab, tabRecord, splitActivePane, workbenchLayout } from './store'
-import { toggleRaw, toggleRenderedTab } from './viewMode'
+import { openSettingsTab, splitActivePane, tabRecord, tabView, workbenchLayout } from './store'
+import { toggleRaw, toggleReading, toggleRenderedTab } from './viewMode'
 import { showSidebar, toggleSidebar } from './sidebar'
 import { canCycleTabs, cycleTabs, stepTabs } from './tabCycle'
 import { devtoolsShown, toggleDevtools } from './devtools'
@@ -78,6 +78,7 @@ export const COMMAND_IDS = {
   toggleSidebar: 'view.toggleSidebar',
   focusSidebar: 'view.focusSidebar',
   toggleRawSource: 'view.toggleRawSource',
+  toggleReadingView: 'view.toggleReadingView',
   toggleWordWrap: 'view.toggleWordWrap',
   toggleLineNumbers: 'view.toggleLineNumbers',
   toggleStickyHeadings: 'view.toggleStickyHeadings',
@@ -658,6 +659,24 @@ export function registerDefaultCommands(): () => void {
         } else if (tab !== null) {
           toggleRaw(tab)
         }
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleReadingView,
+      group: 'View',
+      title: 'Toggle Reading View',
+      // The view belongs to the active tab, and only a Markdown tab has one.
+      enabled: () => {
+        const tab = activeTab()
+        return tab !== null && tabRecord(tab)?.kind === 'markdown'
+      },
+      state: () => {
+        const tab = activeTab()
+        return tab !== null && tabView(tab) === 'reading'
+      },
+      run: () => {
+        const tab = activeTab()
+        if (tab !== null) toggleReading(tab)
       },
     }),
     registerCommand({

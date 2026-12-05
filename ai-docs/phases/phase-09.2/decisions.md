@@ -360,6 +360,13 @@ Planned in a grilling session on 2026-12-05 (owner request, two rounds of questi
 - **Every change to a follower from its document** passes `Follower.receive` or its pending path, both annotated, so the filter does not drop them; read in `follower.ts` and `document.ts`.
 - **Not done:** the diagram panel was not driven in the dev page, since the diagram renderer did not load there in any view.
 
+## T30, as built (2026-12-05)
+
+- **Where the button sits:** `ViewToggle.vue` is laid over the editor by `EditorHost.vue` (absolute, top right), so the text keeps its whole width. `PaneEditor.watchRoom` reports the room the scrollbar and the drawn minimap take, from a ResizeObserver on the scroller (the minimap makes its room with padding on it), and the button is offset by that plus 8 px. The minimap is read as drawn (`.cm-md-minimap`), not from its planned size, which is known before the box is placed.
+- **What a press does:** `toggleReading` in `viewMode.ts` remembers what the tab showed when it went to reading (the editing view, and whether a file above the size limit was plain source), in a map in `store.ts` that is not saved and goes with the tab when it closes (tab ids only count up, and `resetWorkbench` clears the map with the counter), and goes back to it; a tab with none goes to live, and a plain large tab goes back to plain source, as Toggle Raw Markdown does. Reading is entered through `showTabView`, so a tab above the size limit is rendered first.
+- **Ctrl+click** does nothing in T30 and gets its action in T31, though the hint already names it: for the commit between the two tasks, a Ctrl+click is a no-op.
+- **The command** `view.toggleReadingView`, "Toggle Reading View", has no key, shows On while the active tab reads, and sits after Toggle Raw Source in the View menu.
+
 ## The minimap's rows in a split pane (2026-12-05, T34)
 
 - **Owner request:** "the boxes/rectangles of text are thicker" in a split pane than in a single one; "it should be proportional with the minimap's width probably".

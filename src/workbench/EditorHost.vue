@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { followerOfTab } from '@/documents/store'
 import { rowsVersion, searchMarksShown } from '@/features/search/store'
 import { syncSearchTicks } from '@/features/search/ticks'
 import { editorFocusRequest, isEditorFocusHeld } from './focus'
 import { PaneEditor } from './paneEditor'
+import { tabRecord } from './store'
 import type { TabView } from './tabs'
 import ParseProgress from './ParseProgress.vue'
+import ViewToggle from './ViewToggle.vue'
 
 const { tabId, active, view, rendered } = defineProps<{
   tabId: string
@@ -23,12 +25,19 @@ const host = useTemplateRef<HTMLElement>('host')
 let editor: PaneEditor | undefined
 /** How far the parse of a tab that is not drawn yet is, once the wait is long enough to say. */
 const progress = ref<number | null>(null)
+/** How far the minimap and the scrollbar reach in from the right edge, for the view button. */
+const room = ref(0)
+/** Only a Markdown tab has a view to switch. */
+const switchable = computed(() => tabRecord(tabId)?.kind === 'markdown')
 
 function show(id: string): void {
   const follower = followerOfTab(id)
   if (follower === undefined || host.value === null) return
   editor ??= new PaneEditor(host.value, (percent) => {
     progress.value = percent
+  })
+  editor.watchRoom((right) => {
+    room.value = right
   })
   // A tree click shows a file without taking focus away from the tree (ISC-255).
   editor.show(follower, active && !isEditorFocusHeld(), rendered, view)
@@ -76,6 +85,12 @@ onBeforeUnmount(() => {
     <div
       ref="host"
       class="h-full min-h-0 w-full min-w-0"
+    />
+    <ViewToggle
+      v-if="switchable"
+      :tab-id="tabId"
+      :view="view"
+      :right="room"
     />
     <ParseProgress
       v-if="progress !== null"

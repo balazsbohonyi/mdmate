@@ -1,5 +1,12 @@
 import { documentOfTab } from '@/documents/store'
-import { isTabRendered, setTabRendered, setTabView, tabView } from './store'
+import {
+  beforeReadingOf,
+  isTabRendered,
+  rememberBeforeReading,
+  setTabRendered,
+  setTabView,
+  tabView,
+} from './store'
 import type { TabView } from './tabs'
 
 /**
@@ -53,4 +60,33 @@ export function toggleRenderedTab(tabId: string): void {
     return
   }
   setTabRendered(tabId, !isTabRendered(tabId))
+}
+
+/**
+ * The view button and Toggle Reading View: from reading back to what the tab showed before, from
+ * either editing view to reading. A tab above the size limit that was plain source goes back to it,
+ * as Toggle Raw Markdown does from reading. Only the tab's own view changes. Returns the new view.
+ */
+export function toggleReading(tabId: string): TabView {
+  const view = tabView(tabId)
+  if (view === 'reading') {
+    const before = beforeReadingOf(tabId)
+    if (before.plain) setTabRendered(tabId, false)
+    setTabView(tabId, before.view)
+    return before.view
+  }
+  const renderable = documentOfTab(tabId)?.renderable === true
+  rememberBeforeReading(tabId, { view, plain: renderable && !isTabRendered(tabId) })
+  showTabView(tabId, 'reading')
+  return 'reading'
+}
+
+/** The three lines of the view button's hint for a tab in this view (ISC-1118). */
+export function viewButtonHint(view: TabView): string {
+  const reading = view === 'reading'
+  return [
+    `Current view: ${reading ? 'reading' : 'editing'}`,
+    `Click to ${reading ? 'edit' : 'read'}`,
+    'Ctrl+click to open to the right',
+  ].join('\n')
 }

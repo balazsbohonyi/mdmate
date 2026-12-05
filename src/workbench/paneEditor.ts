@@ -50,6 +50,10 @@ export class PaneEditor {
   /** Whether that tab is to take the keyboard, and what had it when it was asked for. */
   #focusWanted: { from: Element | null } | null = null
 
+  /** Tells the host how far from the right edge the minimap and the scrollbar end, when it changes. */
+  #watchRoom: ResizeObserver | undefined
+  #onRoom: ((right: number) => void) | undefined
+
   /** Takes the percentage the progress bar is to show, or null to take the bar away. */
   readonly #report: (percent: number | null) => void
 
@@ -118,8 +122,34 @@ export class PaneEditor {
     else this.#focusWanted = { from: document.activeElement }
   }
 
+  /**
+   * Calls `report` with the room the scrollbar and the minimap take at the right of the view, now
+   * and whenever it changes, so a button laid over the editor can stay left of both. The room is
+   * made by padding on the scroller, so its content box is what changes.
+   */
+  watchRoom(report: (right: number) => void): void {
+    this.#onRoom = report
+    this.#measureRoom()
+  }
+
+  #measureRoom(): void {
+    const view = this.#view
+    if (view === undefined || this.#onRoom === undefined) return
+    const scroller = view.scrollDOM
+    // The minimap as it is drawn, not as it is planned: it is placed after its size is measured.
+    const drawn = view.dom.querySelector<HTMLElement>('.cm-md-minimap')?.offsetWidth ?? 0
+    this.#onRoom(scroller.offsetWidth - scroller.clientWidth + drawn)
+    if (this.#watchRoom !== undefined || typeof ResizeObserver === 'undefined') return
+    this.#watchRoom = new ResizeObserver(() => {
+      this.#measureRoom()
+    })
+    this.#watchRoom.observe(scroller)
+  }
+
   /** Gives the state back to its follower and removes the view. */
   destroy(): void {
+    this.#watchRoom?.disconnect()
+    this.#watchRoom = undefined
     this.#letGo()
     this.#shown = undefined
     this.#view?.destroy()
@@ -138,6 +168,8 @@ export class PaneEditor {
   #put(follower: Follower): void {
     this.#view ??= createView(this.#parent, follower.state)
     follower.show(this.#view)
+    // The one place a view is made; once the observer is attached this does nothing more.
+    this.#measureRoom()
     const wanted = this.#focusWanted
     this.#focusWanted = null
     if (wanted === null) return

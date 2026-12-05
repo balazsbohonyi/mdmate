@@ -163,6 +163,13 @@ describe('the app menu', () => {
       },
       {
         kind: 'item',
+        id: COMMAND_IDS.toggleReadingView,
+        label: 'Toggle Reading View',
+        state: false,
+        disabled: false,
+      },
+      {
+        kind: 'item',
         id: COMMAND_IDS.toggleWordWrap,
         label: 'Toggle Word Wrap',
         state: true,
@@ -290,6 +297,7 @@ describe('the app menu', () => {
       COMMAND_IDS.replace,
       COMMAND_IDS.goToLine,
       COMMAND_IDS.toggleRawSource,
+      COMMAND_IDS.toggleReadingView,
     ])
     openNewTab('a.md')
     // The test tab has no document, so the commands that need one stay off.

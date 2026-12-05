@@ -62,6 +62,7 @@ const MENU_LAYOUT: readonly string[] = [
   COMMAND_IDS.toggleSidebar,
   COMMAND_IDS.showOutline,
   COMMAND_IDS.toggleRawSource,
+  COMMAND_IDS.toggleReadingView,
   COMMAND_IDS.toggleWordWrap,
   COMMAND_IDS.toggleMinimap,
   '-',

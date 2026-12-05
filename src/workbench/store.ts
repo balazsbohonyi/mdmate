@@ -130,6 +130,24 @@ export function setTabView(id: TabId, view: TabView): void {
   tabRecordsVersion.value++
 }
 
+/** What a tab showed before it went to reading, for the view button to take it back to. */
+export interface BeforeReading {
+  readonly view: Exclude<TabView, 'reading'>
+  /** True when the tab is of a file above the size limit and was plain source until then. */
+  readonly plain: boolean
+}
+
+const beforeReading = new Map<TabId, BeforeReading>()
+
+export function rememberBeforeReading(id: TabId, before: BeforeReading): void {
+  beforeReading.set(id, before)
+}
+
+/** What the tab showed before reading; live and rendered when it never went there from here. */
+export function beforeReadingOf(id: TabId): BeforeReading {
+  return beforeReading.get(id) ?? { view: 'live', plain: false }
+}
+
 /** Notes that the text of a rendered tab is being parsed, or that the parse reached its end. */
 export function setTabParsing(id: TabId, parsing: boolean): void {
   const record = records.get(id)
@@ -231,6 +249,7 @@ function change(update: (current: Layout) => Layout): void {
   for (const [id, record] of [...records]) {
     if (open.has(id)) continue
     records.delete(id)
+    beforeReading.delete(id)
     for (const listener of closedListeners) listener(id, record)
   }
 }
@@ -327,6 +346,7 @@ export function restoreWorkbench(restored: Layout, tabs: ReadonlyMap<TabId, TabR
 export function resetWorkbench(): void {
   layout.value = createLayout()
   records.clear()
+  beforeReading.clear()
   tabCounter = 0
   tabRecordsVersion.value = 0
 }

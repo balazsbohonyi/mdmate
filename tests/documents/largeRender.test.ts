@@ -20,7 +20,7 @@ import { runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import PaneView from '@/workbench/PaneView.vue'
 import { isReading } from '@/editor/readingView'
-import { isRawTab, showTabView } from '@/workbench/viewMode'
+import { isRawTab, showTabView, toggleReading } from '@/workbench/viewMode'
 import { allTabs, panesOf } from '@/workbench/splitTree'
 import {
   closeTabById,
@@ -320,6 +320,31 @@ describe('ISC-1116: reading view of a tab above the limit', () => {
     await toggle()
     await until(() => rendered(viewOf()))
     expect(isReading(viewOf().state)).toBe(false)
+    expect(partial).toBe(0)
+  })
+})
+
+describe('ISC-1119: the view button on a tab above the limit', () => {
+  it('goes back to the plain source the tab was, as the toggle does', async () => {
+    const tab = await openLarge()
+    expect(toggleReading(tab)).toBe('reading')
+    await until(() => rendered(viewOf()) && isReading(viewOf().state))
+
+    expect(toggleReading(tab)).toBe('live')
+    expect(isTabRendered(tab)).toBe(false)
+    await until(() => plain(viewOf()))
+    expect(isReading(viewOf().state)).toBe(false)
+  })
+
+  it('goes back to the rendered tab it was, when it was rendered before', async () => {
+    const tab = await openLarge()
+    await toggle()
+    await until(() => rendered(viewOf()))
+    expect(toggleReading(tab)).toBe('reading')
+    await until(() => isReading(viewOf().state))
+    expect(toggleReading(tab)).toBe('live')
+    expect(isTabRendered(tab)).toBe(true)
+    await until(() => rendered(viewOf()) && !isReading(viewOf().state))
     expect(partial).toBe(0)
   })
 })
