@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1079/1091
+progress: 1077/1131
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -915,7 +915,6 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-847 | manual | the owner restarts with tabs open and switches among them | the owner finds it right | Owner review in the real window | derived: reported-by-owner |  |  |
 | ISC-851 | bash | run the command with the setting off, and with it on and no window | setting on and one open request | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | derived: reported-by-owner |  |  |
 | ISC-852 | bash | run the command with the window open | the window gone and the setting off | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | derived: reported-by-owner |  |  |
-| ISC-853 | bash | press F12 twice in the app and once inside the developer tools | opened then closed, the setting unchanged | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | derived: reported-by-owner |  |  |
 | ISC-854 | bash | close the window from outside, open the palette and the menu, run the command | Off shown, then the window open again | pnpm test:web tests/workbench/devtools.test.ts; Real app run | derived: reported-by-owner |  |  |
 | ISC-855 | bash | with the window open turn the setting off by each way | the window closes | pnpm test:web tests/workbench/devtools.test.ts; Real app run | derived: reported-by-owner |  |  |
 | ISC-856 | bash | start with the setting on, then turn it off and on by each way | no open request | pnpm test:web tests/workbench/devtools.test.ts | derived: reported-by-owner |  |  |
@@ -1160,6 +1159,47 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1055 | manual | the fit on maximize and on restore in the real window | owner verdict | owner review | literal |  |  |
 | ISC-1053 | bash | the centring test with the theme source checked out with CRLF line ends, as the Windows CI does | the test reads the source as if it had LF and passes | pnpm test:web tests/editor/centerDiagrams.test.ts | derived: CI failure |  |  |
 | ISC-1052 | manual | the two buttons of a Mermaid source with the live preview off, in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1099 | bash | list the commands, the menu entries and the default shortcuts | one developer tools command with F12, and none named Open or Close | pnpm test:web tests/workbench/devtools.test.ts tests/shell/menuEntries.test.ts tests/features/palette.test.ts | owner request |  |  |
+| ISC-1100 | bash | press F12 with the window closed and the setting off, in the mock host and in a release build | the setting is on and the window open | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | owner request |  |  |
+| ISC-1101 | bash | press F12 with the window open | the window closed and the setting off | pnpm test:web tests/workbench/devtools.test.ts; Real app run on a release build | owner request |  |  |
+| ISC-1102 | bash | load a keybindings file that names the removed command id | no error and no binding | pnpm test:web tests/workbench/keybinding.test.ts | owner request |  |  |
+| ISC-1103 | manual | F12 and the palette command in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1104 | bash | switch one tab to reading, then open a file and a second tab of one file | the new tabs are live and the first is still reading | pnpm test:web tests/workbench/viewMode.test.ts | owner request |  |  |
+| ISC-1105 | bash | two tabs in one pane and a tab of the same document in another, press Toggle Raw Markdown in one | only that tab changes view | pnpm test:web tests/workbench/viewMode.test.ts tests/workbench/rawMode.test.ts | owner request |  |  |
+| ISC-1106 | bash | press Toggle Raw Markdown twice on a reading tab | source, then live, never reading | pnpm test:web tests/workbench/viewMode.test.ts | owner request |  |  |
+| ISC-1107 | bash | move a tab to another pane and drag it within its strip | the tab has the view it had | pnpm test:web tests/workbench/viewMode.test.ts tests/workbench/tabDrag.test.ts | owner request |  |  |
+| ISC-1108 | bash | in a reading tab type, paste, cut, drop, undo, redo, drag text and press a block's controls | the text is the same and the tab is not edited | pnpm test:web tests/editor/readingView.test.ts | owner request | critical |  |
+| ISC-1109 | bash | click and select over every kind of marked and block text in a reading tab | no caret, no mark shown, every block still drawn | pnpm test:web tests/editor/readingView.test.ts | owner request |  |  |
+| ISC-1110 | bash | a reading tab and a live tab in one pane, line numbers and sticky headings on | the reading tab has neither, the live tab both, the minimap in both | pnpm test:web tests/editor/readingView.test.ts tests/editor/stickyHeadings.test.ts | owner request |  |  |
+| ISC-1111 | bash | press and drag on an image, a diagram and the block controls in a reading tab | no frame or handle, pan and zoom work, expand present, no show-source or preview button, copy present | pnpm test:web tests/editor/readingView.test.ts | owner request |  |  |
+| ISC-1112 | bash | click a link and a task checkbox in a reading tab and in a live tab | reading follows the link and keeps the box, live is as before | pnpm test:web tests/editor/readingView.test.ts tests/editor/links.test.ts | owner request |  |  |
+| ISC-1113 | bash | select, copy and open find in a reading tab | the text is copied, matches found, no replace field | pnpm test:web tests/editor/readingView.test.ts tests/workbench/find.test.ts | owner request |  |  |
+| ISC-1114 | bash | type in one tab of a document with a reading tab of it open | the reading tab shows the new text at once | pnpm test:web tests/editor/readingView.test.ts | owner request |  |  |
+| ISC-1115 | bash | scroll a tab, switch it to reading and back, with a selection set | the top line is the same to within a line and the selection is back | pnpm test:web tests/workbench/viewMode.test.ts | owner request |  |  |
+| ISC-1116 | bash | switch a tab above the size limit to reading, then use Show Rendered on another | progress shown, then reading; the other is live | pnpm test:web tests/workbench/largeFile.test.ts tests/workbench/viewMode.test.ts | owner request |  |  |
+| ISC-1117 | bash | mount a pane with each kind of tab | the button is there for Markdown only, at the top right and out of the text's way | pnpm test:web tests/workbench/readingToggle.test.ts | owner request |  |  |
+| ISC-1118 | bash | read the icon and the hint of the button in each view | the other view's icon and the three lines of the hint | pnpm test:web tests/workbench/readingToggle.test.ts | owner request |  |  |
+| ISC-1119 | bash | click the button on one of two tabs, then open a third | only the first changed and the third is live | pnpm test:web tests/workbench/readingToggle.test.ts | owner request |  |  |
+| ISC-1120 | bash | run Toggle Reading View from the palette and the menu, with a Markdown tab and with none | state and effect follow the active tab; disabled without one; no shortcut | pnpm test:web tests/workbench/readingToggle.test.ts tests/shell/menuEntries.test.ts tests/features/palette.test.ts | owner request |  |  |
+| ISC-1121 | manual | the button, icons, hint and command in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1122 | bash | Ctrl+click the button on a live tab, a source tab and a reading tab | a new pane to the right with the other view, the first tab unchanged | pnpm test:web tests/workbench/tabLinks.test.ts | owner request |  |  |
+| ISC-1123 | bash | open the pair and read both tab strips | both show the link icon before the close icon | pnpm test:web tests/workbench/tabLinks.test.ts | owner request |  |  |
+| ISC-1124 | bash | hover and click the link icon | the broken icon with a hint, then unlinked and both open in their views | pnpm test:web tests/workbench/tabLinks.test.ts | owner request |  |  |
+| ISC-1125 | bash | Ctrl+click the button of a linked tab | the partner is shown and no tab is added | pnpm test:web tests/workbench/tabLinks.test.ts | owner request |  |  |
+| ISC-1126 | bash | close each tab of a pair in turn | the other stays and has no link icon | pnpm test:web tests/workbench/tabLinks.test.ts | owner request |  |  |
+| ISC-1127 | bash | move a linked tab into its partner's pane, and into a third pane | unlinked in the first case, linked in the second | pnpm test:web tests/workbench/tabLinks.test.ts | owner request |  |  |
+| ISC-1128 | bash | use the button and Toggle Raw Markdown on one tab of a pair until both show one view | the partner is untouched and the link stays | pnpm test:web tests/workbench/tabLinks.test.ts | owner request |  |  |
+| ISC-1129 | bash | scroll one tab of a pair in each of the nine pairs of views | the partner's top line is the same to within a line | pnpm test:web tests/workbench/linkedScroll.test.ts | owner request |  |  |
+| ISC-1130 | bash | scroll one tab of a pair and count the scroll events of both | one move of the partner and no move back | pnpm test:web tests/workbench/linkedScroll.test.ts | owner request |  |  |
+| ISC-1131 | bash | scroll a tab whose partner is behind another tab, then show the partner | it is at the line of the other tab | pnpm test:web tests/workbench/linkedScroll.test.ts | owner request |  |  |
+| ISC-1132 | manual | the split, the link icon, unlinking and the scrolling together in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1133 | bash | save and restore a session with tabs in each view, and an older one without views | each tab in its view; older tabs live | pnpm test:web tests/documents/session.test.ts | owner request |  |  |
+| ISC-1134 | bash | restore a session with a pair, and one where a partner is missing | the pair linked; the lone tab unlinked | pnpm test:web tests/documents/session.test.ts tests/workbench/tabLinks.test.ts | owner request |  |  |
+| ISC-1135 | bash | type in a release build with a linked pair open | the typing p95 is within 16 ms | pnpm perf | derived: ISC-7 |  | deep |
+| ISC-1136 | manual | reading view and Ctrl+E with linked tabs in each pair of views in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1137 | bash | open a reading tab with a diagram, press its expand control, then zoom in, zoom out, fit and pan in the panel | the panel is open, each action works and the document is unchanged | pnpm test:web tests/editor/readingView.test.ts tests/features/diagramPanel.test.ts | owner request |  |  |
+| ISC-1138 | bash | paint the preview minimap of one text with two reads, a scale of 0.119 and one of 0.15, at one line height and display scale | the text rows have the same height in both, a heading one more | pnpm test:web tests/editor/minimapPreview.test.ts | owner request |  |  |
+| ISC-1139 | manual | the same tab alone and in a split pane in the real window | owner verdict | owner review | literal |  |  |
 
 ## Features
 
@@ -1982,15 +2022,20 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-246: A file the user picks by hand (a tree click, Quick Open, the open dialog) gets a tab in the active pane even when another pane shows it, sharing one document, text and undo; links, history, references and recent files still jump to the tab that shows the file.
 - [x] ISC-247: A pane's tab strip scrolls sideways with no visible scrollbar, its tabs never shrink below 96 px, the active tab is kept in view, and two buttons stay fixed at its right end: + makes a new file in that pane and a chevron lists the pane's tabs.
 - [x] ISC-248: Every scrolling area (editor, sidebar tree, palette and menu lists, panels) shows a thin, rounded, themed scrollbar with no arrow buttons, in both themes; the tab strip shows none. (With more than one pane only the focused pane shows its thumbs: ISC-546.)
-- [x] ISC-249: The `devtools` setting, also moved by a palette command, says whether F12 may open the developer tools and takes effect while the app runs; a release build has it off until it is turned on.
+- [ ] ISC-249: The `devtools` setting, also moved by Toggle Developer Tools (F12), says whether the developer tools may open and takes effect while the app runs; a release build has it off until Toggle Developer Tools turns it on.
 - [x] ISC-851: With the developer tools closed, Toggle Developer Tools turns the `devtools` setting on and opens their window.
 - [x] ISC-852: With the developer tools open, Toggle Developer Tools closes their window and turns the setting off.
-- [x] ISC-853: With the setting on, F12 opens and closes the developer tools window and leaves the setting alone.
+- [ ] ISC-853: [DROPPED — see Decisions 2026-12-05]
 - [x] ISC-854: The On or Off shown for Toggle Developer Tools follows the window, so after it is closed by its own button the command reads Off and opens it again.
 - [x] ISC-855: Turning the `devtools` setting off, in Settings or in `settings.json`, closes an open developer tools window.
 - [x] ISC-856: Anti: neither startup nor turning the setting on in Settings or `settings.json` opens the developer tools.
 - [x] ISC-857: Anti: closing the developer tools closes no window but the developer tools of mdmate itself.
 - [x] ISC-858: The owner finds the developer tools toggle right in the real window.
+- [ ] ISC-1099: One command opens and closes the developer tools, Toggle Developer Tools, and F12 is its default shortcut; no "Open or Close Developer Tools" command is in the palette, the menus or the list of shortcuts.
+- [ ] ISC-1100: F12 with the developer tools closed turns the `devtools` setting on and opens their window, in a release build that had the setting off too.
+- [ ] ISC-1101: F12 with the developer tools open closes their window and turns the setting off, the same as Toggle Developer Tools from the palette.
+- [ ] ISC-1102: Anti: a `keybindings.json` that still names the removed command id loads without an error and binds nothing.
+- [ ] ISC-1103: The owner finds F12 and Toggle Developer Tools doing the same thing in the real window.
 - [x] ISC-250: A tab with unsaved changes shows its dot centred exactly where the close button's X appears, in the same 20 px slot, and the tab's label does not change width when the pointer enters the tab.
 - [x] ISC-251: The browser's right-click menu (Inspect, Cut, Copy, Paste) never appears anywhere in the app, editor text and text boxes included; the tab menu and the file tree menu still open.
 - [x] ISC-252: Renaming `A/a.md` to `A/b.md` rewrites only the links that lead to `A/a.md`: a link to `B/a.md` is left alone, whether it sits in a file at the root, in `A` or in `B`.
@@ -2185,6 +2230,8 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-957: In a live preview tab with the minimap, a picture from disk on a line of its own that the minimap has loaded takes on the page, before the editor draws it, the height it will be drawn at, one wider than the column included.
 - [x] ISC-958: Anti: a picture size handed to the editor moves no text on screen and draws no picture anew that the editor has on the page.
 - [ ] ISC-959: [DROPPED — see Decisions 2026-11-30]
+- [ ] ISC-1138: In the preview minimap the strokes of the text rows are the same thickness when a tab is alone in the window and when it is in a split pane of any width that has a minimap, at the same fonts and display scale.
+- [ ] ISC-1139: The owner finds the minimap's rows the same in a single pane and in a split pane in the real window.
 - [x] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
 
 ### F16 · Math
@@ -2333,6 +2380,44 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - [x] ISC-1096: The mark over an HTML block in the preview minimap is the HTML5 logo, drawn as a path 13 px high in the top right corner like the diagram logo.
 - [x] ISC-1097: The highlight of `<mark>` is a vivid yellow or amber in the dark, light and sepia themes and a near white in the monochrome one, with the text on it dark enough to read (a contrast of 4.5 or more) and every color inside the sRGB gamut.
 - [x] ISC-1098: The owner finds the third round of finishing touches right in the real window: the pictures that stay in the minimap, the HTML5 logo, the vivid highlight in each theme, and a table, a diagram and a formula under a list item.
+
+### F18 · Reading view and linked tabs
+Why: a note can be read as a page, not only edited, and the same note can be edited in one pane while it is read in the other, the two scrolling together.
+
+- [ ] ISC-1104: Each tab has its own view (live, source or reading), and a tab opened after another tab was switched opens in live whatever view the others show.
+- [ ] ISC-1105: Toggle Raw Markdown (Ctrl+E) changes the view of the active tab only: another tab in the same pane, and a tab of the same document in another pane, keep theirs.
+- [ ] ISC-1106: Toggle Raw Markdown on a tab in reading view shows its source, and the next press shows live; no press of it ever shows reading.
+- [ ] ISC-1107: A tab keeps its view when it is moved to another pane or to another place in its strip.
+- [ ] ISC-1108: In reading view typing, pasting, cutting, dropping, undo, redo, dragging selected text and every control of a drawn block change nothing, and the document is not marked edited.
+- [ ] ISC-1109: In reading view no caret is drawn and no syntax shows: a click or a selection over a heading, emphasis, link, code block, formula, diagram, table or HTML block leaves it drawn as it is, with fences and marks hidden.
+- [ ] ISC-1110: Line numbers and sticky headings are not drawn in a tab in reading view, whatever their settings say, and are drawn in every other tab, also one in the same pane; the minimap is drawn.
+- [ ] ISC-1111: In reading view an image or a diagram has no selection frame and no resize handle; a diagram still zooms and pans in place and its expand control still opens the preview panel; the controls that show or edit a block's source (the show-source button and the preview button of a source) are not drawn; copy stays.
+- [ ] ISC-1112: In reading view a click without Ctrl follows a link and a click on a task checkbox changes nothing; in live and source view both are as they were.
+- [ ] ISC-1113: In reading view text can be selected and copied and Ctrl+F finds in it, and the find bar offers no replace.
+- [ ] ISC-1114: An edit made to the document in another tab shows in a tab in reading view at once.
+- [ ] ISC-1115: Switching a tab between reading and an editing view keeps the document line at the top of its viewport (to within a line) and keeps its selection for when it is edited again.
+- [ ] ISC-1116: Switching a tab above the size limit to reading view parses its whole text behind the progress bar and then draws it in reading view; Show Rendered and Toggle Raw Markdown on it still draw live.
+- [ ] ISC-1117: A Markdown tab has a view button at the top right of its content, left of the minimap and the scrollbar and taking no room from the text; a text, an image, a Settings and a Theme preview tab have none.
+- [ ] ISC-1118: The view button draws the glasses while the tab is in live or source view and the pencil while it is in reading view; its hint is three lines, `Current view: editing` or `Current view: reading`, `Click to read` or `Click to edit`, and `Ctrl+click to open to the right`.
+- [ ] ISC-1119: A click on the view button switches only its own tab between reading and the last editing view it had (live or source), and a tab opened later is still in live.
+- [ ] ISC-1120: Toggle Reading View is a command in the palette and the View menu with no default shortcut, shows On while the active tab is in reading view, acts on the active tab, and is disabled without a Markdown tab.
+- [ ] ISC-1121: The owner finds the view button, its icons, its hint and Toggle Reading View right in the real window.
+- [ ] ISC-1122: Ctrl+click on the view button opens the same document in a new pane to the right of the tab's pane, in reading view when the tab was in an editing view and in live when it was in reading view, and leaves the first tab as it was.
+- [ ] ISC-1123: The two tabs a Ctrl+click makes are linked, and each shows a link icon before its close icon.
+- [ ] ISC-1124: The pointer over a link icon changes it to a broken link icon with a hint, and a click on it unlinks the two tabs: both stay open, each in the view it had.
+- [ ] ISC-1125: A tab has at most one partner: Ctrl+click on the view button of a linked tab shows its partner and opens no third tab.
+- [ ] ISC-1126: Closing either of two linked tabs unlinks them and the other stays open.
+- [ ] ISC-1127: Moving a linked tab into the pane of its partner unlinks them; moving it to any other pane keeps the link.
+- [ ] ISC-1128: The view button and Toggle Raw Markdown on one of two linked tabs change that tab only: its partner keeps its view and the link stays, also when both then show the same view.
+- [ ] ISC-1129: Scrolling one of two linked tabs puts the document line at its top at the top of its partner (to within a line), for every pair of views.
+- [ ] ISC-1130: Anti: a scroll made in one linked tab moves its partner once and the partner's move does not move the first back.
+- [ ] ISC-1131: A linked partner that is not shown (behind another tab of its pane) is at the line of the other tab when it is shown again.
+- [ ] ISC-1132: The owner finds the split, the link icon, unlinking and the scrolling together right in the real window.
+- [ ] ISC-1133: The view of each tab comes back after a restart, and a saved session from before this version opens every tab in live.
+- [ ] ISC-1134: Linked tabs come back linked after a restart, and a link whose partner did not come back is dropped.
+- [ ] ISC-1135: With a pair of linked tabs open, typing in the editing tab stays inside the 16 ms of ISC-7.
+- [ ] ISC-1136: The owner finds reading view and its Ctrl+E rule right in the real window, with linked tabs in each pair of views.
+- [ ] ISC-1137: In reading view the expand control of a diagram opens the preview panel, and in it zoom in, zoom out, fit and pan work and the diagram cannot be edited.
 
 ## Decisions
 
@@ -2650,6 +2735,10 @@ Why: a diagram written as text is seen as a diagram where it is written, and can
 - 2026-12-05 (P9.2-T26 follow-up, owner: "I don't see the images drawn in the minimap ... When images cannot be show, in the blocks shown in the minimap, add an icon representing an image, the same way we do with the mermaid and math blocks", "we need a Syntax highlight foreground design token as well, and we need to show that highlight in a similar way to inline code blocks", "for the <abbr> tag the hint is not shown on hover", "HTML code should use the code font family, font sizes and line heights", "When hovering over a link inside an HTML block, while Ctrl is pressed, does not turn the cursor into a pointer cursor", "Add an HTML icon over the HTML blocks as well in the minimap", "For the Missing picture placeholder, use the configured Code font", and a question whether a block under a list item should start at the dash or at the text): eight finishing touches, ISC-1086 to ISC-1093. My calls: (1) The minimap had no case for an HTML block, so its pictures were empty space; the file type (GIF or PNG) was never the cause. The block is a muted box with the HTML mark, each picture of it is painted where the page has it (read from the frames of the drawn block in the measure read), and a picture that cannot be drawn is a box with the picture mark, in a Markdown image too. (2) `<mark>` takes the inline code box with a border the color of its fill, so the two boxes are the same size. (3) A title is a hint on the mark over the text, 300 characters at most. (4) "HTML code" is read as HTML source: the tags that show and the lines of a block or a comment, not the drawn result. (5) The block under a list item starts under the item's text, not at the margin and not under the dash: the typed blanks are narrower than a marker in a proportional font (with Arial 4.4 px short; within 0.1 px now, for a bullet, an ordered item and a nested item). Under a task item the block starts under the checkbox, which is where the item's text starts in Markdown. Tables, diagrams and math under an item use the same typed-blanks gap and are not changed.
 
 - 2026-12-05 (P9.2-T26, third round, owner: "the images in a HTML block in the minimap becomes visible only when I scroll to that image, which is fine, but when I scroll away the image dissappears", "replace the HTML block logo in the minimap to the HTML5 logo", "change the colors for the highlighted <mark></mark> element to something that's a more vivid yellow/orange", "change the offset for tables, diagrams and math under a list item, if needed - double checking with screenshots from the real app"): ISC-1094 to ISC-1098. My calls: (1) The frames of a block are read from the page, which drops a block that is far from the view; they are now kept by the block's text and indent (200 blocks, the oldest first out), so a picture seen once stays painted. A block never scrolled to still has none, as the owner accepts. (2) The logo is the HTML5 path of the Simple Icons set (CC0), drawn as the diagram logo is; the logo itself is the W3C's mark. (3) The highlight is amber on dark (L 0.82, C 0.16, h 85, the most chroma that stays inside sRGB at that lightness), yellow on light, amber on sepia, and for the grey Monochrome theme a near white with dark text, so it keeps the theme grey; a yellow there is one line of CSS if the owner wants it. (4) The block shifted 6 px short for a table, a formula and a diagram: the real page showed the gap 13.4 px against 19.3 px between the line start and its text, and the 6 px is the padding of a line (`.cm-line`). An HTML block looked right only because it has the same 6 px of padding itself; its gap is left as it was (`cm-md-html-gap`). A table, formula or diagram at the top level is still at the edge of the content, as before.
+
+- 2026-12-05 (P9.2-T27 to T33, owner request, grilled and agreed the same day): two features added to Phase 9.2, claims ISC-1099 to ISC-1136, all open, so `progress` goes from 1079/1091 to 1077/1128. (1) The two developer tools commands become one: Toggle Developer Tools with the F12 default. ISC-853 (F12 leaves the setting alone) is DROPPED, because F12 is now the same command and moves the setting with the window (ISC-1100, ISC-1101); ISC-249 is reworded and reopened, since F12 no longer waits for the setting. F12 now works in a release build with the setting off; the setting stays the gate Rust checks. (2) F18 Reading view and linked tabs. A view belongs to a tab, not a pane: Toggle Raw Markdown (Ctrl+E) moves from per pane to per tab, since a pane with one reading and one live tab could not otherwise say what Ctrl+E does. Reading view is the same editor made read-only, not a second renderer, so it draws what live view draws. A link is only scrolling together, independent of the views, so Ctrl+E and the button never touch the partner. Every answer and its reason: `ai-docs/phases/phase-09.2/decisions.md`.
+
+- 2026-12-05 (P9.2-T29 and P9.2-T34, owner request, after the plan above): (1) In reading view a diagram keeps its expand control, so the preview panel still opens, and zoom, fit and pan work in it; only the show-source and preview buttons go. ISC-1111 is reworded and ISC-1137 added. (2) The owner saw the minimap's text rows twice as thick in a split pane than alone in the window (screenshots). The cause read from the code: the stroke is `round(lineHeight × scale × 0.55)` and a narrower text column raises the scale from about 0.12 to about 0.15, which moves 1.3 px to 1.65 px and so from 1 px to 2 px. The stroke is to be worked out from a fixed reference scale, so it is the same in every pane and the single-pane look at the defaults stays as it is; the pitch between rows keeps following the page. ISC-1138 and ISC-1139 added, `progress` is 1077/1131. Not yet measured in the real window; T34 measures first.
 
 ## Learning
 

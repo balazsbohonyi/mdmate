@@ -231,6 +231,17 @@ Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with z
 - [x] P9.2-T25: `<details>/<summary>` in one block, list-item containers, heights and caret edge cases, the Riftle README header as a fixture — closes ISC-1081 to ISC-1084; ISC-1085 is closed on the owner's check
 - [x] P9.2-T26: Documents (architecture, decisions, ISA vision) for HTML, and the owner's three rounds of finishing touches — closes ISC-1086 to ISC-1092 and ISC-1094 to ISC-1097; ISC-1093 and ISC-1098 are closed on the owner's checks
 
+Reading view and developer tools (owner request, 2026-12-05; plan: [T27 to T33](phases/phase-09.2/plan.md), answers in [decisions](phases/phase-09.2/decisions.md)):
+
+- [ ] P9.2-T27: One developer tools command: Toggle Developer Tools with F12, "Open or Close" removed — closes ISC-249, ISC-1099 to ISC-1102; ISC-1103 is the owner's
+- [ ] P9.2-T28: A view per tab (live, source, reading) in place of the per-pane raw mode; Ctrl+E acts on the tab (after T27) — closes ISC-1104 to ISC-1107
+- [ ] P9.2-T29: Reading view in the editor: read-only, no revealed syntax, no line numbers or sticky headings, locked blocks, a diagram's expand and panel kept, large files (after T28) — closes ISC-1108 to ISC-1116 and ISC-1137
+- [ ] P9.2-T30: The view button, its hint and Toggle Reading View (after T29) — closes ISC-1117 to ISC-1120; ISC-1121 is the owner's
+- [ ] P9.2-T31: Ctrl+click opens the other view to the right, linked tabs and the link icon (after T30) — closes ISC-1122 to ISC-1128
+- [ ] P9.2-T32: Linked tabs scroll together by document line (after T31) — closes ISC-1129 to ISC-1131; ISC-1132 is the owner's
+- [ ] P9.2-T33: Views and links in the session, typing speed with a pair open, documents (after T32) — closes ISC-1133 to ISC-1135; ISC-1136 is the owner's
+- [ ] P9.2-T34: The preview minimap's rows keep one thickness alone in the window and in a split pane (owner request) — closes ISC-1138; ISC-1139 is the owner's
+
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 
 - [ ] P10-T1: Single instance and launch arguments — closes ISC-161, ISC-162, ISC-163

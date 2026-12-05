@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T26`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T33`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -276,6 +276,36 @@
 - **T26:** documents.
 
 **Decided with the owner:** see the section of `decisions.md` of the same name. Not in this phase: folding the split `<details>`, a `style` subset, HTML tables, lists and quotes.
+
+## P9.2-T27 to P9.2-T33: Developer tools and Reading view
+
+**Why:** the owner asked on 2026-12-05 for one developer tools command instead of two, and for an Obsidian-style Reading view: a read-only rendering of a Markdown tab, switched per tab by a button, that can be opened to the right of an editing tab with the two linked so they scroll together. Claims: ISC-1099 to ISC-1136 (F12 block and F18). Every answer and its reason: `decisions.md`, section "Reading view and developer tools".
+
+**The model:** a view (`live`, `source`, `reading`) belongs to a tab, in a new `src/workbench/viewMode.ts` that replaces the per-pane `rawMode.ts`. Ctrl+E (Toggle Raw Markdown) flips `source` and `live`, and from `reading` goes to `source`. The button flips `reading` and the last editing view the tab had. A link is a pair of tab ids in `src/workbench/tabLinks.ts`, used only by scrolling and the tab strip; it never reads or writes a view.
+
+- **T27: Developer tools.** Delete the `openDevtools` command and `openOrCloseDevtools`; `toggleDevtools` takes `F12`. Reword the tests of ISC-249 and ISC-853, and drop the old command id from the menu and palette lists. Check what `keybindings.json` does with an id that no longer exists (ISC-1102). Closes ISC-249, ISC-1099 to ISC-1102; ISC-1103 is the owner's.
+- **T28: A view per tab.** `viewMode.ts` and its use in `PaneView.vue` and `EditorHost.vue` (`raw` becomes the tab's view); Toggle Raw Markdown acts on the active tab; a moved tab keeps its view. No reading view yet: the type has it and nothing sets it. Closes ISC-1104 to ISC-1107.
+- **T29: Reading view in the editor.** `src/editor/readingView.ts`: a compartment that holds `EditorState.readOnly` and `EditorView.editable` false, hides the caret, keeps the live preview from revealing syntax at a selection, drops line numbers and sticky headings for the tab (a root class, as `cm-lineNumbersOn` does), and turns off block selection, resize, the show-source and preview buttons, the checkbox toggle and replace in find; a plain click follows a link. A diagram keeps pan and zoom in place and its expand control, so the preview panel opens and zooms, fits and pans (the panel has no editing control; the follow and edit-source paths of `store.ts` need a caret and never run). A tab above the size limit goes through the render of Show Rendered, then to reading. Closes ISC-1108 to ISC-1116 and ISC-1137.
+- **T30: The view button.** `ViewToggle.vue` over the top right of the content, left of the minimap and scrollbar, only for a Markdown tab, with `HoverHint` (three lines) and the Lucide `Glasses` and `Pencil` icons; the Toggle Reading View command in the palette and the View menu. Closes ISC-1117 to ISC-1120; ISC-1121 is the owner's.
+- **T31: Split and link.** Ctrl+click on the button opens a second tab of the same document in a new pane to the right (`splitPane`, `after`), in the other view. `tabLinks.ts` holds the pairs and the rules of ISC-1125 to ISC-1128; `TabStripItem.vue` draws the link icon before the close icon, the broken link icon on hover, and unlinks on click. Closes ISC-1122 to ISC-1128.
+- **T32: Scrolling together.** Each linked view reports its top document line (`lineBlockAtHeight` on `scrollTop`) and the partner scrolls to that line; a guard keeps the answering scroll from going back; a partner that is not mounted catches up when it is shown. Closes ISC-1129 to ISC-1131; ISC-1132 is the owner's.
+- **T33: Session, speed and documents.** The session writes each tab's view and each link and reads a session without them; a link whose partner is gone is dropped. A typing run with a pair open. The architecture document gets the per-tab view, reading view and links; the ISA Vision names them. Closes ISC-1133 to ISC-1135; ISC-1136 is the owner's.
+
+**Order:** T27 stands alone and can go first. T28, T29, T30, T31, T32, T33 follow in order. T34 stands alone. Each task's commit sets its claims to `[x]`, and the probe fails on the old code first.
+
+## P9.2-T34: The preview minimap's rows keep one thickness in every pane
+
+**Why:** the owner saw the text rows of the minimap about twice as thick when a tab moves from alone in the window to a split pane (screenshots, 2026-12-05).
+
+**The cause (read from the code, to be measured first):** `paintPage` in `src/editor/minimapPreview.ts` sets the stroke to `max(1, round(lineHeight × scale × GLYPH))`, with `scale` the minimap's width over the text column's. A tab alone has a column near 1010 px under 120 columns (scale 0.119, 1.3 px, drawn 1 px); in a half-width pane it has a column near 740 px under 111 columns (scale 0.15, 1.65 px, drawn 2 px). The text grew a quarter, the stroke doubled by whole-pixel rounding.
+
+**The change:** the stroke comes from a fixed reference scale, `GLYPH_SCALE = 0.12`, not the pane's: `max(1, round(lineHeight × GLYPH_SCALE × ratio × GLYPH))`. It still follows the line height and the display scale. The pitch between rows (`y()`), the heading's extra pixel and every other proportion stay as they are. A stroke proportional to the minimap's width was not chosen (it rounds to 1 px nearly everywhere) and neither was an anti-aliased fractional stroke (it blurs the sharp blocks).
+
+**First step:** measure the strokes in the real window, alone and in a split, to confirm the numbers above before the change.
+
+**Tests:** `tests/editor/minimapPreview.test.ts` paints one text with two reads (scale 0.119 and 0.15) and a recording brush; the heights are equal. It fails on the old code (1 and 2).
+
+**Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1138 closes on the test, ISC-1139 is the owner's.
 
 ## Checks for the phase
 
