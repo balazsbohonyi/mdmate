@@ -240,7 +240,7 @@ Reading view and developer tools (owner request, 2026-12-05; plan: [T27 to T33](
 - [ ] P9.2-T31: Ctrl+click opens the other view to the right, linked tabs and the link icon (after T30) — closes ISC-1122 to ISC-1128
 - [ ] P9.2-T32: Linked tabs scroll together by document line (after T31) — closes ISC-1129 to ISC-1131; ISC-1132 is the owner's
 - [ ] P9.2-T33: Views and links in the session, typing speed with a pair open, documents (after T32) — closes ISC-1133 to ISC-1135; ISC-1136 is the owner's
-- [ ] P9.2-T34: The preview minimap's rows keep one thickness alone in the window and in a split pane (owner request) — closes ISC-1138; ISC-1139 is the owner's
+- [x] P9.2-T34: The preview minimap's rows keep one thickness alone in the window and in a split pane (owner request) — closes ISC-1138; ISC-1139 is the owner's
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

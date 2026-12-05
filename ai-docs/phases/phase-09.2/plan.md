@@ -299,7 +299,7 @@
 
 **The cause (read from the code, to be measured first):** `paintPage` in `src/editor/minimapPreview.ts` sets the stroke to `max(1, round(lineHeight × scale × GLYPH))`, with `scale` the minimap's width over the text column's. A tab alone has a column near 1010 px under 120 columns (scale 0.119, 1.3 px, drawn 1 px); in a half-width pane it has a column near 740 px under 111 columns (scale 0.15, 1.65 px, drawn 2 px). The text grew a quarter, the stroke doubled by whole-pixel rounding.
 
-**The change:** the stroke comes from a fixed reference scale, `GLYPH_SCALE = 0.12`, not the pane's: `max(1, round(lineHeight × GLYPH_SCALE × ratio × GLYPH))`. It still follows the line height and the display scale. The pitch between rows (`y()`), the heading's extra pixel and every other proportion stay as they are. A stroke proportional to the minimap's width was not chosen (it rounds to 1 px nearly everywhere) and neither was an anti-aliased fractional stroke (it blurs the sharp blocks).
+**The change:** the stroke comes from a fixed reference scale, `GLYPH_SCALE = 0.12`, not the pane's: `max(1, round(lineHeight × GLYPH_SCALE × unit × GLYPH))`, with `unit = max(1, round(ratio))` as in `minimapSize`. It still follows the line height and the display scale. The pitch between rows (`y()`), the heading's extra pixel and every other proportion stay as they are. A stroke proportional to the minimap's width was not chosen (it rounds to 1 px nearly everywhere) and neither was an anti-aliased fractional stroke (it blurs the sharp blocks).
 
 **First step:** measure the strokes in the real window, alone and in a split, to confirm the numbers above before the change.
 

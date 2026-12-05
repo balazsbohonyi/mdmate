@@ -260,6 +260,32 @@ describe('what the preview minimap paints (ISC-946 to ISC-949, ISC-953)', () => 
     expect(heading[0]?.height).toBe((body?.height ?? 0) + 1)
   })
 
+  it('draws the rows of a text at one thickness in a wide column and in a narrow one, at 100% and 125% (ISC-1138)', async () => {
+    const strokes: number[][] = []
+    // At 125% a column is still one device pixel (`minimapSize`), so the strokes match those at 100%.
+    for (const ratio of [1, 1.25]) {
+      vi.stubGlobal('devicePixelRatio', ratio)
+      for (const column of [900, 640]) {
+        vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+          this: HTMLElement,
+        ) {
+          if (this.classList.contains('cm-content')) return column
+          return this.classList.contains('cm-scroller') ? 1040 : 900
+        })
+        const view = await open(['first', '', '## Title', '', 'body', ...filler])
+        // jsdom measures no line: 20 px is the line height of the default fonts.
+        Object.defineProperty(view, 'defaultLineHeight', { configurable: true, get: () => 20 })
+        await redraw()
+        strokes.push([...new Set(color('foreground').map((block) => block.height))])
+        strokes.push([...new Set(color('syntax-heading').map((block) => block.height))])
+      }
+    }
+    expect(strokes[0]).toHaveLength(1)
+    for (let at = 2; at < strokes.length; at += 2) expect(strokes[at]).toEqual(strokes[0])
+    for (let at = 3; at < strokes.length; at += 2) expect(strokes[at]).toEqual(strokes[1])
+    expect(strokes[1]?.[0]).toBe((strokes[0]?.[0] ?? 0) + 1)
+  })
+
   it('paints the fill of a code block behind its rows', async () => {
     await open(['first', '', '```', 'code here', 'more code', '```', '', ...filler])
     const fills = color('syntax-code-background')

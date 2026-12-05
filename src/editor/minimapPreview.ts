@@ -63,6 +63,13 @@ export const drawsPreview = (state: EditorState): boolean =>
 const LONG = 4000
 /** The part of a line's height a letter's block takes. */
 const GLYPH = 0.55
+/**
+ * The scale a letter's stroke is worked out at, whatever the pane: that of a text column that fills
+ * a pane alone in the window. The stroke is a whole number of pixels, so working it out from the
+ * pane's own scale made a narrower pane (a split) round up to twice the stroke of a wide one while
+ * its text grew a quarter. The rows still sit where the page puts them.
+ */
+const GLYPH_SCALE = 0.12
 /** The padding above and below a block picture, as in its theme. */
 const PICTURE_PADDING = 14
 /** The room above and below a display formula: 0.5em of the 16 px body size (`.cm-md-math-block`, blocks/theme.ts). */
@@ -457,7 +464,9 @@ export function paintPage(
   const scale = read.scale * ratio
   const column = read.charWidth * scale
   const columns = Math.max(1, Math.floor((read.textWidth - LINE_PADDING) / read.charWidth))
-  const glyph = Math.max(1, Math.round(read.lineHeight * scale * GLYPH))
+  // A column is `unit` device pixels (minimapModel.ts), so the page's scale in device pixels is its columns times `unit`.
+  const unit = Math.max(1, Math.round(ratio))
+  const glyph = Math.max(1, Math.round(read.lineHeight * GLYPH_SCALE * unit * GLYPH))
   const y = (height: number): number => Math.round((height - read.top) * scale)
   const x = (at: number): number => Math.round(at * column)
   const span = (from: number, length: number): [number, number] => [
