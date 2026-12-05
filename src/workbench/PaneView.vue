@@ -10,6 +10,7 @@ import ImageView from './ImageView.vue'
 import LargeFileStrip from './LargeFileStrip.vue'
 import PaneNotice from './PaneNotice.vue'
 import { pinnedCount, type PaneNode } from './splitTree'
+import { isLinked, unlinkTab } from './tabLinks'
 import {
   focusPane,
   isTabRendered,
@@ -36,9 +37,11 @@ const ThemePreview = defineAsyncComponent(
 const { pane, active } = defineProps<{ pane: PaneNode; active: boolean }>()
 
 const tabs = computed(() =>
-  pane.tabs.map((id, at) =>
-    at < pinnedCount(pane) ? { ...tabInfo(id), pinned: true } : tabInfo(id),
-  ),
+  pane.tabs.map((id, at) => ({
+    ...tabInfo(id),
+    ...(at < pinnedCount(pane) ? { pinned: true } : {}),
+    ...(isLinked(id) ? { linked: true } : {}),
+  })),
 )
 const activeRecord = computed(() =>
   pane.activeTab === null ? undefined : tabRecord(pane.activeTab),
@@ -95,6 +98,7 @@ function startDrag(id: string, event: PointerEvent): void {
       @select="onSelect"
       @close="requestCloseTab"
       @unpin="unpinTabById"
+      @unlink="unlinkTab"
       @press="startDrag"
       @new="void newUntitledTab(pane.id)"
       @cycle-cancel="cancelCycle"

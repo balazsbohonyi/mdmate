@@ -325,6 +325,18 @@ export function splitActivePane(direction: Direction, shown?: TabRecord): void {
 }
 
 /**
+ * Opens a tab on `record` in a new pane to the right of the pane that holds `sourceId`. The new
+ * pane becomes the active one; the source tab is not touched. Always a new pane, never one that is
+ * already there.
+ */
+export function openTabToTheRight(sourceId: TabId, record: TabRecord): TabId {
+  const home = paneOfTab(layout.value, sourceId)
+  const id = newTabId(record)
+  change((state) => splitPane(state, home?.id ?? state.activePane, 'row', 'after', [id]))
+  return id
+}
+
+/**
  * Replaces the whole workbench with a layout read from a saved session and the tabs it names.
  * Every tab in the layout must have a record. New tabs get ids after the highest one restored.
  */

@@ -367,6 +367,15 @@ Planned in a grilling session on 2026-12-05 (owner request, two rounds of questi
 - **Ctrl+click** does nothing in T30 and gets its action in T31, though the hint already names it: for the commit between the two tasks, a Ctrl+click is a no-op.
 - **The command** `view.toggleReadingView`, "Toggle Reading View", has no key, shows On while the active tab reads, and sits after Toggle Raw Source in the View menu.
 
+## T31, as built (2026-12-05)
+
+- **Where links live:** `tabLinks.ts` holds a reactive map of tab id to partner id, kept symmetric, outside the layout. One synchronous watch on the layout ends a link when either tab is gone or both are in one pane, so a close, a move, a drop and a reset (ids restart at 1) all reach one rule, and nothing in the store knows of links.
+- **Ctrl+click** is `openOtherView`: a linked tab shows its partner (`selectTab` and focus), otherwise `openTabToTheRight` in `store.ts` splits the tab's own pane to the right (not the active one), the new tab copies the record with the other view, and the two are linked. The new pane becomes the active one, as any split does.
+- **The link icon** is its own button before the 20 px slot of the dot and the close icon, with the link and the broken link drawn together and swapped by `group-hover`, and a two-line hint. It is on the strips of both tabs. A pinned tab keeps its pin in the slot.
+- **The hover and the hint:** the hint is a constant (`LINK_HINT`) and is read from the open tooltip in jsdom; the swap to the broken icon is CSS `group-hover` and was not seen under a real pointer.
+- **Large files:** the new tab is made in live and then put in its view with `showTabView`, so a file above the size limit is rendered first, as for the button.
+- **A flake seen on the way:** two full runs after T31 failed one checkbox drawing test each (`checkboxStyle`, `checkbox`: the last item missing from a synchronous parse), then 7 full runs passed, and 4 runs before T31 passed. These tests parse inside a time budget, so CPU load can cut the parse short; I did not change them. Left for the owner to decide.
+
 ## The minimap's rows in a split pane (2026-12-05, T34)
 
 - **Owner request:** "the boxes/rectangles of text are thicker" in a split pane than in a single one; "it should be proportional with the minimap's width probably".

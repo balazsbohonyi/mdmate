@@ -62,6 +62,8 @@ const emit = defineEmits<{
   close: [id: string]
   /** The pin icon of a pinned tab was clicked. */
   unpin: [id: string]
+  /** The link icon of a linked tab was clicked. */
+  unlink: [id: string]
   press: [id: string, event: PointerEvent]
   /** The + button: a new file in this pane. */
   new: []
@@ -199,6 +201,7 @@ function run(action: () => Promise<unknown> | void): void {
             @select="emit('select', tab.id)"
             @close="emit('close', tab.id)"
             @unpin="emit('unpin', tab.id)"
+            @unlink="emit('unlink', tab.id)"
             @press="(event) => emit('press', tab.id, event)"
           />
         </ContextMenuTrigger>

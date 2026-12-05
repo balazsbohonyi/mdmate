@@ -20,6 +20,7 @@ import { runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import PaneView from '@/workbench/PaneView.vue'
 import { isReading } from '@/editor/readingView'
+import { openOtherView, partnerOf } from '@/workbench/tabLinks'
 import { isRawTab, showTabView, toggleReading } from '@/workbench/viewMode'
 import { allTabs, panesOf } from '@/workbench/splitTree'
 import {
@@ -346,6 +347,21 @@ describe('ISC-1119: the view button on a tab above the limit', () => {
     expect(isTabRendered(tab)).toBe(true)
     await until(() => rendered(viewOf()) && !isReading(viewOf().state))
     expect(partial).toBe(0)
+  })
+})
+
+describe('ISC-1122: Ctrl+click on the view button of a tab above the limit', () => {
+  it('renders the new tab behind the bar and shows it in reading; the first tab stays plain source', async () => {
+    const tab = await openLarge()
+    const opened = openOtherView(tab)
+    if (opened === undefined) throw new Error('nothing opened')
+    expect(partnerOf(tab)).toBe(opened)
+    expect(tabView(opened)).toBe('reading')
+    expect(isTabRendered(opened)).toBe(true)
+    await until(() => rendered(viewOf(1)) && isReading(viewOf(1).state))
+    expect(partial).toBe(0)
+    expect(isTabRendered(tab)).toBe(false)
+    expect(plain(viewOf(0))).toBe(true)
   })
 })
 

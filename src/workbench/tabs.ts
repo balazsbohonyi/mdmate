@@ -76,4 +76,6 @@ export interface TabInfo {
   readonly dirty: boolean
   /** The tab is pinned in its pane. Left out for a tab that is not. */
   readonly pinned?: boolean
+  /** The tab is linked to another, to scroll together. Left out for a tab that is not. */
+  readonly linked?: boolean
 }
