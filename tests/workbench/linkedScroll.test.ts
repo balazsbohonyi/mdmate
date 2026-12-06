@@ -188,6 +188,89 @@ describe('ISC-1130: a scroll moves the partner once and not back', () => {
   })
 })
 
+describe('ISC-1130: a scroll that comes with an edit waits for typing to pause', () => {
+  it('moves the partner after the pause, and a plain scroll at once', async () => {
+    const [one, two] = await pair([24, 'live'], [30, 'reading'])
+    // A first scroll with nothing typed is followed at once.
+    scrollTo(one, 24 * 20)
+    await sleep(SHOWN)
+    await sleep(40)
+    expect(offsetOf(two)).toBeCloseTo(30 * 20, 0)
+
+    // A scroll that comes with a change of the text is not.
+    one.editor.view?.dispatch({ changes: { from: 0, insert: 'x' } })
+    scrollTo(one, 24 * 80)
+    await sleep(60)
+    expect(offsetOf(two)).toBeCloseTo(30 * 20, 0)
+    await sleep(300)
+    expect(offsetOf(two)).toBeCloseTo(30 * 80, 0)
+  })
+
+  it('does not move the page that is typed in when the partner scrolls from the edit', async () => {
+    const [one, two] = await pair([24, 'live'], [30, 'reading'])
+    scrollTo(one, 24 * 40)
+    await sleep(SHOWN + 60)
+    const first = offsetOf(one)
+    // The edit shifts the partner's heights, and its page reports a scroll nobody made.
+    one.editor.view?.dispatch({ changes: { from: 0, insert: 'x' } })
+    two.editor.view?.scrollDOM.dispatchEvent(new Event('scroll'))
+    await sleep(300)
+    expect(offsetOf(one)).toBe(first)
+  })
+
+  it('does not move the partner while keys keep coming', async () => {
+    const [one, two] = await pair([24, 'live'], [30, 'reading'])
+    const before = two.sets
+    for (let i = 0; i < 6; i++) {
+      one.editor.view?.dispatch({ changes: { from: 0, insert: 'x' } })
+      scrollTo(one, 24 * (30 + i * 3))
+      await sleep(40)
+    }
+    expect(two.sets).toBe(before)
+    await sleep(300)
+    expect(two.sets).toBeGreaterThan(before)
+  })
+
+  it('keeps waiting while the text goes on changing, though the page no longer scrolls', async () => {
+    const [one, two] = await pair([24, 'live'], [30, 'reading'])
+    one.editor.view?.dispatch({ changes: { from: 0, insert: 'x' } })
+    scrollTo(one, 24 * 60)
+    const before = two.sets
+    for (let i = 0; i < 8; i++) {
+      await sleep(60)
+      one.editor.view?.dispatch({ changes: { from: 0, insert: 'y' } })
+    }
+    // About 480 ms of keys with no scroll: longer than one pause, and the partner has not moved.
+    expect(two.sets).toBe(before)
+    await sleep(400)
+    expect(offsetOf(two)).toBeCloseTo(30 * 60, 0)
+  })
+})
+
+describe('ISC-1130: a scroll that leaves the top line where it was sends nothing', () => {
+  it('does not move the partner for a scroll within the same line', async () => {
+    const [one, two] = await pair([24, 'live'], [30, 'reading'])
+    scrollTo(one, 24 * 40 + 6)
+    await sleep(SHOWN)
+    const sets = two.sets
+    scrollTo(one, 24 * 40 + 6.2)
+    await sleep(100)
+    expect(two.sets).toBe(sets)
+  })
+
+  it('moves the partner when the first tab comes back to a line the pair left', async () => {
+    const [one, two] = await pair([24, 'live'], [30, 'reading'])
+    scrollTo(one, 24 * 50)
+    await sleep(SHOWN)
+    scrollTo(two, 30 * 10)
+    await sleep(SHOWN)
+    expect(offsetOf(one)).toBeCloseTo(24 * 10, 0)
+    scrollTo(one, 24 * 50)
+    await sleep(SHOWN)
+    expect(offsetOf(two)).toBeCloseTo(30 * 50, 0)
+  })
+})
+
 describe('ISC-1129: the line stays on top while heights change', () => {
   it('goes on setting the partner until its heights stop changing', async () => {
     const [one, two] = await pair([24, 'live'], [30, 'reading'])
@@ -203,6 +286,25 @@ describe('ISC-1129: the line stays on top while heights change', () => {
     await sleep(500)
     expect(two.height).toBe(42)
     expect(offsetOf(two)).toBeCloseTo(100 * 42 + 21, 0)
+  })
+
+  it('stops when the text of the page changes, so typing is not slowed by it', async () => {
+    const [one, two] = await pair([24, 'live'], [30, 'reading'])
+    // The partner's heights change every frame, so it would be set again every frame.
+    let running = true
+    const grow = (): void => {
+      two.height += 0.5
+      if (running) requestAnimationFrame(grow)
+    }
+    requestAnimationFrame(grow)
+    scrollTo(one, 24 * 100)
+    await sleep(60)
+    one.editor.view?.dispatch({ changes: { from: 0, insert: 'x' } })
+    await sleep(60)
+    const sets = two.sets
+    await sleep(400)
+    running = false
+    expect(two.sets).toBe(sets)
   })
 
   it('stops when the reader takes the page over', async () => {

@@ -21,6 +21,8 @@ export interface PerfParams {
   outline: number
   /** typing-outline-open: 0 stops the session journal before the keys, to show what it costs a key (default 1, the app's own behaviour). */
   journal: number
+  /** typing-linked-pair: 0 leaves the partner out; 2 ends the link at once; 3 aligns the partner, then ends the link (default 1, linked). */
+  pair: number
   /** crash-restore: 1 builds the session and reports it (the harness then kills the app), 2 restores it and reports what came back. */
   phase: number
   /** Where the harness generated the 100,000-file workspace (`scripts/perf.ts`); empty when it did not. */
@@ -41,6 +43,7 @@ export const DEFAULT_PARAMS: PerfParams = {
   minimap: 0,
   outline: 1,
   journal: 1,
+  pair: 1,
   phase: 0,
   bigWorkspace: '',
 }

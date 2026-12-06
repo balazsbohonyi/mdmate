@@ -34,6 +34,7 @@ import { typingDuringScan } from './typingDuringScan'
 import { typingDuringSearch } from './typingDuringSearch'
 import { typingFindLarge } from './typingFindLarge'
 import { typingFindOpen } from './typingFindOpen'
+import { typingLinkedPair } from './typingLinkedPair'
 import { typingOutlineOpen } from './typingOutlineOpen'
 import { typingMathMermaid } from './typingMathMermaid'
 import { typingStatus } from './typingStatus'
@@ -73,6 +74,8 @@ const scenarios: Record<string, (ctx: ScenarioContext) => Promise<ScenarioOutput
   'first-diagram': firstDiagram,
   'typing-status': (ctx) => typingStatus(ctx, 'dispatch'),
   'typing-status-trusted': (ctx) => typingStatus(ctx, 'trusted'),
+  'typing-linked-pair': (ctx) => typingLinkedPair(ctx, 'dispatch'),
+  'typing-linked-pair-trusted': (ctx) => typingLinkedPair(ctx, 'trusted'),
   'typing-outline-open': (ctx) => typingOutlineOpen(ctx, 'dispatch'),
   'typing-outline-open-trusted': (ctx) => typingOutlineOpen(ctx, 'trusted'),
   ...sizedScenarios(),

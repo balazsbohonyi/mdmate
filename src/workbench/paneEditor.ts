@@ -1,3 +1,4 @@
+import type { Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { Follower } from '@/documents/follower'
 import { blankState, createView } from '@/editor/create'
@@ -11,7 +12,7 @@ const QUICK_MS = 40
 /** A line put on top is held until it has been there this many frames in a row, */
 const STILL_FRAMES = 2
 /** and for at most this many frames. */
-const MOVE_FRAMES = 60
+const MOVE_FRAMES = 30
 /** One slice of that parsing: short, so another tab can be chosen meanwhile. */
 const SLICE_MS = 30
 /** A wait this long shows how far the parse is, */
@@ -134,6 +135,8 @@ export class PaneEditor {
    * views that draw the text at other heights.
    */
   scroller(): Scroller {
+    // The text as it is now is the one scrolls are compared with, so the first scroll is not an edit.
+    this.#docAtLastScroll = this.#view?.state.doc
     return {
       read: () => {
         const view = this.#view
@@ -147,8 +150,17 @@ export class PaneEditor {
         this.#putOnTop(line, moved)
       },
       offset: () => this.#view?.scrollDOM.scrollTop ?? 0,
+      edited: () => {
+        const doc = this.#view?.state.doc
+        const changed = doc !== undefined && doc !== this.#docAtLastScroll
+        this.#docAtLastScroll = doc
+        return changed
+      },
     }
   }
+
+  /** The text as it was at the last scroll asked about, to tell a scroll that comes with an edit. */
+  #docAtLastScroll: Text | undefined
 
   /** Counts the moves of the page for a link and the reader's own, so a newer stops an older. */
   #moves = 0
@@ -156,7 +168,8 @@ export class PaneEditor {
   /**
    * Puts a line on top and keeps it there until the page stops moving: lines that were never drawn
    * have only estimated heights, and heights keep changing as they are measured and parsed. It is
-   * done when the line has been where it should be for two frames in a row, or after a long while.
+   * done when the line has been where it should be for two frames in a row, after a long while, or
+   * when the text changes: someone is typing, and pinning the page to a line then costs every key.
    * `moved` hears each offset set, so the scroll events they cause are known for what they are.
    */
   #putOnTop(line: PageTop, moved: (offset: number) => void): void {
@@ -173,10 +186,11 @@ export class PaneEditor {
       return true
     }
     set()
+    const text = view.state.doc
     let still = 0
     let frames = 0
     const again = (): void => {
-      if (this.#view !== view || this.#moves !== move) return
+      if (this.#view !== view || this.#moves !== move || view.state.doc !== text) return
       still = set() ? 0 : still + 1
       if (still < STILL_FRAMES && ++frames < MOVE_FRAMES) requestAnimationFrame(again)
     }

@@ -162,6 +162,20 @@ function outlineMetrics(run: RunData): Record<string, number> {
   }
 }
 
+/** The typing numbers, then what shows the partner was there and received the keys. */
+function pairMetrics(run: RunData): Record<string, number> {
+  const { report } = run
+  return {
+    ...typingMetrics(run),
+    'linked partner present (1 = yes)': v(report, 'linked'),
+    'keys that reached the document': v(report, 'keysTyped'),
+    'characters in the partner afterwards': v(report, 'partnerChars'),
+    'scrolls of the editing page heard by the link': v(report, 'scrollsHeard'),
+    'of them left alone, the top line being the same': v(report, 'scrollsSkipped'),
+    'moves made of the partner': v(report, 'movesMade'),
+  }
+}
+
 function openMetrics({ report }: RunData): Record<string, number> {
   const warm = (name: string) => median(q(report, name).slice(1))
   return {
@@ -486,6 +500,21 @@ const SPECS: Record<string, Spec> = {
     targetMs: 16,
     trusted: true,
     metrics: typingMetrics,
+  },
+  'typing-linked-pair': {
+    claim: 'ISC-1135',
+    page: 'typing-linked-pair',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    metrics: pairMetrics,
+  },
+  'typing-linked-pair-trusted': {
+    claim: 'ISC-1135',
+    page: 'typing-linked-pair-trusted',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    trusted: true,
+    metrics: pairMetrics,
   },
   'typing-outline-open': {
     claim: 'ISC-144',

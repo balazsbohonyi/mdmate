@@ -27,6 +27,8 @@ export interface Scroller {
   apply(line: PageTop, moved: (offset: number) => void): void
   /** The scroll offset now. */
   offset(): number
+  /** True when the text has changed since this was last asked, as a scroll made by typing has. */
+  edited(): boolean
 }
 
 /** How long a scroll made here for the partner is known by its place, and a shown tab is let be. */
@@ -34,6 +36,17 @@ const ECHO_MS = 250
 const SHOWN_MS = 200
 /** Rounding and late measuring move a page by a pixel or two after it was set. */
 const SAME_PX = 3
+/** A scroll that comes with an edit waits this long for typing to pause, so no key pays for it. */
+const TYPING_PAUSE_MS = 150
+const pauses = new Map<TabId, ReturnType<typeof setTimeout>>()
+
+/** What the link did, for the perf scenario: scrolls heard, and moves made for a partner. */
+export const linkStats = { heard: 0, moved: 0, skipped: 0 }
+
+/** The line each tab last sent its partner, so a scroll that left the top line where it was is not sent again. */
+const sent = new Map<TabId, PageTop>()
+/** A top line this much of a line's block away is the same line. */
+const SAME_FRACTION = 0.02
 
 const scrollers = new Map<TabId, Scroller>()
 /** Where each partner that was not shown is to go when it is, and the tab it follows there. */
@@ -60,6 +73,9 @@ export function registerScroller(tabId: TabId, scroller: Scroller): () => void {
 }
 
 function move(tabId: TabId, scroller: Scroller, line: PageTop): void {
+  linkStats.moved++
+  // This tab was put somewhere by its partner, so what it last sent is no longer where the pair is.
+  sent.delete(tabId)
   scroller.apply(line, (offset) => {
     echoes.set(tabId, { offset, until: performance.now() + ECHO_MS })
   })
@@ -80,8 +96,38 @@ export function scrolled(tabId: TabId): void {
   const partner = partnerOf(tabId)
   const scroller = scrollers.get(tabId)
   if (partner === undefined || scroller === undefined || isEcho(tabId, scroller)) return
+  linkStats.heard++
+  // Typing scrolls the page to keep the caret in sight; the partner catches up when it pauses.
+  clearTimeout(pauses.get(tabId))
+  if (scroller.edited()) waitForPause(tabId)
+  else send(tabId)
+}
+
+/** Sends the line when the text has not changed for a pause; each change in the meantime waits again. */
+function waitForPause(tabId: TabId): void {
+  pauses.set(
+    tabId,
+    setTimeout(() => {
+      pauses.delete(tabId)
+      if (scrollers.get(tabId)?.edited() === true) waitForPause(tabId)
+      else send(tabId)
+    }, TYPING_PAUSE_MS),
+  )
+}
+
+/** Puts the partner on the line on top of this tab now, or when the partner is next shown. */
+function send(tabId: TabId): void {
+  const partner = partnerOf(tabId)
+  const scroller = scrollers.get(tabId)
+  if (partner === undefined || scroller === undefined) return
   const line = scroller.read()
   if (line === null) return
+  const before = sent.get(tabId)
+  if (before?.pos === line.pos && Math.abs(before.fraction - line.fraction) < SAME_FRACTION) {
+    linkStats.skipped++
+    return
+  }
+  sent.set(tabId, line)
   const other = scrollers.get(partner)
   if (other === undefined) waiting.set(partner, { line, from: tabId })
   else move(partner, other, line)
@@ -134,7 +180,7 @@ export function openLinkedView(tabId: TabId): void {
 watch(
   workbenchLayout,
   (layout) => {
-    for (const map of [scrollers, waiting, echoes, settling]) {
+    for (const map of [scrollers, waiting, echoes, settling, sent, pauses]) {
       for (const tabId of [...map.keys()])
         if (paneOfTab(layout, tabId) === undefined) map.delete(tabId)
     }
@@ -148,4 +194,8 @@ export function resetLinkedScroll(): void {
   waiting.clear()
   echoes.clear()
   settling.clear()
+  sent.clear()
+  for (const timer of pauses.values()) clearTimeout(timer)
+  pauses.clear()
+  Object.assign(linkStats, { heard: 0, moved: 0, skipped: 0 })
 }
