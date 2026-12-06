@@ -47,6 +47,9 @@ export const headingSource = Facet.define<HeadingSource, HeadingSource | null>({
 /** The height of a row on a page that cannot measure one (a test). */
 export const ROW_FALLBACK = 21
 
+/** The rows the area is at least tall enough for while it shows any heading. */
+const MIN_ROWS = 2
+
 const setOutline = StateEffect.define<Outline>()
 /** Says the setting changed. */
 const refresh = StateEffect.define<null>()
@@ -213,6 +216,10 @@ class StickyStack {
     this.rowHeight = measured.rowHeight
     this.dom.style.setProperty('--sticky-text-left', `${String(measured.textLeft)}px`)
     this.dom.style.right = `${String(measured.right)}px`
+    // With any heading the area is tall enough for two, so it does not grow when a second comes.
+    // Set before the early return below: the row height can change while the rows stay the same.
+    this.dom.style.minHeight =
+      measured.rows.length > 0 ? `${String(MIN_ROWS * measured.rowHeight)}px` : ''
     const wanted = JSON.stringify(measured.rows)
     if (wanted === this.drawn) return
     this.drawn = wanted
@@ -249,7 +256,8 @@ const margins = EditorView.scrollMargins.of((view) => {
   const { doc, selection } = view.state
   const line = doc.lineAt(selection.main.head)
   const depth = depthAt(view.state.field(outlineField), line.from, line.to)
-  return depth === 0 ? null : { top: depth * plugin.rowHeight }
+  // Room for what is drawn: as many rows as there are headings, and never fewer than the minimum.
+  return depth === 0 ? null : { top: Math.max(depth, MIN_ROWS) * plugin.rowHeight }
 })
 
 const theme = EditorView.baseTheme({
@@ -260,6 +268,8 @@ const theme = EditorView.baseTheme({
     // Above the text and the gutter (CodeMirror puts the gutter at 200).
     zIndex: '210',
     overflow: 'hidden',
+    // The minimum height is the rows', with the line under them on top of that.
+    boxSizing: 'content-box',
     backgroundColor: 'var(--sticky-background)',
     fontFamily: `var(--doc-font-code, ${BUILT_IN_CODE_FAMILY})`,
     fontSize: 'calc(var(--doc-code-ratio, calc(14 / 16)) * var(--doc-size, 16px))',
@@ -272,7 +282,8 @@ const theme = EditorView.baseTheme({
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     paddingLeft: 'var(--sticky-text-left, 0px)',
-    color: 'var(--foreground)',
+    // The colour of a heading in the document (a theme or Settings colour for it reaches both).
+    color: 'var(--syntax-heading)',
     cursor: 'pointer',
   },
   '.cm-md-sticky-row:hover': { backgroundColor: 'var(--accent)' },
