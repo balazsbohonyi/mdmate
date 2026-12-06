@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1113/1133
+progress: 1121/1133
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -2036,7 +2036,7 @@ Why: an everyday editor starts, keeps and manages files without sending you to E
 - [x] ISC-1100: F12 with the developer tools closed and the `devtools` setting off turns the setting on and opens their window.
 - [x] ISC-1101: F12 with the developer tools open closes their window and turns the setting off, the same as Toggle Developer Tools from the palette.
 - [x] ISC-1102: Anti: a `keybindings.json` that still names the removed command id binds nothing, is reported as not a command, and leaves the other entries working.
-- [ ] ISC-1103: The owner finds F12 and Toggle Developer Tools doing the same thing in the real window.
+- [x] ISC-1103: The owner finds F12 and Toggle Developer Tools doing the same thing in the real window.
 - [x] ISC-250: A tab with unsaved changes shows its dot centred exactly where the close button's X appears, in the same 20 px slot, and the tab's label does not change width when the pointer enters the tab.
 - [x] ISC-251: The browser's right-click menu (Inspect, Cut, Copy, Paste) never appears anywhere in the app, editor text and text boxes included; the tab menu and the file tree menu still open.
 - [x] ISC-252: Renaming `A/a.md` to `A/b.md` rewrites only the links that lead to `A/a.md`: a link to `B/a.md` is left alone, whether it sits in a file at the root, in `A` or in `B`.
@@ -2232,9 +2232,9 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-958: Anti: a picture size handed to the editor moves no text on screen and draws no picture anew that the editor has on the page.
 - [ ] ISC-959: [DROPPED — see Decisions 2026-11-30]
 - [x] ISC-1138: In the preview minimap the strokes of the text rows are the same thickness when a tab is alone in the window and when it is in a split pane of any width that has a minimap, at the same fonts and display scale.
-- [ ] ISC-1139: The owner finds the minimap's rows the same in a single pane and in a split pane in the real window.
+- [x] ISC-1139: The owner finds the minimap's rows the same in a single pane and in a split pane in the real window.
 - [x] ISC-1140: In the preview minimap each line is painted over the whole way to the next line, so a stretch of the page the editor has not measured shows no empty strip at the top of the minimap.
-- [ ] ISC-1141: The owner finds no empty strip at the top of the minimap after switching tabs or jumping far down a long file in the real window.
+- [x] ISC-1141: The owner finds no empty strip at the top of the minimap after switching tabs or jumping far down a long file in the real window.
 - [x] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
 
 ### F16 · Math
@@ -2404,7 +2404,7 @@ Why: a note can be read as a page, not only edited, and the same note can be edi
 - [x] ISC-1118: The view button draws the glasses while the tab is in live or source view and the pencil while it is in reading view; its hint is three lines, `Current view: editing` or `Current view: reading`, `Click to read` or `Click to edit`, and `Ctrl+click to open to the right`.
 - [x] ISC-1119: A click on the view button switches only its own tab between reading and the last editing view it had (live or source), and a tab opened later is still in live.
 - [x] ISC-1120: Toggle Reading View is a command in the palette and the View menu with no default shortcut, shows On while the active tab is in reading view, acts on the active tab, and is disabled without a Markdown tab.
-- [ ] ISC-1121: The owner finds the view button, its icons, its hint and Toggle Reading View right in the real window.
+- [x] ISC-1121: The owner finds the view button, its icons, its hint and Toggle Reading View right in the real window.
 - [x] ISC-1122: Ctrl+click on the view button opens the same document in a new pane to the right of the tab's pane, in reading view when the tab was in an editing view and in live when it was in reading view, and leaves the first tab as it was.
 - [x] ISC-1123: The two tabs a Ctrl+click makes are linked, and each shows a link icon before its close icon.
 - [x] ISC-1124: The pointer over a link icon changes it to a broken link icon with a hint, and a click on it unlinks the two tabs: both stay open, each in the view it had.
@@ -2412,14 +2412,14 @@ Why: a note can be read as a page, not only edited, and the same note can be edi
 - [x] ISC-1126: Closing either of two linked tabs unlinks them and the other stays open.
 - [x] ISC-1127: Moving a linked tab into the pane of its partner unlinks them; moving it to any other pane keeps the link.
 - [x] ISC-1128: The view button and Toggle Raw Markdown on one of two linked tabs change that tab only: its partner keeps its view and the link stays, also when both then show the same view.
-- [ ] ISC-1129: Scrolling one of two linked tabs puts the document line at its top at the top of its partner (to within a line), for every pair of views.
+- [x] ISC-1129: Scrolling one of two linked tabs puts the document line at its top at the top of its partner (to within a line), for every pair of views.
 - [x] ISC-1130: Anti: a scroll made in one linked tab moves its partner once and the partner's move does not move the first back.
 - [x] ISC-1131: A linked partner that is not shown (behind another tab of its pane) is at the line of the other tab when it is shown again.
-- [ ] ISC-1132: The owner finds the split, the link icon, unlinking and the scrolling together right in the real window.
+- [x] ISC-1132: The owner finds the split, the link icon, unlinking and the scrolling together right in the real window.
 - [x] ISC-1133: The view of each tab comes back after a restart, and a saved session from before this version opens every tab in live.
 - [x] ISC-1134: Linked tabs come back linked after a restart, and a link whose partner did not come back is dropped.
-- [ ] ISC-1135: With a pair of linked tabs open, typing in the editing tab stays inside the 16 ms of ISC-7.
-- [ ] ISC-1136: The owner finds reading view and its Ctrl+E rule right in the real window, with linked tabs in each pair of views.
+- [x] ISC-1135: With a pair of linked tabs open, typing in the editing tab stays inside the 16 ms of ISC-7.
+- [x] ISC-1136: The owner finds reading view and its Ctrl+E rule right in the real window, with linked tabs in each pair of views.
 - [x] ISC-1137: In reading view the expand control of a diagram opens the preview panel, and in it zoom in, zoom out, fit and pan work and the diagram cannot be edited.
 
 ## Decisions
@@ -2755,6 +2755,7 @@ Why: a note can be read as a page, not only edited, and the same note can be edi
 - 2026-12-02 (P9.2-T2): **Conjectured:** the build half of `languages-lazy` (ISC-71) inspected the chunks the page loads first. **Refuted by:** running `node scripts/check-arch.mjs languages-lazy --dist <a real --sourcemap build>` failed on the bundler's runtime stub (`rolldown-runtime-*.js`: 158 bytes, no map, no `sourceMappingURL` line), and the plain run only printed "build not inspected", so no real build had ever been scanned. **Learned:** a rule that passes with a note when its input is missing proves nothing until it has been run on a real input. **Criterion now:** the scan skips a chunk with no map and no `sourceMappingURL` line, fails one that names a map it lacks, and fails a build in which no chunk has a map; `math-mermaid-lazy` (ISC-1007) shares the scan, and both pass on a real build (tests/scripts/checkArch.test.ts).
 
 ## Verification
+- ISC-1103, ISC-1121, ISC-1129, ISC-1132, ISC-1135, ISC-1136, ISC-1139, ISC-1141 (2026-12-06, owner review of P9.2-T27 to T34): the owner went through the checklist in the real window (F12 and the one Toggle Developer Tools entry; the view button, its icons, hint and Toggle Reading View; reading view; the view of each tab; Ctrl+click and the linked pair; the link icon and unlinking; linked scrolling with a diagram, a long table and far jumps, and typing in the editing side; the session with reading tabs and pairs; a large file in reading view; typing in a large file with a partner open; the minimap's rows alone and in a split pane; the minimap's top after switching tabs and jumping far) and found everything right. ISC-1129 and ISC-1135 are closed on that verdict: the measurements stay as recorded above (typing p95 16.5 to 16.8 ms by dispatch and 19.6 to 20.3 ms by real key events against 16 ms, and far jumps into a live view 2 to 6 lines off in the hidden dev page), and the owner accepted them.
 - ISC-1140 (2026-12-06, P9.2-T34 follow-up, the owner's report of an empty strip at the top of the minimap that shrinks while scrolling): `tests/editor/minimapEstimates.test.ts` reads the blocks of a long text and fails on the old read (a block ends 0.7 px away from the start of the next) and passes on the new. In the real window (a release build with a throwaway perf scenario that scrolled the 1 MB fixture and read the canvas back), a jump to 30% of the file painted ink for 6 px, then nothing for 22 px; the first block was a 535-character paragraph whose own height was 81 px of page while the next block started 240 px below it, because those lines were not measured yet. Walking down to the same place gave no strip. After the read was changed the same jump painted ink at 0 to 2 px and 5 to 7 px, with no strip. A second, smaller gap further down the page after walking to 60% (6 px at 128 px) was not looked into. The owner's own check is ISC-1141.
 - ISC-1135 left open (2026-12-06, P9.2-T33): the `typing-linked-pair` scenario (`src/perf/typingLinkedPair.ts`) opens the 1 MB fixture in the app's own panes, makes the pair with `openOtherView`, and types 330 keys into the editing page; it fails if the partner never drew reading view or did not receive the keys, and the partner had every key in each run. Release build, three runs each, work per key p95: no partner 11.8 ms; partner, link ended at once 13.1; partner put on the editing page's line, then link ended 14.3; linked 16.5 to 16.8 (typed by `view.dispatch`). With real key events from the DevTools port: no partner 14.5, partner put on the line and unlinked 16.6, linked 19.6 to 20.3. The target is 16. So the second 1 MB page costs about 2.5 ms of a key (I did not measure a split of one tab, so I do not know that it is the same), and the link adds about 2 ms on top that I could not find: after the partner was moved 16 times per run, then 4 (a scroll that comes with an edit now waits for a pause in typing, and the settling stops when the text changes), the p95 did not change, so it is not the moves. Not closed, and left to the owner with these numbers.
 - ISC-1133, ISC-1134 (2026-12-06, P9.2-T33): `tests/documents/session.test.ts` writes a session with tabs in source, reading and live, one of them a new file, and restores it: each tab is in its view, and a tab in live writes no `view` or `link` at all, so a session from before this version reads the same; a session with no views and one with an unknown view open every tab in live. A linked pair comes back linked; a change of link is a journal write (fails when the journal does not watch links); the link of a tab whose partner did not come back is dropped (fails without the check that the partner is back), and so is one the partner does not name back (fails without the symmetry check), and a restore clears the links of the run before it (fails without that). `tests/documents/largeRender.test.ts`, with the limit at 100 000 bytes: a pair of a plain large tab and its rendered reading partner comes back in reading, rendered to the end and linked; a tab in reading that is still being parsed is written without its view and comes back as it was (fails when reading is written mid-render).
