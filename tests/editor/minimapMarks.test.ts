@@ -136,6 +136,18 @@ describe('the marks on the minimap', () => {
     ])
   })
 
+  it('paints the text of a source tab below full strength, and a match at full strength (P9.2-T38, ISC-1149)', async () => {
+    const view = await open(text)
+    await find(view, 'foo')
+    const letters = painted.filter((block) => block.color === 'var(--foreground)')
+    expect(letters.length).toBeGreaterThan(0)
+    for (const block of letters) {
+      expect(block.alpha).toBeLessThan(1)
+      expect(block.alpha).toBeGreaterThan(0.3)
+    }
+    expect(marks(FOUND)).toHaveLength(3)
+  })
+
   it('draws a match over the text, the height of its row (ISC-935)', async () => {
     const view = await open(text)
     await find(view, 'foo')

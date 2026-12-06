@@ -34,9 +34,16 @@ interface Block {
 }
 
 let painted: Block[] = []
-let pictures: { width: number; height: number; x: number; y: number }[] = []
+let pictures: { width: number; height: number; x: number; y: number; alpha: number }[] = []
 /** The shapes filled: the color, the path text, where its square sits and how many pixels a side. */
-let shapes: { color: string; path: string; x: number; y: number; size: number }[] = []
+let shapes: {
+  color: string
+  path: string
+  x: number
+  y: number
+  size: number
+  alpha: number
+}[] = []
 /** Every address the minimap asked to load. */
 let asked: string[] = []
 let loads = true
@@ -103,6 +110,7 @@ beforeEach(() => {
         x: this.tx,
         y: this.ty,
         size: this.unit * 24,
+        alpha: this.globalAlpha,
       })
     },
     clearRect: () => {
@@ -113,8 +121,8 @@ beforeEach(() => {
     fillRect(x: number, y: number, width: number, height: number) {
       painted.push({ color: this.fillStyle, alpha: this.globalAlpha, x, y, width, height })
     },
-    drawImage: (_image: unknown, x: number, y: number, width: number, height: number) => {
-      pictures.push({ x, y, width, height })
+    drawImage(_image: unknown, x: number, y: number, width: number, height: number) {
+      pictures.push({ x, y, width, height, alpha: this.globalAlpha })
     },
   }
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
@@ -935,5 +943,64 @@ describe('the pictures of an HTML block in the preview minimap (polish after the
     await wait()
     expect(pictures).toEqual([])
     expect(color('muted')).toHaveLength(1)
+  })
+})
+
+describe('the minimap is quiet (P9.2-T38, ISC-1149)', () => {
+  it('paints the text, headings, code, rules and tables below full strength, all alike', async () => {
+    await open([
+      'first',
+      '',
+      '## Title',
+      '',
+      'body',
+      '',
+      '```',
+      'code',
+      '```',
+      '',
+      '---',
+      '',
+      '| a | b |',
+      '|---|---|',
+      '| c | d |',
+      '',
+      ...filler,
+    ])
+    const seen = new Set<number>()
+    for (const token of ['foreground', 'syntax-heading', 'syntax-code-background', 'border']) {
+      const alphas = new Set(color(token).map((block) => block.alpha))
+      expect(alphas.size, token).toBe(1)
+      const [alpha] = [...alphas]
+      expect(alpha, token).toBeLessThan(1)
+      expect(alpha, token).toBeGreaterThan(0.3)
+      seen.add(alpha ?? 1)
+    }
+    // One strength for all of it, so the page reads as one soft shape.
+    expect(seen.size).toBe(1)
+  })
+
+  it('mutes a picture, and the logo of a diagram, as well', async () => {
+    await open(['first', '', '![a](a.png)', '', ...filler])
+    expect(pictures).toHaveLength(1)
+    expect(pictures[0]?.alpha).toBeLessThan(1)
+    await open(['first', '', '```mermaid', 'flowchart LR', '  A --> B', '```', '', ...filler])
+    expect(shapes).toHaveLength(1)
+    expect(shapes[0]?.alpha).toBeLessThan(1)
+  })
+
+  it('keeps a find match and the selection at full strength, and their faint band at its own', async () => {
+    const view = await open(['first', '', 'foo bar foo', '', ...filler])
+    view.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: 'foo', literal: true })) })
+    await wait()
+    const solid = color('find-match-active').filter((block) => block.alpha === 1)
+    expect(solid.length).toBeGreaterThan(0)
+    const band = color('find-match-active').filter((block) => block.alpha < 1)
+    expect(band.length).toBeGreaterThan(0)
+    // The band is the faint one of the two: the muting does not touch it.
+    expect(band[0]?.alpha).toBeLessThan(0.5)
+    view.dispatch({ selection: { anchor: 0, head: 5 } })
+    await wait()
+    expect(color('selection').some((block) => block.alpha === 1)).toBe(true)
   })
 })

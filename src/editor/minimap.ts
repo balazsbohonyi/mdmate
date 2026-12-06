@@ -54,6 +54,13 @@ const GAP_MAX = 500
 /** How strongly a row with a mark is tinted across its width. */
 const BAND = 0.35
 
+/**
+ * How strongly the page itself is drawn: its text, headings, code, rules, pictures and logos. The
+ * minimap is there to show where you are and what is where, so it stays a soft shape beside the
+ * text; the marks that say where something is (a match, the selection) are not part of it.
+ */
+const MARK_ALPHA = 0.6
+
 /** The shapes the minimap has made from an SVG path, so a path is parsed once and not on every paint. */
 const shapes = new Map<string, Path2D>()
 
@@ -69,6 +76,9 @@ function shapeOf(path: string): Path2D {
 /** The theme tokens of the marks: the editor's own for a selection and for a match. */
 const SELECTION = 'selection'
 const FOUND = 'find-match-active'
+
+/** Is this token the page's own, so it is drawn quietly, and not a mark that has to stand out. */
+const isPage = (token: string): boolean => token !== SELECTION && token !== FOUND
 
 const selects = (state: EditorState): boolean => state.selection.ranges.some((r) => !r.empty)
 
@@ -436,7 +446,10 @@ class Minimap {
         context.fillStyle = wanted
         color = wanted
       }
+      // A tint sets its own strength before it paints, and its token is never the page's.
+      if (isPage(token)) context.globalAlpha = MARK_ALPHA
       context.fillRect(x, y, width, height)
+      if (isPage(token)) context.globalAlpha = 1
     }
     const spans = spansUnder(tree, layout.rows)
     let next = 0
@@ -540,7 +553,9 @@ class Minimap {
         context.fillStyle = wanted
         color = wanted
       }
+      if (isPage(token)) context.globalAlpha = MARK_ALPHA
       context.fillRect(x, y, width, height)
+      if (isPage(token)) context.globalAlpha = 1
     }
     const selected = finder(state.selection.ranges.filter((range) => !range.empty))
     const hits = finder(searchHitsOf(state))
@@ -567,13 +582,16 @@ class Minimap {
           context.globalAlpha = 1
         },
         picture: (image, x, y, width, height) => {
+          context.globalAlpha = MARK_ALPHA
           context.drawImage(image, x, y, width, height)
+          context.globalAlpha = 1
         },
         shape: (token, path, view, x, y, size) => {
           const wanted = this.inkOf(token)
           if (wanted === '') return
           context.save()
           context.fillStyle = wanted
+          context.globalAlpha = MARK_ALPHA
           context.translate(x, y)
           context.scale(size / view, size / view)
           context.fill(shapeOf(path))
