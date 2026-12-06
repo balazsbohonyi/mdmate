@@ -87,35 +87,48 @@ function grab(): {
 }
 
 describe('the pane handle can be grabbed over a wider strip than it draws (P9.2-T40, ISC-1153)', () => {
-  it('has a box at least 12 pixels across, in a row split and in a column split', () => {
+  it('has a box wider than the old 11 pixels in a column split and than the old 9 in a row split', () => {
     const size = grab()
     expect(size.box).toBeGreaterThanOrEqual(12)
-    expect(size.boxColumn).toBe(size.box)
+    expect(size.boxColumn).toBeGreaterThanOrEqual(12)
   })
 
-  it('reaches only a few pixels into the pane before it, where a scrollbar sits, and further into the one after', () => {
+  it('reaches only a few pixels into the pane before it, where a scrollbar can sit, and further into the one after', () => {
     const size = grab()
     expect(size.before).toBeLessThanOrEqual(4)
     expect(size.after).toBeGreaterThan(size.before)
+    expect(size.beforeColumn).toBeLessThanOrEqual(6)
     expect(size.marginBefore).toBe(size.before)
     expect(size.marginAfter).toBe(size.after)
-    expect(size.beforeColumn).toBe(size.before)
-    expect(size.afterColumn).toBe(size.after)
+    expect(size.marginBeforeColumn).toBe(size.beforeColumn)
+    expect(size.marginAfterColumn).toBe(size.afterColumn)
   })
 
-  it('is one pixel in the layout and one drawn in a column split too', () => {
+  it('stays off the tab strip of the pane under a column split, which starts 7.5 px below the line', () => {
+    expect(grab().afterColumn).toBeLessThanOrEqual(7)
+  })
+
+  it('is one pixel in the layout and one drawn, in a row split and in a column split', () => {
     const size = grab()
-    expect(size.boxColumn - size.beforeColumn - size.afterColumn, 'drawn').toBe(1)
-    expect(size.boxColumn - size.marginBeforeColumn - size.marginAfterColumn, 'laid out').toBe(1)
+    expect(size.box - size.before - size.after, 'drawn').toBe(1)
+    expect(size.box - size.marginBefore - size.marginAfter, 'laid out').toBe(1)
+    expect(size.boxColumn - size.beforeColumn - size.afterColumn, 'drawn in a column').toBe(1)
+    expect(
+      size.boxColumn - size.marginBeforeColumn - size.marginAfterColumn,
+      'laid out in a column',
+    ).toBe(1)
   })
 
   it('is over the panes next to it, so what is in them does not take the press', () => {
     expect(classes).toContain('z-10')
   })
 
-  it('has the pointer area of the splitter be exactly that box, with no margin of its own beside the grab on a fine pointer', () => {
+  it('has the pointer area of the splitter be exactly that box on a fine pointer, and no wider strip than before on a touch one', () => {
     const margins = /:hit-area-margins="([^"]*)"/.exec(view)?.[1] ?? ''
-    expect(margins.replaceAll(/\s+/g, '')).toMatch(/^\{coarse:\d+,fine:0\}$/)
+    const found = /^\{coarse:(\d+),fine:0\}$/.exec(margins.replaceAll(/\s+/g, ''))
+    expect(found).not.toBeNull()
+    // The old strip on a touch pointer was the line and 15 px a side.
+    expect(grab().box + 2 * Number(found?.[1])).toBeLessThanOrEqual(31)
   })
 
   it('shows the line and the band when the pointer is anywhere in the grab strip, not only over the line', () => {
@@ -127,7 +140,7 @@ describe('the pane handle can be grabbed over a wider strip than it draws (P9.2-
     const size = grab()
     expect(classes).toContain(`before:left-[${String(size.before + 0.5)}px]`)
     expect(classes).toContain(
-      `data-[orientation=vertical]:before:top-[${String(size.before + 0.5)}px]`,
+      `data-[orientation=vertical]:before:top-[${String(size.beforeColumn + 0.5)}px]`,
     )
   })
 })
