@@ -46,6 +46,7 @@ import {
   tabsOfDocument,
   workbenchLayout,
 } from '@/workbench/store'
+import { clearLinks, linksVersion, linkTabs, partnerOf } from '@/workbench/tabLinks'
 import { docIdOf, type TabRecord } from '@/workbench/tabs'
 import type { Caret, Document } from './document'
 import { patchDocMeta } from './meta'
@@ -105,6 +106,13 @@ interface SnapshotTab {
    * seen to the end. A render under way is left out, so one the app dies in is not begun again.
    */
   readonly rendered?: true
+  /**
+   * For a Markdown file's tab, and a new file's, that is in raw source or in reading view; left out
+   * for live preview, so a session from before views opens every tab in live (P9.2-T33).
+   */
+  readonly view?: 'source' | 'reading'
+  /** The id of the tab this one is linked to, written on both of the pair. */
+  readonly link?: TabId
 }
 
 /** Unsaved text, with the disk hash it was typed on top of. */
@@ -183,10 +191,23 @@ export function buildSnapshot(): string {
     const caret = doc.caretOf(id)
     const rendered =
       record?.kind === 'markdown' && record.rendered === true && record.parsing !== true
+    // Reading is only written where it can be drawn: not for a file above the size limit whose
+    // render is not done, which would come back as read-only plain source.
+    const view =
+      record?.kind === 'markdown' && record.view !== undefined
+        ? record.view === 'reading' && doc.renderable && !rendered
+          ? undefined
+          : record.view
+        : undefined
+    const partner = partnerOf(id)
+    const extras = {
+      ...(view === undefined ? {} : { view }),
+      ...(partner === undefined ? {} : { link: partner }),
+    }
     tabs.push(
       doc.untitledNumber === null
-        ? { id, path: doc.path, caret, ...(rendered ? { rendered } : {}) }
-        : { id, path: '', caret, kind: 'untitled', untitled: doc.untitledNumber },
+        ? { id, path: doc.path, caret, ...(rendered ? { rendered } : {}), ...extras }
+        : { id, path: '', caret, kind: 'untitled', untitled: doc.untitledNumber, ...extras },
     )
   }
   const buffers = allDocuments()
@@ -238,6 +259,7 @@ let stopLayoutWatch: (() => void) | undefined
 let stopTreeWatch: (() => void) | undefined
 let stopSidebarWatch: (() => void) | undefined
 let stopRecordsWatch: (() => void) | undefined
+let stopLinksWatch: (() => void) | undefined
 let stopShapeWatch: (() => void) | undefined
 let stopWindowEvents: (() => void) | undefined
 
@@ -366,6 +388,7 @@ export async function startJournal(options: JournalOptions = {}): Promise<void> 
   stopTreeWatch = watch(expandedPlaces, touch)
   stopSidebarWatch = watch([sidebarWidth, sidebarVisible, sidebarPanel, panelRect], touch)
   stopRecordsWatch = watch(tabRecordsVersion, touch)
+  stopLinksWatch = watch(linksVersion, touch)
   stopShapeWatch = watch(windowShape, touch)
   try {
     stopWindowEvents = await watchWindowShape()
@@ -404,6 +427,8 @@ export function stopJournal(): void {
   stopSidebarWatch = undefined
   stopRecordsWatch?.()
   stopRecordsWatch = undefined
+  stopLinksWatch?.()
+  stopLinksWatch = undefined
   stopShapeWatch?.()
   stopShapeWatch = undefined
   stopWindowEvents?.()
@@ -483,6 +508,14 @@ function readCaret(value: unknown): Caret | null {
 }
 
 /** Reads a snapshot written by an earlier run. The file is untrusted until it passes. */
+/** The view and the link a file's or a new file's tab was written with, if they are well formed. */
+function readViewAndLink(tab: Record<string, unknown>): Pick<SnapshotTab, 'view' | 'link'> {
+  return {
+    ...(tab.view === 'source' || tab.view === 'reading' ? { view: tab.view } : {}),
+    ...(typeof tab.link === 'string' ? { link: tab.link } : {}),
+  }
+}
+
 function readSnapshot(text: string): Snapshot | null {
   let value: unknown
   try {
@@ -500,7 +533,14 @@ function readSnapshot(text: string): Snapshot | null {
     } else if (tab.kind === 'untitled') {
       const number = readNumber(tab.untitled)
       if (number !== null)
-        tabs.push({ id: tab.id, path: '', caret, kind: 'untitled', untitled: number })
+        tabs.push({
+          id: tab.id,
+          path: '',
+          caret,
+          kind: 'untitled',
+          untitled: number,
+          ...readViewAndLink(tab),
+        })
     } else if (tab.kind === 'settings') {
       tabs.push({
         id: tab.id,
@@ -511,7 +551,7 @@ function readSnapshot(text: string): Snapshot | null {
       })
     } else if (tab.kind === undefined) {
       const rendered = tab.rendered === true ? ({ rendered: true } as const) : {}
-      tabs.push({ id: tab.id, path: tab.path, caret, ...rendered })
+      tabs.push({ id: tab.id, path: tab.path, caret, ...rendered, ...readViewAndLink(tab) })
     }
     // Any other kind was written by a version that knows more than this one. Its path is not a file
     // to open, so the tab is left out; the layout loop below then closes its place (ISC-387).
@@ -777,7 +817,13 @@ function restoreTabs(
     }
     if (tab.kind === 'untitled') {
       const doc = tab.untitled === undefined ? undefined : untitledDocs.get(tab.untitled)
-      if (doc !== undefined) records.set(tab.id, { kind: doc.kind, docId: doc.id })
+      if (doc !== undefined) {
+        records.set(tab.id, {
+          kind: doc.kind,
+          docId: doc.id,
+          ...(doc.kind === 'markdown' && tab.view !== undefined ? { view: tab.view } : {}),
+        })
+      }
       continue
     }
     if (tab.kind === 'settings') {
@@ -789,11 +835,19 @@ function restoreTabs(
     const entry = opened.get(tab.path)
     if (entry === undefined) continue // said above
     // A file that has shrunk below the limit meanwhile is an ordinary tab again.
+    const rendered = tab.rendered === true && entry.doc.renderable
+    // Reading needs the render of a file above the size limit; without it the tab opens live.
+    const view =
+      entry.doc.kind === 'markdown' &&
+      tab.view !== undefined &&
+      !(tab.view === 'reading' && entry.doc.renderable && !rendered)
+        ? { view: tab.view }
+        : {}
     records.set(
       tab.id,
-      tab.rendered === true && entry.doc.renderable
-        ? { kind: 'markdown', docId: entry.doc.id, rendered: true }
-        : { kind: entry.doc.kind, docId: entry.doc.id },
+      rendered
+        ? { kind: 'markdown', docId: entry.doc.id, rendered: true, ...view }
+        : { kind: entry.doc.kind, docId: entry.doc.id, ...view },
     )
   }
 
@@ -814,6 +868,19 @@ function restoreTabs(
     const kept = new Set(allTabs(layout))
     for (const id of [...records.keys()]) if (!kept.has(id)) records.delete(id)
     restoreWorkbench(layout, records)
+    clearLinks()
+    // A pair is back only when both tabs are, each naming the other.
+    for (const tab of snapshot.tabs) {
+      const partner = tab.link === undefined ? undefined : byId.get(tab.link)
+      if (
+        tab.link !== undefined &&
+        partner?.link === tab.id &&
+        records.has(tab.id) &&
+        records.has(tab.link)
+      ) {
+        linkTabs(tab.id, tab.link)
+      }
+    }
     for (const [id, record] of records) {
       const docId = docIdOf(record)
       if (docId !== undefined) {

@@ -1,4 +1,4 @@
-import { reactive, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { openTabToTheRight, selectTab, tabRecord, tabView, workbenchLayout } from './store'
 import { focusActiveEditor } from './focus'
 import { paneOfTab, type TabId } from './splitTree'
@@ -11,6 +11,9 @@ import { showTabView } from './viewMode'
  * one partner. The pair is not saved by the layout; the session writes it (P9.2-T33).
  */
 const partners = reactive(new Map<TabId, TabId>())
+
+/** Counts every link made and ended, for the session journal. */
+export const linksVersion = ref(0)
 
 /** The tab linked to this one, if any. Reads reactive state. */
 export function partnerOf(tabId: TabId): TabId | undefined {
@@ -33,8 +36,17 @@ export const LINK_HINT = ['Linked: scrolls together with its partner', 'Click to
 /** Unlinks a tab and its partner. Both stay open and keep their views. */
 export function unlinkTab(tabId: TabId): void {
   const partner = partners.get(tabId)
+  if (partner === undefined) return
   partners.delete(tabId)
-  if (partner !== undefined) partners.delete(partner)
+  partners.delete(partner)
+  linksVersion.value++
+}
+
+/** Ends every link, as a restored workbench starts over. */
+export function clearLinks(): void {
+  if (partners.size === 0) return
+  partners.clear()
+  linksVersion.value++
 }
 
 /** Links two tabs, each leaving the partner it had. */
@@ -44,6 +56,7 @@ export function linkTabs(a: TabId, b: TabId): void {
   unlinkTab(b)
   partners.set(a, b)
   partners.set(b, a)
+  linksVersion.value++
 }
 
 /**

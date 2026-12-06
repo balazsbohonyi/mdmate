@@ -463,6 +463,34 @@ describe('ISC-884: a restart with a rendered tab above the limit', () => {
   })
 })
 
+describe('ISC-1133, ISC-1134: reading view of a tab above the limit, and a restart', () => {
+  it('comes back in reading view, rendered to the end, and its link comes back too', async () => {
+    const tab = await openLarge()
+    const opened = openOtherView(tab)
+    if (opened === undefined) throw new Error('nothing opened')
+    await until(() => rendered(viewOf(1)) && isReading(viewOf(1).state))
+    await flushSession()
+    await restart()
+    expect(tabView(opened)).toBe('reading')
+    expect(isTabRendered(opened)).toBe(true)
+    expect(partnerOf(tab)).toBe(opened)
+    await until(() => rendered(viewOf(1)) && isReading(viewOf(1).state))
+    expect(partial).toBe(0)
+  })
+
+  it('writes no reading view while the render is still being parsed, so the tab comes back as it was', async () => {
+    const tab = await openLarge({ '/n/large.md': HUGE })
+    showTabView(tab, 'reading')
+    await until(() => followerOfTab(tab)?.state.facet(language) != null)
+    await flushSession()
+    const saved = onDisk().tabs.find((entry) => entry.id === tab) as { view?: unknown } | undefined
+    expect(saved?.view).toBeUndefined()
+    await restart()
+    expect(tabView(tab)).toBe('live')
+    await until(() => plain(viewOf()))
+  })
+})
+
 describe('ISC-885: a cancelled render', () => {
   it('comes back as plain source', async () => {
     const tab = await openLarge({ '/n/large.md': HUGE })
