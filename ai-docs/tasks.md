@@ -246,7 +246,7 @@ Reading view and developer tools (owner request, 2026-12-05; plan: [T27 to T33](
 - [x] P9.2-T37: Sticky headings in the heading colour and at least two rows tall (owner request, after T36) — closes ISC-1146 and ISC-1147; ISC-1148 is the owner's
 - [x] P9.2-T38: A quieter minimap: its marks drawn at a lower alpha (owner request, after T37) — closes ISC-1149; ISC-1150 is the owner's
 - [x] P9.2-T39: Ctrl+R toggles the reading view (owner request, after T38) — closes ISC-1151; ISC-1152 is the owner's
-- [ ] P9.2-T40: A wider grab area for the line between split panes (owner request, after T39) — closes ISC-1153; ISC-1154 is the owner's
+- [x] P9.2-T40: A wider grab area for the line between split panes (owner request, after T39) — closes ISC-1153; ISC-1154 is the owner's
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 
