@@ -212,6 +212,25 @@ function picturesOf(nodes: readonly HtmlNode[]): HtmlPicture[] {
   )
 }
 
+/**
+ * Each block as tall as the way to the next one. Where the editor has not measured the lines, a
+ * line's height is an estimate that need not end at the next line's top (a long paragraph's own
+ * height can be far less than the room the stretch gives it), and the page is painted by spreading
+ * a line's rows over its height, so the difference was an empty strip that went as the lines were
+ * measured. Measured lines meet, and are left as they are.
+ */
+function reachingTheNext(blocks: readonly BlockInfo[]): BlockInfo[] {
+  return blocks.map((block, at) => {
+    const next = blocks[at + 1]
+    const height = next === undefined ? block.height : next.top - block.top
+    if (Math.abs(height - block.height) < 0.01) return block
+    return Object.create(block, {
+      height: { value: height, enumerable: true },
+      bottom: { value: block.top + height, enumerable: true },
+    }) as BlockInfo
+  })
+}
+
 /** What the canvas of `across` by `down` CSS pixels shows. Reads layout: for a measure's read. */
 export function readPage(view: EditorView, across: number, down: number): PageRead {
   const doc = view.state.doc
@@ -239,7 +258,7 @@ export function readPage(view: EditorView, across: number, down: number): PageRe
     column: view.contentDOM.clientWidth,
     charWidth: Math.max(1, view.defaultCharacterWidth),
     lineHeight: Math.max(1, view.defaultLineHeight),
-    blocks,
+    blocks: reachingTheNext(blocks),
     frames: htmlFrames(view),
   }
 }
