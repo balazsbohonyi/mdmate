@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T33`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T40`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -306,6 +306,80 @@
 **Tests:** `tests/editor/minimapPreview.test.ts` paints one text with two reads (scale 0.119 and 0.15) and a recording brush; the heights are equal. It fails on the old code (1 and 2).
 
 **Done when:** `pnpm check` and `pnpm test:web` are green; ISC-1138 closes on the test, ISC-1139 is the owner's.
+
+## P9.2-T35: The Find bar keeps its columns in a reading pane
+
+**Why:** in a split pane the Find button is far wider than it should be and the input is short (owner screenshot, 2026-12-06: the right pane, a reading tab).
+
+**The cause (read from the code):** `FindBar.vue` is a grid `grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_auto]`. The replace chevron has `v-if="!reading"`, so in a reading tab the first item is gone and every item moves one column left: the switches take the first column, the input an `auto` column, and the Find button the `1fr` column. An editing tab has the chevron, which is why the left pane is right.
+
+**The change:** the bar's items sit in fixed columns whether or not the chevron is drawn (an explicit `col-start-2` on the switches group, or an empty placeholder in column 1). The replace row and the problem lines already use `col-start-3` and stay.
+
+**Tests:** `tests/workbench/findBar.test.ts`: a reading tab and an editing tab give the switches, input, Find, Find Prev and Close the same column starts. It fails on the old code. jsdom has no layout, so it checks the placement classes; the real window checks the pixels.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green and a reading pane and an editing pane in a split show the same bar in the real window. ISC-1142 closes on the test; ISC-1143 is the owner's.
+
+## P9.2-T36: A more noticeable Reading button
+
+**Why:** the button is easy to miss (owner).
+
+**The change**, in `src/workbench/ViewToggle.vue`:
+
+- **Size:** 25% larger: the button 28 px to 35 px, the icon 16 px to 20 px.
+- **Chrome:** a filled circle (`rounded-full`), a subtle border line (`border-border`), the fill the tab strip's colour (`bg-tabstrip`, the token `--tabstrip`), opaque (no `/80` and no blur).
+- **Place:** with a minimap, the circle's centre sits on the minimap's left edge, so half of it covers the minimap and the text column gets that room back. `right` (scrollbar plus minimap, from `PaneEditor.watchRoom`) is the offset to measure from. With the minimap off it keeps today's 8 px gap beside the scrollbar. It stays above the minimap, and a press on it never reaches the minimap.
+- The hint, Ctrl+click and the icons are unchanged.
+
+**Tests:** `tests/workbench/viewToggle.test.ts` for the classes and the offset with and without a minimap. Real window in four themes with and without the minimap.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1144 closes on the test; ISC-1145 is the owner's.
+
+## P9.2-T37: Sticky headings: heading colour and a two-row minimum
+
+**Why:** the sticky rows are plain foreground colour while the headings below use the configured heading colour, and one heading alone leaves a thin strip (owner).
+
+**The change**, in `src/editor/stickyHeadings.ts`:
+
+- **Colour:** `.cm-md-sticky-row` takes `var(--syntax-heading)`, the token the document's headings use (`livePreview/theme.ts`), so a theme or Settings override reaches both.
+- **Height:** with at least one heading the area is at least two rows tall (a `min-height` of two row heights, set in `write()` before the early return for unchanged rows, since the row height can change with no change of rows). With no headings it stays hidden, as now (owner's answer). `scrollMargins` counts `max(depth, 2)` rows so a jump still lands below what is drawn.
+
+**Tests:** `tests/editor/stickyHeadings.test.ts`: one heading gives a two-row area, none gives no area, the row colour is the heading token, the margin counts two rows. They fail on the old code.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1146 and ISC-1147 close on the tests; ISC-1148 is the owner's, in four themes.
+
+## P9.2-T38: A quieter minimap
+
+**Why:** the minimap draws too much attention (owner).
+
+**The change:** one constant, `MARK_ALPHA` (start at 0.6), applied to the strokes and marks `paintPage` draws in `src/editor/minimapPreview.ts` (text rows, headings, code, formula, diagram and HTML marks), so the page reads as a soft shape. The viewport band and the search marks keep full strength, since they say where you are. The first step finds the brush call that fills the rows and applies the alpha there, not mark by mark.
+
+**Tests:** `tests/editor/minimapPreview.test.ts`, with its recording brush: the marks are drawn below alpha 1, the band is not. It fails on the old code.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1149 closes on the test; ISC-1150 is the owner's, in four themes. If the value is wrong the owner says a number; it is one constant.
+
+## P9.2-T39: A key for Toggle Reading View
+
+**Why:** the command has no key (the owner asks whether Ctrl+R works).
+
+**The change:** `keybinding: 'Mod+R'` on `view.toggleReadingView` in `src/workbench/defaultCommands.ts`. Checked: no command in `src` uses it. At build time also check that no CodeMirror keymap binds `Mod-r`, that the key shows in the palette and the View menu, and that ISC-555 still holds (a bound key is taken by `takeShortcut`; an unbound Ctrl+R is still blocked, so the app never reloads). `ai-docs/other/ideas.md` offers Ctrl+R for a future "Go to Heading"; `decisions.md` notes that the key is now taken.
+
+**Tests:** `tests/workbench/readingKey.test.ts`: the shortcut runs the command on a Markdown tab and does nothing where the command is disabled; no reload.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green and Ctrl+R toggles in the real window. ISC-1151 closes on the test; ISC-1152 is the owner's.
+
+## P9.2-T40: A wider grab area for the split handle
+
+**Why:** the line between two split panes is hard to hit; the sidebar's handle is easy (owner).
+
+**The cause (to be measured first):** the pane handle is drawn 1 px (`ResizableHandle.vue`, `w-px`), and its hit area is an `after` pseudo-element of about 6 px (`after:min-w-1.5` in `SplitNodeView.vue`) with no `z-index`, so the pane content beside it (scrollbar, minimap) may paint over it. The sidebar's handle is 4 px with `z-10` (`SidebarFrame.vue`).
+
+**First step:** in the real window, `elementFromPoint` from -6 to +6 px around the line in a row split and a column split, to see what is hit.
+
+**The change:** the visible line stays 1 px. The hit area becomes about 8 px centred on it, above the neighbouring panes (a `z-index` on the handle), in both orientations. The hover highlight keeps working. The panes' own scrollbar and minimap edge lose at most 3 to 4 px of grab; the first step shows whether that is acceptable.
+
+**Tests:** `tests/workbench/splitHandle.test.ts` for the handle's classes in both orientations; the real window measures the hit width.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1153 closes on the test; ISC-1154 is the owner's.
 
 ## Checks for the phase
 

@@ -1201,6 +1201,19 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1139 | manual | the same tab alone and in a split pane in the real window | owner verdict | owner review | literal |  |  |
 | ISC-1140 | bash | read the blocks of a long text with paragraphs of many lines, from a view whose lines the editor has not measured | each block is as tall as the way to the next block, so a page painted over them has no empty strip | pnpm test:web tests/editor/minimapEstimates.test.ts | literal |  |  |
 | ISC-1141 | manual | open a long file, switch tabs and jump far down, and look at the top of the minimap | owner verdict | owner review | literal |  |  |
+| ISC-1142 | bash | render the find bar for a reading tab and for an editing tab | the switches, input, Find, Find Prev and Close start in the same grid columns in both | pnpm test:web tests/workbench/findBar.test.ts | owner request |  |  |
+| ISC-1143 | manual | a reading pane and an editing pane side by side in the real window, each with the find bar open | owner verdict | owner review | literal |  |  |
+| ISC-1144 | bash | render the view button with and without a minimap | it is 35 px, a filled circle in the tab strip colour with a border, its centre on the minimap's left edge with a minimap and 8 px from the scrollbar without | pnpm test:web tests/workbench/viewToggle.test.ts | owner request |  |  |
+| ISC-1145 | manual | the view button in four themes, with and without the minimap, in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1146 | bash | read the colour of a sticky row | it is the heading token, the same as a heading in the document | pnpm test:web tests/editor/stickyHeadings.test.ts | owner request |  |  |
+| ISC-1147 | bash | measure the sticky area with no heading, one heading and three | no area, two rows, three rows, and a jump lands below what is drawn | pnpm test:web tests/editor/stickyHeadings.test.ts | owner request |  |  |
+| ISC-1148 | manual | sticky headings in four themes in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1149 | bash | paint the preview minimap of one text with a recording brush | the marks of text rows, headings, code, formulas, diagrams and HTML are drawn below full alpha, the viewport band and the search marks are not | pnpm test:web tests/editor/minimapPreview.test.ts | owner request |  |  |
+| ISC-1150 | manual | the minimap in four themes in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1151 | bash | press Mod+R on a Markdown tab and on a plain-source tab | the Markdown tab changes its reading view, the other does nothing, and neither reloads the page | pnpm test:web tests/workbench/readingKey.test.ts | owner request |  |  |
+| ISC-1152 | manual | press Ctrl+R in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1153 | bash | read the classes of the split handle in a row split and a column split | the line is 1 px, the hit area is about 8 px centred on it and above the panes | pnpm test:web tests/workbench/splitHandle.test.ts | owner request |  |  |
+| ISC-1154 | manual | grab the line between two split panes in the real window | owner verdict | owner review | literal |  |  |
 
 ## Features
 
@@ -2235,6 +2248,19 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-1139: The owner finds the minimap's rows the same in a single pane and in a split pane in the real window.
 - [x] ISC-1140: In the preview minimap each line is painted over the whole way to the next line, so a stretch of the page the editor has not measured shows no empty strip at the top of the minimap.
 - [x] ISC-1141: The owner finds no empty strip at the top of the minimap after switching tabs or jumping far down a long file in the real window.
+- [ ] ISC-1142: The find bar of a tab in reading view has its switches, input, Find, Find Prev and Close in the same columns as that of an editing tab, so the Find button is never the flexible column.
+- [ ] ISC-1143: The owner finds the find bar the same in a reading pane and an editing pane in a split.
+- [ ] ISC-1144: The view button is 35 px, a filled circle in the tab strip colour with a subtle border; with a minimap its centre is on the minimap's left edge, without one it is 8 px from the scrollbar.
+- [ ] ISC-1145: The owner finds the view button easy to see in all four themes, with and without the minimap.
+- [ ] ISC-1146: A sticky heading row is drawn in the colour of the document's headings.
+- [ ] ISC-1147: The sticky area is not there with no heading, and at least two rows tall from one heading on; a jump lands below what is drawn.
+- [ ] ISC-1148: The owner finds the sticky headings right in all four themes.
+- [ ] ISC-1149: The preview minimap's marks for text, headings, code, formulas, diagrams and HTML are drawn below full strength; the viewport band and the search marks keep it.
+- [ ] ISC-1150: The owner finds the minimap quiet enough in all four themes.
+- [ ] ISC-1151: Mod+R toggles the reading view of a Markdown tab, does nothing on a tab with no reading view, and never reloads the page.
+- [ ] ISC-1152: The owner finds Ctrl+R toggles the reading view in the real window.
+- [ ] ISC-1153: The line between two split panes is drawn 1 px wide and can be grabbed over about 8 px centred on it, in both directions of split, above the panes beside it.
+- [ ] ISC-1154: The owner finds the line between split panes easy to grab in the real window.
 - [x] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
 
 ### F16 · Math

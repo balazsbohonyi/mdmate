@@ -413,3 +413,14 @@ The owner passed ISC-1060, 1068, 1073, 1080 and 1085 and asked for eight finishi
 - **HTML is code:** a tag that shows as text (no partner, not listed, empty pair, or the caret on the pair) is in the code family at the inline code scale; the lines of an HTML block and of a comment on its own lines take the code family, code size and code line height. The picture's "did not load" note takes the code family and size too. The line-height and `--doc-code-ratio` guard tests list the new owner.
 - **Ctrl over a link in an HTML block** turns the cursor into a pointer (`blockLinkElement` in `links.ts`, same class as for a link in a line).
 - **List-item blocks:** the gap before a block under an item copies the item's marker (the en dash for a bullet, the number for an ordered item, bold as drawn) and the spaces after it (`fillIndent`, `ItemMarker`), so the block starts where the item's text does in any font. With Arial the text of the block was 4.4 px left of the item's text before and is within 0.1 px now, for a bullet and an ordered item. Tables and diagrams under an item use the same typed-blanks gap and have not been changed or looked at.
+
+## Owner's test findings (2026-12-06, T35 to T40)
+
+Six findings from testing the app after T34, grouped into six tasks. Two questions were put to the owner; the rest followed from the code.
+
+- **Reading button, where it overlaps (owner answer):** half over the minimap's left edge, not the document text and not the tab strip. The owner's words were "the tab's text"; the options were the minimap edge, the end of the text line and the tab strip, and the minimap edge was chosen. With the minimap off the button keeps its 8 px gap beside the scrollbar (my default, not asked).
+- **Sticky headings with no heading (owner answer):** hidden at zero, at least two rows from one heading, so the area does not jump between one and two.
+- **Ctrl+R (not asked):** `Mod+R` is bound to no command in `src`. P9.1-T2 blocks the browser's reload only for a key with no command, so binding it is safe; ISC-555 still holds. `ai-docs/other/ideas.md` had offered Ctrl+R for a future "Go to Heading" (Sublime's key); that idea needs another key now.
+- **Find bar (T35), the cause:** the replace chevron is `v-if="!reading"`, so a reading tab's grid has one item fewer and everything shifts a column left; the Find button lands in the `1fr` column. Read from `FindBar.vue`, not yet seen in the real window beyond the owner's screenshot.
+- **Split handle (T40), the cause is a guess until measured:** the hit area is already about 6 px by the class list, so the likely reason it is hard to hit is stacking (content beside it paints over it), not width alone. T40 measures first.
+- **Minimap strength (T38):** the amount is a taste call, one constant starting at 0.6 for the owner to judge.
