@@ -488,3 +488,9 @@ Six findings from testing the app after T34, grouped into six tasks. Two questio
 - The opening lives in `tree/dragOpen.ts`: the ISC-246 scan keeps `openPath` out of the tree store so a click always uses the active pane, and a drag is the deliberate exception, since it names its pane.
 - The editor takes the focus after a drop. A tree click leaves it in the tree.
 - No label follows the pointer, as the tree drag had none.
+
+## P9.2-T42: A sidebar image on document text becomes a link
+
+- Rust `link_image` (command `image_link`) shares the linking and copying with `drop_image` and differs only in the guard: `access.check` in place of the drop record.
+- "Text" is the same test as for an Explorer drop (`editorUnder` and `dropPosition`, now shared). In the default layout the text column fills the pane's height, so over an editable document a dragged image splits only beside the column (about 70 px on each side) and never on the top or bottom edge.
+- The page tells a picture by its name (`isImageName`, kept equal to Rust's list by a test): the answer is needed on every pointer move.

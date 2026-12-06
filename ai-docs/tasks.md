@@ -248,7 +248,7 @@ Reading view and developer tools (owner request, 2026-12-05; plan: [T27 to T33](
 - [x] P9.2-T39: Ctrl+R toggles the reading view (owner request, after T38) — closes ISC-1151; ISC-1152 is the owner's
 - [x] P9.2-T40: A wider grab area for the line between split panes (owner request, after T39) — closes ISC-1153; ISC-1154 is the owner's
 - [x] P9.2-T41: Drag one or more files from the sidebar onto a pane or a tab strip to open them (owner request, after T40) — closes ISC-1155 to ISC-1160; ISC-1161 is the owner's
-- [ ] P9.2-T42: A sidebar image dropped on document text inserts a link, as an Explorer drop does (depends on T41) — closes ISC-1162 to ISC-1164; ISC-1165 is the owner's
+- [x] P9.2-T42: A sidebar image dropped on document text inserts a link, as an Explorer drop does (depends on T41) — closes ISC-1162 to ISC-1164; ISC-1165 is the owner's
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

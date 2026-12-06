@@ -28,13 +28,13 @@ function folderUnder(point: Point): string | null {
 }
 
 /** The pane a point is over, or undefined outside every pane (the sidebar, the title bar). */
-function paneUnder(point: Point): PaneId | undefined {
+export function paneUnder(point: Point): PaneId | undefined {
   const pane = document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>('[data-pane-id]')
   return pane?.dataset.paneId
 }
 
 /** The editor whose text a point is over, or null anywhere else (a tab strip, the tree, a margin). */
-function editorUnder(point: Point): EditorView | null {
+export function editorUnder(point: Point): EditorView | null {
   const content = document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>('.cm-content')
   return content === null || content === undefined ? null : EditorView.findFromDOM(content)
 }

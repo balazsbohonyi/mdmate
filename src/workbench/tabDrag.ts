@@ -1,5 +1,6 @@
+import type { EditorView } from '@codemirror/view'
 import { shallowRef } from 'vue'
-import type { TabId } from './splitTree'
+import type { PaneId, TabId } from './splitTree'
 import { dropTabOnEdge, moveTabTo } from './store'
 import {
   resolveDrop,
@@ -41,7 +42,18 @@ export const tabDrag = shallowRef<TabDragState | null>(null)
  * Where files dragged from the sidebar would open, for the drag layer to light up. The tree runs
  * that drag itself (it also moves rows and takes them out of the window), so only the target is here.
  */
-export const fileDrop = shallowRef<DropTarget | null>(null)
+export const fileDrop = shallowRef<FileDrop | null>(null)
+
+/** Pictures released on a document's text become links at `at`; `preview` is the insertion point. */
+export interface TextDrop {
+  readonly kind: 'text'
+  readonly paneId: PaneId
+  readonly view: EditorView
+  readonly at: number
+  readonly preview: Rect
+}
+
+export type FileDrop = DropTarget | TextDrop
 
 /** The parts of the world a drag touches, so tests can stand in for the browser. */
 export interface DragHost {

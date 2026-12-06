@@ -258,6 +258,7 @@ function documentOptions(
     ...(diagramPanelHost === undefined ? {} : { diagramPanel: diagramPanelHost }),
     saveImage: async (bytes, stamp) => (await host.savePastedImage(id, bytes, stamp)).link,
     dropImage: async (path, stamp) => (await host.dropImage(id, path, stamp)).link,
+    linkImage: async (path, stamp) => (await host.linkImage(id, path, stamp)).link,
     notify: (message, level) => {
       if (level === 'warning') reportWarning(message)
       else reportError(message)

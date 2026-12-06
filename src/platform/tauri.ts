@@ -249,6 +249,9 @@ export const tauriHost: Host = {
   async dropImage(id, path, stamp) {
     return parseDroppedImage(await invoke<unknown>('image_drop', { id, path, stamp }))
   },
+  async linkImage(id, path, stamp) {
+    return parseDroppedImage(await invoke<unknown>('image_link', { id, path, stamp }))
+  },
   async savePastedImage(id, bytes, stamp) {
     // The body is the picture's bytes; the id and the stamp are plain ASCII in headers.
     return parseSavedImage(

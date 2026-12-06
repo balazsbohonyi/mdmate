@@ -121,6 +121,8 @@ export interface DocumentOptions {
    * the file's own place when it is inside the workspace folder and a copy in `assets` when not.
    */
   readonly dropImage?: (path: string, stamp: string) => Promise<string>
+  /** The same for a picture of the workspace, dragged from the sidebar. */
+  readonly linkImage?: (path: string, stamp: string) => Promise<string>
   /** Shows the user a message about something that did not work: a warning for a refusal, an error for a failure. */
   readonly notify?: (message: string, level: 'warning' | 'error') => void
   /** Puts text on the clipboard, for the copy button of code blocks. Without it, no button is drawn. */
@@ -381,6 +383,12 @@ export class Document implements FollowerHost {
       save: (bytes) => save(bytes, imageStamp()),
       drop: (path) => {
         const handle = this.#options.dropImage
+        return handle === undefined
+          ? Promise.reject(new Error('this document takes no dropped images'))
+          : handle(path, imageStamp())
+      },
+      link: (path) => {
+        const handle = this.#options.linkImage
         return handle === undefined
           ? Promise.reject(new Error('this document takes no dropped images'))
           : handle(path, imageStamp())

@@ -25,7 +25,7 @@ import {
 import { fileDrop, readPaneGeometry } from '@/workbench/tabDrag'
 import { resolveDrop, type PaneGeometry } from '@/workbench/tabDropTarget'
 import { setDragCursor } from './dragCursor'
-import { openDraggedFiles } from './dragOpen'
+import { openDraggedFiles, textDropAt } from './dragOpen'
 import FileIcon from './FileIcon.vue'
 import { gitLook } from './gitStore'
 import NameInput from './NameInput.vue'
@@ -33,6 +33,7 @@ import {
   FALLBACK_VIEWPORT_HEIGHT,
   ROW_HEIGHT,
   TREE_KEYS,
+  isImageName,
   isSelectable,
   keyAction,
   rowDomId,
@@ -485,10 +486,13 @@ function onPointerMove(event: PointerEvent): void {
     folder !== null && dragPaths.some((path) => moveProblem(path, folder.path) === null)
       ? folder
       : null
-  // Over a row of the tree the drag moves; over a pane or its strip it opens.
+  // Over a row of the tree the drag moves; over a pane or its strip it opens, and pictures over a
+  // document's text become links there, which wins over the edge zones.
+  const point = { x: event.clientX, y: event.clientY }
   fileDrop.value =
     folder === null && dragFiles.length > 0
-      ? resolveDrop({ x: event.clientX, y: event.clientY }, paneGeometry, null)
+      ? ((dragFiles.some(isImageName) ? textDropAt(point) : null) ??
+        resolveDrop(point, paneGeometry, null))
       : null
   setDragCursor(dropFolder.value === null && fileDrop.value === null ? 'blocked' : 'move')
 }

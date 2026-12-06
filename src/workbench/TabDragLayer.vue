@@ -12,7 +12,8 @@ const preview = computed(() => {
   if (!target) return null
   const { left, top, right, bottom } = target.preview
   return {
-    solid: target.kind === 'strip',
+    // A bar marks a place between things: a spot in a strip, or in a document's text.
+    solid: target.kind === 'strip' || target.kind === 'text',
     style: {
       left: `${left}px`,
       top: `${top}px`,
