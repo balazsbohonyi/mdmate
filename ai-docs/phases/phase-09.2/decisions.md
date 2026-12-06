@@ -467,3 +467,5 @@ Six findings from testing the app after T34, grouped into six tasks. Two questio
 - **Touch pointers:** `coarse` was 15 (a strip of 31 px); it is 8 now, so the strip is 28 px, no wider than before. Not measured on a touch screen.
 - **ISC-663 reworded:** its test said nothing on the handle sets another width; it now says what the claim means, 1 px drawn and 1 px of layout, as arithmetic on the classes.
 - **Not measured:** a touch pointer; the real WebView2 window (ISC-1154 is the owner's check, with ISC-1152).
+- **Fault found by the owner, and fixed:** the margins were an object literal in the template, so the splitter registered the handle again on the first step of every drag and dropped it. They are a constant of the script (`HIT_AREA`). A literal there is wrong even though the compiled template lists only `id` and `onDragging` as changing: the app compared it anyway, and the test build did not, which is why no test saw it. Why the two builds differ was not worked out.
+- **What the first checks missed:** one jump of the pointer per press. A drag is checked with many small steps on one page, and the line's position is read after each.

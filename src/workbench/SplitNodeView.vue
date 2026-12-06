@@ -16,6 +16,13 @@ const groupKey = computed(() =>
   node.kind === 'split' ? `${node.id}:${node.children.map((child) => child.id).join(',')}` : '',
 )
 
+/**
+ * The handle's grab margins. This must stay one object and never a literal in the template: a drag
+ * draws the view again at every step, and the splitter registers a handle again when it is given a
+ * new object, which drops the drag after its first step.
+ */
+const HIT_AREA = { coarse: 8, fine: 0 }
+
 let latest: number[] = []
 let dragging = false
 
@@ -64,7 +71,7 @@ function onDragging(isDragging: boolean, handleId: string): void {
       <ResizableHandle
         v-if="index > 0"
         :id="`${node.id}-handle-${index}`"
-        :hit-area-margins="{ coarse: 8, fine: 0 }"
+        :hit-area-margins="HIT_AREA"
         class="z-10 -mr-[8px] -ml-[3px] w-[12px] bg-handle bg-clip-content pr-[8px] pl-[3px] before:pointer-events-none before:absolute before:inset-y-0 before:left-[3.5px] before:z-10 before:w-1 before:-translate-x-1/2 before:bg-handle-active before:opacity-0 after:hidden hover:bg-handle-active hover:before:opacity-100 focus-visible:ring-0 focus-visible:before:opacity-100 data-[state=drag]:bg-handle-active data-[state=drag]:before:opacity-100 data-[state=hover]:bg-handle-active data-[state=hover]:before:opacity-100 data-[orientation=vertical]:m-0 data-[orientation=vertical]:-mt-[5px] data-[orientation=vertical]:-mb-[7px] data-[orientation=vertical]:h-[13px] data-[orientation=vertical]:p-0 data-[orientation=vertical]:pt-[5px] data-[orientation=vertical]:pb-[7px] data-[orientation=vertical]:before:inset-y-auto data-[orientation=vertical]:before:top-[5.5px] data-[orientation=vertical]:before:left-0 data-[orientation=vertical]:before:h-1 data-[orientation=vertical]:before:w-full data-[orientation=vertical]:before:translate-x-0 data-[orientation=vertical]:before:-translate-y-1/2"
         @dragging="(isDragging: boolean) => onDragging(isDragging, `${node.id}-handle-${index}`)"
       />

@@ -124,7 +124,9 @@ describe('the pane handle can be grabbed over a wider strip than it draws (P9.2-
   })
 
   it('has the pointer area of the splitter be exactly that box on a fine pointer, and no wider strip than before on a touch one', () => {
-    const margins = /:hit-area-margins="([^"]*)"/.exec(view)?.[1] ?? ''
+    // Bound to a constant of the script; why it must be one is in splitDrag.test.ts.
+    expect(view).toContain(':hit-area-margins="HIT_AREA"')
+    const margins = /const HIT_AREA = (\{[^}]*\})/.exec(view)?.[1] ?? ''
     const found = /^\{coarse:(\d+),fine:0\}$/.exec(margins.replaceAll(/\s+/g, ''))
     expect(found).not.toBeNull()
     // The old strip on a touch pointer was the line and 15 px a side.
