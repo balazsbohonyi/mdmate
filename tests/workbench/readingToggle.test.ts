@@ -390,13 +390,16 @@ describe('ISC-1151: Ctrl+R toggles the reading view', () => {
     expect(tabView(b)).toBe('live')
   })
 
-  it('switches from a text field of the page too, such as the find bar or a Settings field', async () => {
+  it('switches from the input of the find bar too, which has the focus when it opens', async () => {
     const [a] = await start()
     selectTab(a)
     await settle()
-    const field = document.createElement('input')
-    document.body.append(field)
+    await runCommand(COMMAND_IDS.find)
+    await settle()
+    const field = document.querySelector<HTMLInputElement>('[data-find-input]')
+    if (field === null) throw new Error('no find bar')
     field.focus()
+    expect(document.activeElement).toBe(field)
     expect(press(field, ctrlR).defaultPrevented).toBe(true)
     await settle()
     expect(tabView(a)).toBe('reading')
