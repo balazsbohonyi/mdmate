@@ -187,8 +187,9 @@ export const CONTRAST_PAIRS: readonly (readonly [string, string, number])[] = [
   ['gutter-foreground', 'gutter', 4.5],
   // The text of a striped table row sits on the stripe.
   ['foreground', 'table-stripe', 4.5],
-  // The sticky headings are text on their own fill.
-  ['foreground', 'sticky-background', 4.5],
+  // The sticky headings are heading-colored text on their own fill, and on the accent under a pointer.
+  ['syntax-heading', 'sticky-background', 4.5],
+  ['syntax-heading', 'accent', 4.5],
   // The outline of an open task box on its own fill: a graphic, so 3 is enough.
   ['muted-foreground', 'checkbox-background', 3],
   ['syntax-heading', 'background', 4.5],
