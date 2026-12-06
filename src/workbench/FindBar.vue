@@ -142,8 +142,17 @@ const input =
     class="grid shrink-0 grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_auto] items-center gap-x-1 gap-y-1 border-t border-border bg-muted px-2 py-1.5 text-chrome text-muted-foreground"
     @keydown.esc.prevent.stop="close"
   >
+    <!--
+      A reading tab has no replace row, so no chevron. Its slot stays, empty, so the switches, the
+      boxes and the buttons keep the columns they have in an editing tab: with the slot gone,
+      every item moves a column left and the Find button ends up in the flexible one.
+    -->
+    <span
+      v-if="reading"
+      aria-hidden="true"
+    />
     <HoverHint
-      v-if="!reading"
+      v-else
       :text="bar?.replace === true ? 'Hide replace' : 'Show replace'"
     >
       <Button

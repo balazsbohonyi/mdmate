@@ -18,7 +18,7 @@ import { findBars, findCounts, findSpec, resetFind, setFind } from '@/workbench/
 import { installKeybindings } from '@/workbench/keyboard'
 import { blockNativeMenu } from '@/lib/nativeMenu'
 import { findPane } from '@/workbench/splitTree'
-import { resetWorkbench, splitActivePane, workbenchLayout } from '@/workbench/store'
+import { resetWorkbench, setTabView, splitActivePane, workbenchLayout } from '@/workbench/store'
 import WorkbenchView from '@/workbench/WorkbenchView.vue'
 
 class FakeObserver {
@@ -567,5 +567,32 @@ describe('the bar belongs to the pane', () => {
     const firstPane = workbenchLayout.value.activePane
     expect([...findBars.keys()]).toEqual([firstPane])
     expect(document.querySelectorAll('[data-pane-id]')).toHaveLength(2)
+  })
+})
+
+describe('the bar keeps its columns in a reading tab (P9.2-T35, ISC-1142)', () => {
+  /** The bar's direct items in grid order, named by what they are. */
+  const items = (): string[] =>
+    [...bar().children].map((child) => {
+      if (child.matches('[data-find-input]')) return 'find-box'
+      if (child.matches('[data-replace-input]')) return 'replace-box'
+      return child.getAttribute('aria-label') ?? child.textContent.trim()
+    })
+
+  it('puts the Find box in the same grid slot with and without the replace chevron', async () => {
+    const tab = await openA()
+    await runCommand(COMMAND_IDS.find)
+    await flush()
+    const editing = items()
+    expect(editing.indexOf('find-box')).toBe(2)
+    expect(bar().querySelector('[aria-label="Toggle replace"]')).not.toBeNull()
+
+    setTabView(tab, 'reading')
+    await flush()
+    // The chevron has no use in a reading tab, but its slot stays, so no item moves a column left
+    // and the Find button never lands in the flexible column.
+    expect(bar().querySelector('[aria-label="Toggle replace"]')).toBeNull()
+    expect(items().indexOf('find-box')).toBe(2)
+    expect(items()).toHaveLength(editing.length)
   })
 })
