@@ -126,6 +126,7 @@ describe('the default commands', () => {
       [COMMAND_IDS.showOutline]: 'Ctrl+Shift+L',
       [COMMAND_IDS.focusSidebar]: 'Ctrl+Shift+E',
       [COMMAND_IDS.toggleRawSource]: 'Ctrl+E',
+      [COMMAND_IDS.toggleReadingView]: 'Ctrl+R',
       [COMMAND_IDS.toggleContentWidth]: 'Alt+Shift+W',
       [COMMAND_IDS.zoomIn]: 'Ctrl+=',
       [COMMAND_IDS.zoomOut]: 'Ctrl+-',

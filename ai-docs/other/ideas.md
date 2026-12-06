@@ -34,9 +34,9 @@ To keep suggestions strictly aligned with `mdmate`'s philosophy, the ideas below
 
 ### 2. Navigation & Keyboard Flow
 
-#### 2.1 `Go to Heading...` in Quick Open (`Ctrl+P` then `@`, or `Ctrl+R`) *(Sublime Text / Zed)*
+#### 2.1 `Go to Heading...` in Quick Open (`Ctrl+P` then `@`; `Ctrl+R` is taken by Toggle Reading View since P9.2-T39) *(Sublime Text / Zed)*
 * **Problem:** Phase 7 (`P7-T3`) adds a persistent Outline sidebar panel backed by a Rust heading scanner. However, Sublime Text users rely heavily on `Ctrl+R` (or `@` in `Ctrl+P`) to fuzzy-jump to a heading in the current file without keeping a sidebar open.
-* **Suggestion:** Add a `headings` mode to `PaletteHost.vue` (`src/features/palette/`) triggered by `Ctrl+R` (or typing `@` at the start of `Ctrl+P`), scored by `src/lib/fuzzy.ts` and jumping via `Follower.reveal`.
+* **Suggestion:** Add a `headings` mode to `PaletteHost.vue` (`src/features/palette/`) triggered by typing `@` at the start of `Ctrl+P`, scored by `src/lib/fuzzy.ts` and jumping via `Follower.reveal`.
 * **Why it fits:** Near-zero new code—it combines the lazy palette from `P6-T7` with the Rust heading scanner from `P7-T3`.
 
 #### 2.2 Standard Markdown Link & Anchor Autocomplete (`[text](` and `#`) *(Obsidian / Marksman LSP)*
@@ -96,7 +96,7 @@ To keep suggestions strictly aligned with `mdmate`'s philosophy, the ideas below
 | **Status Bar Metadata** (`Ln/Col`, Words, EOL, Encoding) | Usability & Trust | `src/shell/StatusBar.vue`, `src/documents/meta.ts` | Low |
 | **Fenced Code "Copy" Button** | Reading / DX | `src/editor/livePreview/box.ts`, `src/editor/livePreview/scan.ts` | Low |
 | **Toggle Task Shortcut** (`Mod+L` / `Mod+Enter`) | Editing Speed | `src/editor/format.ts`, `src/workbench/defaultCommands.ts` | Low |
-| **`Go to Heading` in Palette** (`Ctrl+R` / `@`) | Navigation Speed | `src/features/palette/PaletteHost.vue` + Phase 7 outline scan | Low |
+| **`Go to Heading` in Palette** (`@` in `Ctrl+P`) | Navigation Speed | `src/features/palette/PaletteHost.vue` + Phase 7 outline scan | Low |
 | **GitHub Callouts** (`> [!NOTE]`) | Reading Polish | `src/editor/livePreview/scan.ts`, theme tokens | Low–Med |
 | **Table `Tab` / `Shift+Tab` Cell Jump** | Editing Ergonomics | `src/editor/` keymap (when inside `Table` node) | Low–Med |
 | **Editor Right-Click Context Menu** | Usability (`ISC-251` follow-up) | `src/workbench/` / shadcn `ContextMenu` | Med |

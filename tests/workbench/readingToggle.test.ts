@@ -11,8 +11,9 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { openPath, resetDocuments } from '@/documents/store'
 import { setHost } from '@/platform'
 import { createMockHost } from '@/platform/mock'
-import { getCommand, runCommand } from '@/workbench/commands'
+import { getCommand, runCommand, shortcutLabel } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
+import { installKeybindings } from '@/workbench/keyboard'
 import PaneView from '@/workbench/PaneView.vue'
 import { panesOf } from '@/workbench/splitTree'
 import {
@@ -298,11 +299,10 @@ describe('ISC-1119: a press switches only its own tab', () => {
 })
 
 describe('ISC-1120: the Toggle Reading View command', () => {
-  it('is in the View group with no shortcut, and in the menu', async () => {
+  it('is in the View group, and in the menu', async () => {
     const command = getCommand(COMMAND_IDS.toggleReadingView)
     expect(command?.title).toBe('Toggle Reading View')
     expect(command?.group).toBe('View')
-    expect(command?.keybinding).toBeUndefined()
     const { buildMenuEntries } = await import('@/shell/menuEntries')
     const ids = buildMenuEntries('other').flatMap((entry) =>
       entry.kind === 'item' ? [entry.id] : [],
@@ -340,5 +340,93 @@ describe('ISC-1120: the Toggle Reading View command', () => {
     await expect(runCommand(COMMAND_IDS.toggleReadingView)).resolves.toBe(false)
     selectTab(openSettingsTab())
     expect(command?.enabled?.()).toBe(false)
+  })
+})
+
+describe('ISC-1151: Ctrl+R toggles the reading view', () => {
+  let uninstall: () => void
+
+  beforeEach(() => {
+    uninstall = installKeybindings(document, 'other')
+  })
+
+  afterEach(() => {
+    uninstall()
+  })
+
+  const ctrlR = { key: 'r', code: 'KeyR', ctrlKey: true }
+
+  /** Sends a keydown from `from`, as a key press bubbles up to the page, and returns the event. */
+  function press(from: EventTarget, props: Record<string, unknown>): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...props })
+    from.dispatchEvent(event)
+    return event
+  }
+
+  it('is the shortcut of the command, shown in the palette and the View menu as Ctrl+R', async () => {
+    expect(getCommand(COMMAND_IDS.toggleReadingView)?.keybinding).toBe('Mod+R')
+    expect(shortcutLabel(COMMAND_IDS.toggleReadingView, 'other')).toBe('Ctrl+R')
+    const { buildMenuEntries } = await import('@/shell/menuEntries')
+    const entry = buildMenuEntries('other').find(
+      (item) => item.kind === 'item' && item.id === COMMAND_IDS.toggleReadingView,
+    )
+    expect(entry).toBeDefined()
+  })
+
+  it('switches the active Markdown tab, from the page and from inside the editor, once a press', async () => {
+    const [a, b] = await start()
+    selectTab(a)
+    await settle()
+    expect(press(document.body, ctrlR).defaultPrevented).toBe(true)
+    await settle()
+    expect(tabView(a)).toBe('reading')
+
+    // From inside the editor, where CodeMirror asks the app first and the page hears it too.
+    const content = document.querySelector('.cm-content')
+    if (content === null) throw new Error('no editor')
+    expect(press(content, ctrlR).defaultPrevented).toBe(true)
+    await settle()
+    expect(tabView(a)).toBe('live')
+    expect(tabView(b)).toBe('live')
+  })
+
+  it('switches from a text field of the page too, such as the find bar or a Settings field', async () => {
+    const [a] = await start()
+    selectTab(a)
+    await settle()
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.focus()
+    expect(press(field, ctrlR).defaultPrevented).toBe(true)
+    await settle()
+    expect(tabView(a)).toBe('reading')
+  })
+
+  it('is still taken from the page where the command is disabled, so the window never reloads', async () => {
+    await start()
+    const text = await openPath('/n/c.txt')
+    selectTab(text)
+    await settle()
+    expect(getCommand(COMMAND_IDS.toggleReadingView)?.enabled?.()).toBe(false)
+    expect(press(document.body, ctrlR).defaultPrevented).toBe(true)
+    await settle()
+    expect(tabView(text)).toBe('live')
+
+    selectTab(openSettingsTab())
+    await settle()
+    expect(press(document.body, ctrlR).defaultPrevented).toBe(true)
+    selectTab(openThemePreviewTab())
+    await settle()
+    expect(press(document.body, ctrlR).defaultPrevented).toBe(true)
+  })
+
+  it('leaves Ctrl+Shift+R and a plain R alone, which this command does not take', async () => {
+    const [a] = await start()
+    selectTab(a)
+    await settle()
+    press(document.body, { key: 'R', code: 'KeyR', ctrlKey: true, shiftKey: true })
+    press(document.body, { key: 'r', code: 'KeyR' })
+    await settle()
+    expect(tabView(a)).toBe('live')
   })
 })

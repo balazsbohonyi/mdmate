@@ -665,6 +665,9 @@ export function registerDefaultCommands(): () => void {
       id: COMMAND_IDS.toggleReadingView,
       group: 'View',
       title: 'Toggle Reading View',
+      // Ctrl+R was the browser's reload; the web view's own keys are off (P9.1-T2) and a bound key
+      // is taken from the page even where the command is disabled.
+      keybinding: 'Mod+R',
       // The view belongs to the active tab, and only a Markdown tab has one.
       enabled: () => {
         const tab = activeTab()
