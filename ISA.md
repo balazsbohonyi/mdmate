@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1134/1157
+progress: 1140/1157
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1217,7 +1217,7 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1155 | bash | drag a sidebar file onto a tab strip | a tab at the drop spot, after the pinned tabs | pnpm test:web | owner request |  |  |
 | ISC-1156 | bash | drag a sidebar file onto the middle and onto each edge of a pane | a tab in that pane; one new split on that side holding all the files | pnpm test:web | owner request |  |  |
 | ISC-1157 | bash | drag a selection of files and folders, selected out of order | every selected file in sidebar order, the grabbed one shown, folders skipped | pnpm test:web | owner request |  |  |
-| ISC-1158 | bash | drag files that the target pane and another pane already show | no second tab in the target pane; a strip drop moves the open one with the group | pnpm test:web | owner request |  |  |
+| ISC-1158 | bash | drag files that the target pane and another pane already show | no second tab in the target pane; a strip drop moves the open one with the group, a pinned one stays | pnpm test:web | owner request |  |  |
 | ISC-1159 | bash | drag a sidebar row onto a folder, past the window edge, and press Escape over a pane | moved, handed to the OS, nothing | pnpm test:web | owner request |  |  |
 | ISC-1160 | bash | drag a known binary and an image from the sidebar onto a pane | a toast for the binary and no tab; an image tab | pnpm test:web | owner request |  |  |
 | ISC-1161 | manual | drag one and several files from the sidebar onto strips, panes and edges in the real window | owner verdict | owner review | literal |  |  |
@@ -2272,12 +2272,12 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-1152: The owner finds Ctrl+R toggles the reading view in the real window.
 - [x] ISC-1153: The line between two split panes is drawn 1 px wide and takes 1 px of layout, and can be grabbed over a strip wider than before: 12 px in a row split (3 px into the pane before it, where a scrollbar can sit, and 8 into the one after it) and 13 px in a column split (5 and 7, so the lower pane's tab strip is untouched), above the panes beside it; the whole strip lights the line and shows the resize cursor.
 - [x] ISC-1154: The owner finds the line between split panes easy to grab in the real window.
-- [ ] ISC-1155: A file dragged from the sidebar onto a pane's tab strip opens as a tab at the drop spot, after the pinned tabs.
-- [ ] ISC-1156: A drop on the middle of a pane opens the files in that pane, and a drop on an edge opens all of them in one new split on that side; the drop preview and the cursor show where they will land, and an edge drop whose files are all refused leaves no new pane.
-- [ ] ISC-1157: Dragging selected rows opens every selected file, one inside a selected folder too, in the order the sidebar shows them, with the grabbed file shown and with no confirmation; folders are skipped, and a drag of folders only is not allowed over a pane.
-- [ ] ISC-1158: A drop makes no second tab for a file in the target pane: its tab is kept, and on a strip drop moves with the group; a tab in another pane does not count.
-- [ ] ISC-1159: Anti: a drag onto a sidebar folder still moves, a drag past the window edge still copies, and Escape over a pane opens nothing.
-- [ ] ISC-1160: Dropped files open as a tree click opens them: an image in an image tab, a refused binary with its toast and no tab.
+- [x] ISC-1155: A file dragged from the sidebar onto a pane's tab strip opens as a tab at the drop spot, after the pinned tabs.
+- [x] ISC-1156: A drop on the middle of a pane opens the files in that pane, and a drop on an edge opens all of them in one new split on that side; the drop preview and the cursor show where they will land, and an edge drop whose files are all refused leaves no new pane.
+- [x] ISC-1157: Dragging selected rows opens every selected file, one inside a selected folder too, in the order the sidebar shows them, with the grabbed file shown and with no confirmation; folders are skipped, and a drag of folders only is not allowed over a pane.
+- [x] ISC-1158: A drop makes no second tab for a file in the target pane: its tab is kept, and on a strip drop moves with the group unless it is pinned; a tab in another pane does not count.
+- [x] ISC-1159: Anti: a drag onto a sidebar folder still moves, a drag past the window edge still copies, and Escape over a pane opens nothing.
+- [x] ISC-1160: Dropped files open as a tree click opens them: an image in an image tab, a refused binary with its toast and no tab.
 - [ ] ISC-1161: The owner opens files by dragging them from the sidebar in the real window.
 - [ ] ISC-1162: A sidebar image released anywhere on the text of an editable document, near an edge of the pane too, inserts a link at that point and opens no tab, while the other dragged files open in that pane.
 - [ ] ISC-1163: A sidebar image released on a tab strip, a read-only document or a tab in reading mode opens in an image tab of its own, an edge outside editable text still splits, and an untitled document gets a copy in its draft folder.
@@ -2803,6 +2803,12 @@ Why: a note can be read as a page, not only edited, and the same note can be edi
 - 2026-12-02 (P9.2-T2): **Conjectured:** the build half of `languages-lazy` (ISC-71) inspected the chunks the page loads first. **Refuted by:** running `node scripts/check-arch.mjs languages-lazy --dist <a real --sourcemap build>` failed on the bundler's runtime stub (`rolldown-runtime-*.js`: 158 bytes, no map, no `sourceMappingURL` line), and the plain run only printed "build not inspected", so no real build had ever been scanned. **Learned:** a rule that passes with a note when its input is missing proves nothing until it has been run on a real input. **Criterion now:** the scan skips a chunk with no map and no `sourceMappingURL` line, fails one that names a map it lacks, and fails a build in which no chunk has a map; `math-mermaid-lazy` (ISC-1007) shares the scan, and both pass on a real build (tests/scripts/checkArch.test.ts).
 
 ## Verification
+- ISC-1160 (2026-12-07, P9.2-T41): `tests/features/dragOpen.test.ts` ("the files open as a tree click opens them": an image tab for the PNG, a toast and no tab for the `.exe`).
+- ISC-1159 (2026-12-07, P9.2-T41): `tests/features/dragOpen.test.ts` ("what a tree drag did before": a folder row still takes the move; Escape over a pane opens nothing; past the window edge the rows go to the OS and the preview goes). `treeDragCursor`, `dragOut`, `dropOpen` tests unchanged and passing.
+- ISC-1158 (2026-12-07, P9.2-T41): `tests/features/dragOpen.test.ts` ("files that are already open": one tab per file in the pane, moved with the group on a strip drop; a pinned one stays where it is; a tab in another pane does not count).
+- ISC-1157 (2026-12-07, P9.2-T41): `tests/features/dragOpen.test.ts` ("a drag of several rows": selected out of order with a folder and a file inside it, all four files open in sidebar order with the grabbed one shown; an unselected row goes alone; folders only give the blocked cursor and nothing moves). Chrome: three selected files into one new split, the grabbed one shown.
+- ISC-1156 (2026-12-07, P9.2-T41): `tests/features/dragOpen.test.ts` ("a drop on a pane or its edge": the middle opens in that pane with the pane tint; each of the four edges makes one split on that side holding both files; an edge drop of a binary alone leaves the layout as it was; a pane with no tabs takes the file without splitting). Chrome: middle and right-edge drops landed, previews seen.
+- ISC-1155 (2026-12-07, P9.2-T41): `tests/features/dragOpen.test.ts` ("a drop on a tab strip": the tab lands between the two tabs under the pointer; a drop among pinned tabs lands after them; insertion bar and move cursor while hovering). Also headless Chrome with real pointer events: a drag to the start of a strip showed the bar there and opened the file first.
 - ISC-1143 (2026-12-06, P9.2-T35): the owner checked it: "All those ISCs passed".
 - ISC-1145 (2026-12-06, P9.2-T36): the owner checked it: "All those ISCs passed".
 - ISC-1148 (2026-12-06, P9.2-T37): the owner checked it: "All those ISCs passed".

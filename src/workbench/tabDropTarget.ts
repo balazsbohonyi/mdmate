@@ -68,14 +68,15 @@ function center(rect: Rect): number {
   return (rect.left + rect.right) / 2
 }
 
-function stripTarget(pane: PaneGeometry, point: Point, dragged: DraggedTab): DropTarget {
-  const others = pane.tabs.filter((tab) => tab.id !== dragged.id)
+/** `dragged` is null for files, which are not tabs yet: they have no pane to leave and no pin. */
+function stripTarget(pane: PaneGeometry, point: Point, dragged: DraggedTab | null): DropTarget {
+  const others = pane.tabs.filter((tab) => tab.id !== dragged?.id)
   // The position in the strip once the dragged tab has left it, which is what `moveTab` takes.
   // A pinned tab drops among the pinned tabs and any other tab after them, so the index is held
   // inside the dragged tab's own group, and the bar shows where the tab will really land.
   const pinnedOthers = others.filter((tab) => tab.pinned === true).length
   const raw = others.filter((tab) => center(tab.rect) < point.x).length
-  const index = dragged.pinned === true ? Math.min(raw, pinnedOthers) : Math.max(raw, pinnedOthers)
+  const index = dragged?.pinned === true ? Math.min(raw, pinnedOthers) : Math.max(raw, pinnedOthers)
   const before = others[index - 1]
   const after = others[index]
   const x = before ? before.rect.right : (after?.rect.left ?? pane.strip.left)
@@ -108,7 +109,11 @@ function edgePreview(body: Rect, edge: Edge): Rect {
   }
 }
 
-function bodyTarget(pane: PaneGeometry, point: Point, dragged: DraggedTab): DropTarget | null {
+function bodyTarget(
+  pane: PaneGeometry,
+  point: Point,
+  dragged: DraggedTab | null,
+): DropTarget | null {
   const { body } = pane
   const width = body.right - body.left
   const height = body.bottom - body.top
@@ -120,8 +125,10 @@ function bodyTarget(pane: PaneGeometry, point: Point, dragged: DraggedTab): Drop
     ['bottom', (body.bottom - point.y) / height],
   ]
   const nearest = distances.reduce((best, current) => (current[1] < best[1] ? current : best))
-  const own = pane.paneId === dragged.paneId
-  if (nearest[1] < EDGE_FRACTION) {
+  const own = dragged !== null && pane.paneId === dragged.paneId
+  // Files dropped on a pane with no tabs open in it: a split would only leave the empty pane beside.
+  const bare = dragged === null && pane.tabs.length === 0
+  if (!bare && nearest[1] < EDGE_FRACTION) {
     // The only tab of a pane dropped on that pane's own edge would leave an empty pane behind.
     if (own && dragged.paneTabCount === 1) return null
     const [edge] = nearest
@@ -136,7 +143,7 @@ function bodyTarget(pane: PaneGeometry, point: Point, dragged: DraggedTab): Drop
 export function resolveDrop(
   point: Point,
   panes: readonly PaneGeometry[],
-  dragged: DraggedTab,
+  dragged: DraggedTab | null,
 ): DropTarget | null {
   for (const pane of panes) {
     if (contains(pane.strip, point)) return stripTarget(pane, point, dragged)

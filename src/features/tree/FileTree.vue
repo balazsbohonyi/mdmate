@@ -22,7 +22,10 @@ import {
   copyPath,
   copyRelativePath,
 } from '@/workbench/tabMenu'
+import { fileDrop, readPaneGeometry } from '@/workbench/tabDrag'
+import { resolveDrop, type PaneGeometry } from '@/workbench/tabDropTarget'
 import { setDragCursor } from './dragCursor'
+import { openDraggedFiles } from './dragOpen'
 import FileIcon from './FileIcon.vue'
 import { gitLook } from './gitStore'
 import NameInput from './NameInput.vue'
@@ -415,7 +418,7 @@ function runKeyAction(action: ReturnType<typeof keyAction>): void {
   }
 }
 
-// ---- moving a row by dragging it ----
+// ---- moving a row by dragging it, or opening files by dragging them into a pane ----
 
 /** Pixels the pointer must travel before a press becomes a drag, so a click never moves a file. */
 const DRAG_THRESHOLD = 5
@@ -424,6 +427,13 @@ const DRAG_THRESHOLD = 5
 const dragged = ref<readonly Place[]>([])
 /** What the drag moves, fixed when it starts. */
 let dragPaths: string[] = []
+/**
+ * What a release over a pane opens, in tree order: every selected file, also one inside a selected
+ * folder, which a move takes along with the folder. Folders are never opened.
+ */
+let dragFiles: string[] = []
+/** The panes as they were when the drag started: nothing moves them while it runs. */
+let paneGeometry: readonly PaneGeometry[] = []
 /** The folder the dragged row would land in, or null when the pointer is somewhere it cannot. */
 const dropFolder = ref<Place | null>(null)
 let press: { root: string; path: string; x: number; y: number } | undefined
@@ -460,6 +470,8 @@ function onPointerMove(event: PointerEvent): void {
     dragged.value = selectedPlaces.value
     dragPaths = selectedTargets().paths
     if (dragPaths.length === 0) dragPaths = [press.path]
+    dragFiles = [...selectedFiles.value]
+    paneGeometry = readPaneGeometry()
   }
   // Past the edge of the window the drag is no longer ours: the OS takes it, to copy the rows
   // wherever they are dropped, and the pointer events stop until it ends.
@@ -473,7 +485,12 @@ function onPointerMove(event: PointerEvent): void {
     folder !== null && dragPaths.some((path) => moveProblem(path, folder.path) === null)
       ? folder
       : null
-  setDragCursor(dropFolder.value === null ? 'blocked' : 'move')
+  // Over a row of the tree the drag moves; over a pane or its strip it opens.
+  fileDrop.value =
+    folder === null && dragFiles.length > 0
+      ? resolveDrop({ x: event.clientX, y: event.clientY }, paneGeometry, null)
+      : null
+  setDragCursor(dropFolder.value === null && fileDrop.value === null ? 'blocked' : 'move')
 }
 
 function isOutsideWindow(x: number, y: number): boolean {
@@ -490,6 +507,7 @@ function handOver(): void {
 
 function onPointerUp(): void {
   const [paths, folder] = [dragPaths, dropFolder.value]
+  const [files, target, grabbed] = [dragFiles, fileDrop.value, press?.path]
   const wasDragging = dragged.value.length > 0
   stopDrag()
   if (!wasDragging) return
@@ -498,6 +516,10 @@ function onPointerUp(): void {
   setTimeout(() => {
     swallowClick = false
   }, 0)
+  if (target !== null && grabbed !== undefined) {
+    void openDraggedFiles(files, grabbed, target)
+    return
+  }
   const [only] = paths
   if (folder === null || only === undefined) return
   void (paths.length === 1 ? moveRow(only, folder.path) : moveRows(paths, folder.path))
@@ -513,6 +535,9 @@ function stopDrag(): void {
   press = undefined
   dragged.value = []
   dragPaths = []
+  dragFiles = []
+  paneGeometry = []
+  fileDrop.value = null
   dropFolder.value = null
   setDragCursor(null)
   window.removeEventListener('pointermove', onPointerMove)

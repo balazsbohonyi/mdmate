@@ -306,6 +306,32 @@ export function dropTabOnEdge(tabId: TabId, paneId: PaneId, edge: Edge): void {
   change((current) => moveTabToEdge(current, tabId, paneId, edge))
 }
 
+/**
+ * Splits a pane on one of its edges into an empty pane, which becomes the active one, for files
+ * dropped there to open in. `undo` takes the pane away again when nothing could be opened, leaving
+ * the layout exactly as it was. Null when there is no such pane.
+ */
+export function splitPaneAtEdge(
+  paneId: PaneId,
+  edge: Edge,
+): { readonly paneId: PaneId; undo(): void } | null {
+  const before = layout.value
+  if (findPane(before, paneId) === undefined) return null
+  const direction = edge === 'left' || edge === 'right' ? 'row' : 'column'
+  const placement = edge === 'left' || edge === 'top' ? 'before' : 'after'
+  change((state) => splitPane(state, paneId, direction, placement, []))
+  const split = layout.value
+  const made = split.activePane
+  return {
+    paneId: made,
+    undo(): void {
+      // Something else changed the layout meanwhile: only the empty pane goes.
+      if (layout.value === split) change(() => before)
+      else closePaneById(made)
+    },
+  }
+}
+
 export function resizeSplit(splitId: SplitId, sizes: readonly number[]): void {
   change((current) => setSizes(current, splitId, sizes))
 }

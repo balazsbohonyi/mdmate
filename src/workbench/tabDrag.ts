@@ -37,6 +37,12 @@ export interface TabDragState {
 
 export const tabDrag = shallowRef<TabDragState | null>(null)
 
+/**
+ * Where files dragged from the sidebar would open, for the drag layer to light up. The tree runs
+ * that drag itself (it also moves rows and takes them out of the window), so only the target is here.
+ */
+export const fileDrop = shallowRef<DropTarget | null>(null)
+
 /** The parts of the world a drag touches, so tests can stand in for the browser. */
 export interface DragHost {
   /** Where pointer, key and blur events are listened for: the window. */
@@ -193,7 +199,7 @@ function rectOf(element: Element): Rect {
 }
 
 /** Reads every pane's strip, body and tabs from the page. */
-function readGeometry(): readonly PaneGeometry[] {
+export function readPaneGeometry(): readonly PaneGeometry[] {
   const panes: PaneGeometry[] = []
   for (const section of document.querySelectorAll<HTMLElement>('section[data-pane-id]')) {
     const strip = section.querySelector('[data-tab-strip]')
@@ -232,5 +238,5 @@ export function applyDrop(tabId: TabId, target: DropTarget): void {
 }
 
 function domHost(): DragHost {
-  return { events: window, geometry: readGeometry, drop: applyDrop }
+  return { events: window, geometry: readPaneGeometry, drop: applyDrop }
 }

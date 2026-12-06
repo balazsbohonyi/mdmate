@@ -478,3 +478,13 @@ Six findings from testing the app after T34, grouped into six tasks. Two questio
 - **Text wins over the edges for images (owner, 2026-12-07):** the edge zones are the outer quarter of the pane on each side (`EDGE_FRACTION`), which would have left only the middle to take a link, unlike an Explorer drop. On editable text an image links anywhere; the edges split elsewhere.
 - **Reading mode (owner):** a dragged image opens as a tab of its own. The reading view is read-only (`readingView.ts`), so `insertDropped` already declines it.
 - **Why a new Rust command:** `drop_image` trusts only paths a native drop recorded. Widening it would weaken that guard; the new command asks the access check instead, which grants nothing the page cannot already read.
+
+## P9.2-T41: Opening files by dragging them from the sidebar
+
+- The tree keeps running its own drag; over a row it moves, over a pane or strip it opens. `resolveDrop` takes no dragged tab for files, so no pane counts as their own and they are never pinned.
+- The preview is drawn by the tab drag's layer, but without its window-wide cover: the tree looks under the pointer for the folder to move into, and a cover would hide the rows from it.
+- A pinned tab already in the pane stays where it is on a strip drop. The plan said the open tab moves with the group; moving a pinned one would only reorder the pins.
+- Files dropped anywhere on a pane with no tabs open in it. A dragged tab still splits such a pane on its edges; for files that would only leave the empty pane beside, which is what the first drop after launch would do.
+- The opening lives in `tree/dragOpen.ts`: the ISC-246 scan keeps `openPath` out of the tree store so a click always uses the active pane, and a drag is the deliberate exception, since it names its pane.
+- The editor takes the focus after a drop. A tree click leaves it in the tree.
+- No label follows the pointer, as the tree drag had none.
