@@ -58,6 +58,7 @@ export class PaneEditor {
 
   /** Tells the host how far from the right edge the minimap and the scrollbar end, when it changes. */
   #watchRoom: ResizeObserver | undefined
+  #watchMinimap: MutationObserver | undefined
   #onRoom: ((right: number) => void) | undefined
 
   /** Called once when a tab is next put on screen. */
@@ -237,17 +238,29 @@ export class PaneEditor {
     // The minimap as it is drawn, not as it is planned: it is placed after its size is measured.
     const drawn = view.dom.querySelector<HTMLElement>('.cm-md-minimap')?.offsetWidth ?? 0
     this.#onRoom(scroller.offsetWidth - scroller.clientWidth + drawn)
-    if (this.#watchRoom !== undefined || typeof ResizeObserver === 'undefined') return
-    this.#watchRoom = new ResizeObserver(() => {
-      this.#measureRoom()
-    })
-    this.#watchRoom.observe(scroller)
+    if (this.#watchRoom !== undefined || this.#watchMinimap !== undefined) return
+    if (typeof ResizeObserver !== 'undefined') {
+      this.#watchRoom = new ResizeObserver(() => {
+        this.#measureRoom()
+      })
+      this.#watchRoom.observe(scroller)
+    }
+    // A tab put in this view makes a new minimap after the room was measured, and when the room it
+    // takes is the same as before, the scroller does not resize and nothing else says it is there.
+    if (typeof MutationObserver !== 'undefined') {
+      this.#watchMinimap = new MutationObserver(() => {
+        this.#measureRoom()
+      })
+      this.#watchMinimap.observe(view.dom, { childList: true })
+    }
   }
 
   /** Gives the state back to its follower and removes the view. */
   destroy(): void {
     this.#watchRoom?.disconnect()
     this.#watchRoom = undefined
+    this.#watchMinimap?.disconnect()
+    this.#watchMinimap = undefined
     this.#letGo()
     this.#shown = undefined
     this.#view?.destroy()

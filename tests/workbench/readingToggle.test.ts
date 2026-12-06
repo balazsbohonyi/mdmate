@@ -178,6 +178,28 @@ describe('ISC-1117: the button stays left of the minimap and the scrollbar', () 
   })
 })
 
+describe('ISC-1117: the button follows a minimap made after the room was measured', () => {
+  it('moves left of a minimap that appears, and back when it goes, with no resize of the scroller', async () => {
+    await start()
+    const scroller = document.querySelector<HTMLElement>('.cm-scroller')
+    if (scroller === null) throw new Error('no scroller')
+    Object.defineProperty(scroller, 'offsetWidth', { configurable: true, value: 500 })
+    Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 491 })
+    // A tab put in the pane swaps the editor's state; its minimap is made a frame later, at the
+    // width the one before had, so the scroller keeps its size and only the minimap's arrival tells.
+    const minimap = document.createElement('div')
+    minimap.className = 'cm-md-minimap'
+    Object.defineProperty(minimap, 'offsetWidth', { configurable: true, value: 100 })
+    document.querySelector('.cm-editor')?.append(minimap)
+    await settle()
+    expect(button()?.style.right).toBe('117px')
+
+    minimap.remove()
+    await settle()
+    expect(button()?.style.right).toBe('17px')
+  })
+})
+
 describe('ISC-1118: the icon and the hint follow the view', () => {
   it('draws the glasses in live and source and the pencil in reading', async () => {
     const [a] = await start()
