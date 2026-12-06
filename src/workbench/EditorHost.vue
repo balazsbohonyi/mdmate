@@ -28,6 +28,8 @@ let editor: PaneEditor | undefined
 const progress = ref<number | null>(null)
 /** How far the minimap and the scrollbar reach in from the right edge, for the view button. */
 const room = ref(0)
+/** The minimap's share of `room`, 0 when there is none. */
+const minimap = ref(0)
 /** Only a Markdown tab has a view to switch. */
 const switchable = computed(() => tabRecord(tabId)?.kind === 'markdown')
 
@@ -40,8 +42,9 @@ function show(id: string): void {
   editor ??= new PaneEditor(host.value, (percent) => {
     progress.value = percent
   })
-  editor.watchRoom((right) => {
+  editor.watchRoom((right, drawn) => {
     room.value = right
+    minimap.value = drawn
   })
   // A tree click shows a file without taking focus away from the tree (ISC-255).
   editor.show(follower, active && !isEditorFocusHeld(), rendered, view)
@@ -100,6 +103,7 @@ onBeforeUnmount(() => {
       :tab-id="tabId"
       :view="view"
       :right="room"
+      :minimap="minimap"
     />
     <ParseProgress
       v-if="progress !== null"

@@ -59,7 +59,7 @@ export class PaneEditor {
   /** Tells the host how far from the right edge the minimap and the scrollbar end, when it changes. */
   #watchRoom: ResizeObserver | undefined
   #watchMinimap: MutationObserver | undefined
-  #onRoom: ((right: number) => void) | undefined
+  #onRoom: ((right: number, minimap: number) => void) | undefined
 
   /** Called once when a tab is next put on screen. */
   readonly #afterPut = new Set<() => void>()
@@ -222,11 +222,12 @@ export class PaneEditor {
   }
 
   /**
-   * Calls `report` with the room the scrollbar and the minimap take at the right of the view, now
-   * and whenever it changes, so a button laid over the editor can stay left of both. The room is
-   * made by padding on the scroller, so its content box is what changes.
+   * Calls `report` with the room the scrollbar and the minimap take at the right of the view, and
+   * the minimap's share of it (0 with no minimap), now and whenever it changes, so a button laid
+   * over the editor can sit by them. The room is made by padding on the scroller, so its content
+   * box is what changes.
    */
-  watchRoom(report: (right: number) => void): void {
+  watchRoom(report: (right: number, minimap: number) => void): void {
     this.#onRoom = report
     this.#measureRoom()
   }
@@ -237,7 +238,7 @@ export class PaneEditor {
     const scroller = view.scrollDOM
     // The minimap as it is drawn, not as it is planned: it is placed after its size is measured.
     const drawn = view.dom.querySelector<HTMLElement>('.cm-md-minimap')?.offsetWidth ?? 0
-    this.#onRoom(scroller.offsetWidth - scroller.clientWidth + drawn)
+    this.#onRoom(scroller.offsetWidth - scroller.clientWidth + drawn, drawn)
     if (this.#watchRoom !== undefined || this.#watchMinimap !== undefined) return
     if (typeof ResizeObserver !== 'undefined') {
       this.#watchRoom = new ResizeObserver(() => {

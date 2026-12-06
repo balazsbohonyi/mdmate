@@ -132,7 +132,25 @@ describe('ISC-1117: the button is on Markdown tabs only', () => {
   })
 })
 
-describe('ISC-1117: the button stays left of the minimap and the scrollbar', () => {
+describe('ISC-1144: the button is a filled circle, 25% larger', () => {
+  it('is 35 px, round, bordered and filled in the tab strip colour, with a 20 px icon', async () => {
+    await start()
+    const found = button()
+    const classes = found?.classList
+    expect(classes?.contains('size-[35px]')).toBe(true)
+    expect(classes?.contains('rounded-full')).toBe(true)
+    expect(classes?.contains('border')).toBe(true)
+    expect(classes?.contains('border-border')).toBe(true)
+    // The tab strip's own token, opaque: no translucent fill and no blur behind it.
+    expect(classes?.contains('bg-tabstrip')).toBe(true)
+    expect(
+      [...(classes ?? [])].some((name) => name.includes('backdrop') || name.includes('/')),
+    ).toBe(false)
+    expect(found?.querySelector('svg')?.classList.contains('size-5')).toBe(true)
+  })
+})
+
+describe('ISC-1117 and ISC-1144: the button sits by the minimap and the scrollbar', () => {
   /** A ResizeObserver a test can fire, and the elements it watches. */
   const observers: { fire: () => void }[] = []
   const original = globalThis.ResizeObserver
@@ -155,7 +173,7 @@ describe('ISC-1117: the button stays left of the minimap and the scrollbar', () 
     globalThis.ResizeObserver = original
   })
 
-  it('is offset by the scrollbar and the minimap as drawn, and moves when the minimap goes', async () => {
+  it("has its centre on the minimap's edge, and a gap beside the scrollbar when the minimap goes", async () => {
     await start()
     const scroller = document.querySelector<HTMLElement>('.cm-scroller')
     if (scroller === null) throw new Error('no scroller')
@@ -169,7 +187,7 @@ describe('ISC-1117: the button stays left of the minimap and the scrollbar', () 
 
     for (const observer of observers) observer.fire()
     await settle()
-    expect(button()?.style.right).toBe('117px')
+    expect(button()?.style.right).toBe('91.5px')
 
     minimap.remove()
     for (const observer of observers) observer.fire()
@@ -192,7 +210,7 @@ describe('ISC-1117: the button follows a minimap made after the room was measure
     Object.defineProperty(minimap, 'offsetWidth', { configurable: true, value: 100 })
     document.querySelector('.cm-editor')?.append(minimap)
     await settle()
-    expect(button()?.style.right).toBe('117px')
+    expect(button()?.style.right).toBe('91.5px')
 
     minimap.remove()
     await settle()

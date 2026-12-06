@@ -9,17 +9,26 @@ import { toggleReading, viewButtonHint } from './viewMode'
 /**
  * The button over the top right of a Markdown tab's content: it shows the view a press goes to, the
  * glasses to read and the pencil to edit, and a press changes only this tab. It is laid over the
- * editor and takes no room from the text; `right` keeps it left of the minimap and the scrollbar.
+ * editor and takes no room from the text. With a minimap its centre is on the minimap's left edge,
+ * so half of it covers the minimap; with none it stands a few pixels from the scrollbar.
  */
-const { tabId, view, right } = defineProps<{
+const { tabId, view, right, minimap } = defineProps<{
   tabId: string
   view: TabView
-  /** How far from the right edge the minimap and the scrollbar end, in CSS pixels. */
+  /** How far from the right edge the minimap and the scrollbar reach in, in CSS pixels. */
   right: number
+  /** The minimap's share of `right`: 0 when there is none. */
+  minimap: number
 }>()
+
+/** The width and height of the button: 28 px made 25% larger. */
+const SIZE = 35
+/** The room between the button and the scrollbar when there is no minimap to cover. */
+const GAP = 8
 
 const reading = computed(() => view === 'reading')
 const hint = computed(() => viewButtonHint(view))
+const offset = computed(() => (minimap > 0 ? right - SIZE / 2 : right + GAP))
 
 function press(event: MouseEvent): void {
   // Ctrl+click is the other action of the button: open the other view to the right, or show the
@@ -37,19 +46,19 @@ function press(event: MouseEvent): void {
     <button
       type="button"
       data-view-toggle
-      class="absolute top-1.5 z-10 flex size-7 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground shadow-xs backdrop-blur-sm transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-      :style="{ right: `${String(right + 8)}px` }"
+      class="absolute top-1.5 z-10 flex size-[35px] items-center justify-center rounded-full border border-border bg-tabstrip text-tab-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      :style="{ right: `${String(offset)}px` }"
       :aria-label="reading ? 'Edit this file' : 'Read this file'"
       @mousedown.prevent
       @click="press"
     >
       <Pencil
         v-if="reading"
-        class="size-4"
+        class="size-5"
       />
       <Glasses
         v-else
-        class="size-4"
+        class="size-5"
       />
     </button>
   </HoverHint>
