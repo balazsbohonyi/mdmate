@@ -469,3 +469,12 @@ Six findings from testing the app after T34, grouped into six tasks. Two questio
 - **Not measured:** a touch pointer; the real WebView2 window (ISC-1154 is the owner's check, with ISC-1152).
 - **Fault found by the owner, and fixed:** the margins were an object literal in the template, so the splitter registered the handle again on the first step of every drag and dropped it. They are a constant of the script (`HIT_AREA`). A literal there is wrong even though the compiled template lists only `id` and `onDragging` as changing: the app compared it anyway, and the test build did not, which is why no test saw it. Why the two builds differ was not worked out.
 - **What the first checks missed:** one jump of the pointer per press. A drag is checked with many small steps on one page, and the line's position is read after each.
+
+## Dragging from the sidebar (2026-12-06, T41 and T42)
+
+- **Not built or planned before:** a tree drag only moved rows or copied them out of the window. The nearest note was idea 4 in `ai-docs/other/ideas.md` (drag a row into the editor for a link).
+- **Owner's answers (grilling):** the zones of a dragged tab; all selected files, in sidebar order, the grabbed one shown; folders skipped but a selected file inside one opens; one new split for an edge drop; no second tab in the target pane; no confirmation.
+- **Images on text:** option B, a link as an Explorer drop makes, over opening a tab. T42 covers images only; a link to a Markdown file by dragging it stays idea 4.
+- **Text wins over the edges for images (owner, 2026-12-07):** the edge zones are the outer quarter of the pane on each side (`EDGE_FRACTION`), which would have left only the middle to take a link, unlike an Explorer drop. On editable text an image links anywhere; the edges split elsewhere.
+- **Reading mode (owner):** a dragged image opens as a tab of its own. The reading view is read-only (`readingView.ts`), so `insertDropped` already declines it.
+- **Why a new Rust command:** `drop_image` trusts only paths a native drop recorded. Widening it would weaken that guard; the new command asks the access check instead, which grants nothing the page cannot already read.

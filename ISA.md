@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1134/1146
+progress: 1134/1157
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1214,6 +1214,17 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1152 | manual | press Ctrl+R in the real window | owner verdict | owner review | literal |  |  |
 | ISC-1153 | bash | read the classes of the split handle in a row split and a column split | the line is 1 px drawn and 1 px of layout, and the grab strip is 12 px in a row split (3 before the line, 8 after) and 13 in a column split (5 and 7), above the panes | pnpm test:web tests/workbench/splitHandle.test.ts | owner request |  |  |
 | ISC-1154 | manual | grab the line between two split panes in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1155 | bash | drag a sidebar file onto a tab strip | a tab at the drop spot, after the pinned tabs | pnpm test:web | owner request |  |  |
+| ISC-1156 | bash | drag a sidebar file onto the middle and onto each edge of a pane | a tab in that pane; one new split on that side holding all the files | pnpm test:web | owner request |  |  |
+| ISC-1157 | bash | drag a selection of files and folders, selected out of order | every selected file in sidebar order, the grabbed one shown, folders skipped | pnpm test:web | owner request |  |  |
+| ISC-1158 | bash | drag files that the target pane and another pane already show | no second tab in the target pane; a strip drop moves the open one with the group | pnpm test:web | owner request |  |  |
+| ISC-1159 | bash | drag a sidebar row onto a folder, past the window edge, and press Escape over a pane | moved, handed to the OS, nothing | pnpm test:web | owner request |  |  |
+| ISC-1160 | bash | drag a known binary and an image from the sidebar onto a pane | a toast for the binary and no tab; an image tab | pnpm test:web | owner request |  |  |
+| ISC-1161 | manual | drag one and several files from the sidebar onto strips, panes and edges in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1162 | bash | drag a sidebar image, alone and with a Markdown file, onto editable text | a link at the drop point, near an edge too, and no image tab; the Markdown file opens | pnpm test:web | owner request |  |  |
+| ISC-1163 | bash | drag a sidebar image onto a strip, an edge, a reading view and an untitled document | an image tab, a split, an image tab, a copy in the draft folder with its link | pnpm test:web | owner request |  |  |
+| ISC-1164 | bash | call the new command for a file the page may and may not read, and the drop command for an unrecorded path | linked or copied; refused; refused | pnpm check:rust | owner request |  |  |
+| ISC-1165 | manual | drag a sidebar image onto a note in the real window | owner verdict | owner review | literal |  |  |
 
 ## Features
 
@@ -2261,6 +2272,17 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-1152: The owner finds Ctrl+R toggles the reading view in the real window.
 - [x] ISC-1153: The line between two split panes is drawn 1 px wide and takes 1 px of layout, and can be grabbed over a strip wider than before: 12 px in a row split (3 px into the pane before it, where a scrollbar can sit, and 8 into the one after it) and 13 px in a column split (5 and 7, so the lower pane's tab strip is untouched), above the panes beside it; the whole strip lights the line and shows the resize cursor.
 - [x] ISC-1154: The owner finds the line between split panes easy to grab in the real window.
+- [ ] ISC-1155: A file dragged from the sidebar onto a pane's tab strip opens as a tab at the drop spot, after the pinned tabs.
+- [ ] ISC-1156: A drop on the middle of a pane opens the files in that pane, and a drop on an edge opens all of them in one new split on that side; the drop preview and the cursor show where they will land, and an edge drop whose files are all refused leaves no new pane.
+- [ ] ISC-1157: Dragging selected rows opens every selected file, one inside a selected folder too, in the order the sidebar shows them, with the grabbed file shown and with no confirmation; folders are skipped, and a drag of folders only is not allowed over a pane.
+- [ ] ISC-1158: A drop makes no second tab for a file in the target pane: its tab is kept, and on a strip drop moves with the group; a tab in another pane does not count.
+- [ ] ISC-1159: Anti: a drag onto a sidebar folder still moves, a drag past the window edge still copies, and Escape over a pane opens nothing.
+- [ ] ISC-1160: Dropped files open as a tree click opens them: an image in an image tab, a refused binary with its toast and no tab.
+- [ ] ISC-1161: The owner opens files by dragging them from the sidebar in the real window.
+- [ ] ISC-1162: A sidebar image released anywhere on the text of an editable document, near an edge of the pane too, inserts a link at that point and opens no tab, while the other dragged files open in that pane.
+- [ ] ISC-1163: A sidebar image released on a tab strip, a read-only document or a tab in reading mode opens in an image tab of its own, an edge outside editable text still splits, and an untitled document gets a copy in its draft folder.
+- [ ] ISC-1164: Anti: Rust links or copies a sidebar image only when its access check lets the page read that path, and the Explorer drop command still refuses a path no drop delivered.
+- [ ] ISC-1165: The owner adds an image to a note by dragging it from the sidebar.
 - [x] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
 
 ### F16 · Math

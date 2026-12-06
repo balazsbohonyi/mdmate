@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T40`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T42`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -380,6 +380,47 @@
 **Tests:** `tests/workbench/splitHandle.test.ts` for the handle's classes in both orientations; the real window measures the hit width.
 
 **Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1153 closes on the test; ISC-1154 is the owner's.
+
+### P9.2-T41: Drag files from the sidebar into a pane
+
+**Why:** files dragged from Explorer open in the app, but a file dragged from the sidebar cannot be opened on a pane or a tab strip (owner). Today a tree drag only moves rows between folders, or copies them out past the window's edge, and shows "not allowed" over the editor.
+
+**The behaviour (owner, 2026-12-06):**
+
+- **Zones, as for a dragged tab:** a pane's tab strip inserts the files at that spot (after the pinned tabs); the middle of a pane opens them in that pane; an edge opens them in one new split on that side. The drop preview of the tab drag shows where. The one exception is an image over editable text (T42).
+- **Several rows:** all selected files open. Grabbing an unselected row takes that row alone, as a move does.
+- **Order:** top to bottom as the sidebar shows them, not the order they were selected.
+- **Shown afterwards:** the file that was grabbed.
+- **Folders** (and workspace roots) in the selection are skipped, not opened file by file. A selected file inside a selected folder still opens. A drag of folders only shows "not allowed" over a pane.
+- **No second tab in one pane:** a file the target pane already shows keeps its tab, and on a strip drop that tab moves with the group. A tab in another pane does not count.
+- **No confirmation**, however many files.
+- **Unchanged:** a drop on a sidebar folder still moves, past the window's edge still copies, Escape cancels, and drops from Explorer stay as they are.
+
+**The change:** the tree drag (`FileTree.vue`, pointer events) also asks for a pane target while it is outside the tree. `resolveDrop` (`tabDropTarget.ts`) assumes a dragged tab with a source pane; a file drag has none and is never pinned, so it needs its own input rather than a made-up tab. Pane geometry and the preview come from the tab drag (`tabDrag.ts`, `TabDragLayer.vue`). Files open through `openPath` with the target pane, so images get image tabs and refused binaries their toast, as from a tree click. That alone covers a drop on the middle of a pane: a strip drop also moves each tab to its index, and an edge drop makes the split and puts the tabs in it. An edge drop whose files all fail or are refused leaves no new pane. The files taken from the selection are every selected file, not `selectedTargets()`, which drops what lies inside a selected folder.
+
+**Tests:** pure tests for the targets of a file drag; a mounted tree and workbench driving the drag with pointer events for each zone, several rows, folders, an already open file, and the move that must not change. Every drag moves in many small steps, in jsdom and in the browser: a single jump hid a drag that died on its second step (T40). Real window.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1155 to ISC-1160 close on the tests; ISC-1161 is the owner's.
+
+### P9.2-T42: A sidebar image dropped on document text inserts a link
+
+**Why:** an image dragged from Explorer onto a document's text becomes a link where it is released; the same gesture from the sidebar must do the same (owner, option B).
+
+**Depends on:** T41.
+
+**The behaviour:**
+
+- **On the text of an editable document, the text wins over the edge zones** (owner, 2026-12-07): a drag holding an image inserts one link per image at the drop point, anywhere on the text, and opens no tab for it. Text is what an Explorer drop treats as text (`.cm-content`). The other dragged files open in that pane, as in a mixed Explorer drop.
+- **A tab in reading mode** opens a dragged image as a tab of its own (owner), as do a tab strip and a read-only document. An untitled document copies it into its draft folder, as for an Explorer drop.
+- The edge zones still split everywhere else: outside the text, and over a read-only document or a reading view.
+- While a drop would link, the preview shows the insertion point in the text, not the pane tint that means "opens here".
+- The link rule is the one for Explorer drops: in place when the image is inside the document's workspace folder, else a copy in its images folder.
+
+**The change:** Rust's `drop_image` accepts only a path that a native drop recorded (`state.drops().lookup`), so it would refuse a sidebar file. Add a command for a file of the workspace that shares the linking and copying and instead requires `state.access().check(path)`, the test for what the page may already read. `drop_image` keeps its guard. The page side reuses `insertDropped` (`imagePaste.ts`) with a sink call for the new command, on `platform/` and the mock host too.
+
+**Tests:** Rust tests (linked in place, copied from another root, refused outside what the page may read, `drop_image` still refuses an unrecorded path); page tests for each landing place and a mixed drag.
+
+**Done when:** `pnpm check`, `pnpm check:rust` and `pnpm test:web` are green. ISC-1162 to ISC-1164 close on the tests; ISC-1165 is the owner's.
 
 ## Checks for the phase
 
