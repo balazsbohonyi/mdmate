@@ -94,8 +94,14 @@ beforeEach(() => {
     tx: 0,
     ty: 0,
     unit: 1,
-    save: () => undefined,
-    restore: () => undefined,
+    // As a real canvas: `restore` brings back the strength `save` found.
+    saved: [] as number[],
+    save() {
+      this.saved.push(this.globalAlpha)
+    },
+    restore() {
+      this.globalAlpha = this.saved.pop() ?? 1
+    },
     translate(x: number, y: number) {
       this.tx = x
       this.ty = y
