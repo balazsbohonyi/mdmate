@@ -11,6 +11,7 @@ import { createFollowerState, createState, createView } from '@/editor/create'
 import { Text } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { refreshLineNumbers } from '@/editor/lineNumbers'
+import { previewEffect } from '@/editor/previewMode'
 import { applySettingsText, resetSettingsState } from '@/features/settings/store'
 import { FONT_PRESETS } from '@/lib/fontPresets'
 import { DEFAULT_SETTINGS, resetSettings, settings } from '@/lib/settings'
@@ -306,6 +307,25 @@ describe('the number of a heading line is centered on the heading (ISC-687)', ()
     expect(valuesOf(`${element}.cm-gutter-h4`, 'padding-top')).toEqual([
       'calc(0 * var(--doc-heading-4, 1.1) * var(--doc-size, 15px) + (var(--doc-heading-4, 1.1) - 1) * var(--doc-line-height, 1.4) * var(--doc-size, 15px) / 2)',
     ])
+  })
+
+  it('moves no number in source mode, where a heading line is as high as any other (ISC-1168)', () => {
+    load({ lineNumbers: true })
+    // The way Ctrl+E does it: a Markdown tab with live preview, switched to the raw text.
+    const source = follower('# One\n\n## Two\n\nend', true)
+    const raw = previewEffect(source.state, false)
+    if (raw !== null) source.dispatch({ effects: raw })
+    const live = markdown('# One\n\nend')
+    expect(live.dom.classList.contains('cm-source-mode')).toBe(false)
+    // The heading lines are still marked, so the rules below are what keeps their numbers in place.
+    for (const level of [1, 2, 3, 4, 5, 6]) {
+      const rule = `.cm-lineNumbersOn.cm-source-mode .cm-lineNumbers .cm-gutterElement.cm-gutter-h${String(level)}`
+      expect(valuesOf(rule, 'padding-top'), `h${String(level)}`).toEqual(['0'])
+    }
+    expect(
+      source.dom.matches('.cm-lineNumbersOn.cm-source-mode') &&
+        source.dom.querySelector('.cm-lineNumbers .cm-gutterElement.cm-gutter-h2') !== null,
+    ).toBe(true)
   })
 
   it('uses the same top padding for a heading line that the editor gives the line itself', () => {

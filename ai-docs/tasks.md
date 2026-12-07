@@ -250,6 +250,7 @@ Reading view and developer tools (owner request, 2026-12-05; plan: [T27 to T33](
 - [x] P9.2-T41: Drag one or more files from the sidebar onto a pane or a tab strip to open them (owner request, after T40) — closes ISC-1155 to ISC-1160; ISC-1161 is the owner's
 - [x] P9.2-T42: A sidebar image dropped on document text inserts a link, as an Explorer drop does (depends on T41) — closes ISC-1162 to ISC-1164; ISC-1165 is the owner's
 - [x] P9.2-T43: A click on a tab in a scrolled strip selects that tab (owner finding, after T42) — closes ISC-1166; ISC-1167 is the owner's
+- [x] P9.2-T44: Line numbers of headings sit on their lines in source mode (owner finding, after T43) — closes ISC-1168; ISC-1169 is the owner's
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

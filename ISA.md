@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1147/1159
+progress: 1149/1161
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1227,6 +1227,8 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1165 | manual | drag a sidebar image onto a note in the real window | owner verdict | owner review | literal |  |  |
 | ISC-1166 | bash | scroll a tab strip away from its active tab and draw it again with the same values; rename and move the active tab | the strip stays put; the active tab is brought into view | pnpm test:web tests/workbench/tabStripScroll.test.ts | derived: reported-by-owner |  |  |
 | ISC-1167 | manual | scroll the strips of split panes to the last tab and click it in the real window | owner verdict | owner review | literal |  |  |
+| ISC-1168 | bash | show headings with line numbers on, then switch the tab to the raw Markdown | no gutter element of a heading is moved down in source mode | pnpm test:web tests/editor/lineNumbers.test.ts | derived: reported-by-owner |  |  |
+| ISC-1169 | manual | press Ctrl+E on a document with headings and line numbers on, in the real window | owner verdict | owner review | literal |  |  |
 
 ## Features
 
@@ -2287,6 +2289,8 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-1165: The owner adds an image to a note by dragging it from the sidebar.
 - [x] ISC-1166: A tab strip scrolls to its active tab only when that tab changes, moves or is drawn at another width, or the number of tabs changes, so a click on a tab selects that tab also in a pane without the focus.
 - [x] ISC-1167: The owner selects the tab they click in a scrolled strip of any split pane.
+- [x] ISC-1168: In source mode the line number of a heading line sits on its line, like every other number.
+- [x] ISC-1169: The owner sees every line number beside its own line in source mode.
 - [x] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
 
 ### F16 · Math
@@ -2807,6 +2811,8 @@ Why: a note can be read as a page, not only edited, and the same note can be edi
 - 2026-12-02 (P9.2-T2): **Conjectured:** the build half of `languages-lazy` (ISC-71) inspected the chunks the page loads first. **Refuted by:** running `node scripts/check-arch.mjs languages-lazy --dist <a real --sourcemap build>` failed on the bundler's runtime stub (`rolldown-runtime-*.js`: 158 bytes, no map, no `sourceMappingURL` line), and the plain run only printed "build not inspected", so no real build had ever been scanned. **Learned:** a rule that passes with a note when its input is missing proves nothing until it has been run on a real input. **Criterion now:** the scan skips a chunk with no map and no `sourceMappingURL` line, fails one that names a map it lacks, and fails a build in which no chunk has a map; `math-mermaid-lazy` (ISC-1007) shares the scan, and both pass on a real build (tests/scripts/checkArch.test.ts).
 
 ## Verification
+- ISC-1169 (2026-12-08, P9.2-T44): the owner checked it: "the fix is working".
+- ISC-1168 (2026-12-07, P9.2-T44): `tests/editor/lineNumbers.test.ts` ("moves no number in source mode": failed without the rule). Headless Chrome, numbers measured against the middle of their lines: before, source mode was 17, 12 and 8 px low on H1, H2 and H3; after, 1 px like every other source line, and live preview stayed at 0. Release app on the owner's `large-5MB-10.md` (2026-12-08): every visible number 1 px in source mode and 0 in live preview.
 - ISC-1167 (2026-12-07, P9.2-T43): the owner checked it: "this is solved now and the related ISCs can be closed".
 - ISC-1166 (2026-12-07, P9.2-T43): `tests/workbench/tabStripScroll.test.ts` ("stays where it was scrolled when the tabs are only drawn again": failed on the old code with the strip back at 0). Release app with its own data folder, the owner's 5, 3 and 10 MB files in three panes: before, the press scrolled the strip to 0, the release landed on another tab and nothing was selected, in all three panes; after, each pane selected `-10` and kept its scroll. Relaunched on the same data, each pane showed its active tab (one strip 2 px narrower than its tab). The same test file holds the rename and move cases.
 - ISC-1165 (2026-12-07, P9.2-T42): the owner checked it: "I tested all this and everything works as expected".

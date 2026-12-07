@@ -10,6 +10,7 @@ import {
 import { DEFAULT_HEADING_SCALE, settings } from '@/lib/settings'
 import { FrontmatterWidget } from './livePreview/blocks/widgets'
 import { frontmatterEnd } from './livePreview/frontmatter'
+import { SOURCE_MODE_CLASS } from './previewMode'
 import { isReading } from './readingView'
 
 /**
@@ -27,7 +28,8 @@ import { isReading } from './readingView'
  *
  * A heading line is taller than body text and its text sits lower (a heading has top padding), so the
  * gutter element of a heading line carries its level (`cm-gutter-hN`) and the theme moves the number
- * down to the middle of the heading's first row (`headingGutterRules`).
+ * down to the middle of the heading's first row (`headingGutterRules`). In source mode a heading line
+ * is as high as any other, so there the number stays where it is.
  */
 
 const views = new Set<EditorView>()
@@ -165,10 +167,11 @@ export function headingGutterRules(): Record<string, Record<string, string>> {
   HEADING_PADDING_TOP.forEach((padding, index) => {
     const scale = `var(--doc-heading-${String(index + 1)}, ${String(DEFAULT_HEADING_SCALE[index])})`
     const text = 'var(--doc-size, 15px)'
-    rules[`&.cm-lineNumbersOn .cm-lineNumbers .cm-gutterElement.cm-gutter-h${String(index + 1)}`] =
-      {
-        paddingTop: `calc(${String(padding)} * ${scale} * ${text} + (${scale} - 1) * var(--doc-line-height, 1.4) * ${text} / 2)`,
-      }
+    const element = `.cm-lineNumbers .cm-gutterElement.cm-gutter-h${String(index + 1)}`
+    rules[`&.cm-lineNumbersOn ${element}`] = {
+      paddingTop: `calc(${String(padding)} * ${scale} * ${text} + (${scale} - 1) * var(--doc-line-height, 1.4) * ${text} / 2)`,
+    }
+    rules[`&.cm-lineNumbersOn.${SOURCE_MODE_CLASS} ${element}`] = { paddingTop: '0' }
   })
   return rules
 }
