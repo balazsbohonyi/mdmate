@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1143/1157
+progress: 1145/1157
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-02T21:03:22Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -2278,11 +2278,11 @@ Why: the shape of a long file is seen at a glance, and any part of it is one pre
 - [x] ISC-1158: A drop makes no second tab for a file in the target pane: its tab is kept, and on a strip drop moves with the group unless it is pinned; a tab in another pane does not count.
 - [x] ISC-1159: Anti: a drag onto a sidebar folder still moves, a drag past the window edge still copies, and Escape over a pane opens nothing.
 - [x] ISC-1160: Dropped files open as a tree click opens them: an image in an image tab, a refused binary with its toast and no tab.
-- [ ] ISC-1161: The owner opens files by dragging them from the sidebar in the real window.
+- [x] ISC-1161: The owner opens files by dragging them from the sidebar in the real window.
 - [x] ISC-1162: A sidebar image released anywhere on the text of an editable document, near an edge of the pane too, inserts a link at that point and opens no tab, while the other dragged files open in that pane.
 - [x] ISC-1163: A sidebar image released on a tab strip, a read-only document or a tab in reading mode opens in an image tab of its own, an edge outside editable text still splits, and an untitled document gets a copy in its draft folder.
 - [x] ISC-1164: Anti: Rust links or copies a sidebar image only when its access check lets the page read that path, and the Explorer drop command still refuses a path no drop delivered.
-- [ ] ISC-1165: The owner adds an image to a note by dragging it from the sidebar.
+- [x] ISC-1165: The owner adds an image to a note by dragging it from the sidebar.
 - [x] ISC-956: With the minimap on, a keystroke in a live preview tab costs at most 1 ms more at p95 than with the minimap that draws the source, on the 1 MiB trusted typing scenario and the 3 MiB find scenario, release builds measured in one session.
 
 ### F16 · Math
@@ -2803,6 +2803,8 @@ Why: a note can be read as a page, not only edited, and the same note can be edi
 - 2026-12-02 (P9.2-T2): **Conjectured:** the build half of `languages-lazy` (ISC-71) inspected the chunks the page loads first. **Refuted by:** running `node scripts/check-arch.mjs languages-lazy --dist <a real --sourcemap build>` failed on the bundler's runtime stub (`rolldown-runtime-*.js`: 158 bytes, no map, no `sourceMappingURL` line), and the plain run only printed "build not inspected", so no real build had ever been scanned. **Learned:** a rule that passes with a note when its input is missing proves nothing until it has been run on a real input. **Criterion now:** the scan skips a chunk with no map and no `sourceMappingURL` line, fails one that names a map it lacks, and fails a build in which no chunk has a map; `math-mermaid-lazy` (ISC-1007) shares the scan, and both pass on a real build (tests/scripts/checkArch.test.ts).
 
 ## Verification
+- ISC-1165 (2026-12-07, P9.2-T42): the owner checked it: "I tested all this and everything works as expected".
+- ISC-1161 (2026-12-07, P9.2-T41): the owner checked it: "I tested all this and everything works as expected".
 - ISC-1164 (2026-12-07, P9.2-T42): `pnpm test:rust link_image drop_image` (`link_image` links a workspace file no drop delivered and copies one of another root; refuses a file the page may not read and a non-image; `drop_image` still refuses an undropped path). The page calls `linkImage`, never `dropImage`, for a sidebar file (`dragLink.test.ts`).
 - ISC-1163 (2026-12-07, P9.2-T42): `tests/features/dragLink.test.ts` (an image tab from the strip, from a reading view and from an unsupported-encoding document; a split beside the text and for a Markdown file over it; a copy in the draft folder for an untitled document). Chrome: a release beside the text column near the right edge split and opened the picture. Release app: the strip drop opened an image tab; on an untitled document the copy was at `drafts/1/assets/pic.png`, linked and loaded, with no `assets` folder in the workspace.
 - ISC-1162 (2026-12-07, P9.2-T42): `tests/features/dragLink.test.ts` ("a picture on the text of a document": a link at the drop point with the insertion bar and no tab, also in the edge zone; two pictures linked and the Markdown file opened in the pane; a copy into `assets` for a picture of another root). Also headless Chrome with real pointer events: below the last line and on a heading line the link landed there, with no new tab. Release app with its own data folder: a drag onto the text wrote `![](img/pic.png)` through `image_link` and the picture loaded (128x128).
