@@ -158,6 +158,64 @@ describe('the strip scrolls and shows no scrollbar (ISC-247)', () => {
     expect(strip.scrollLeft).toBe(100)
   })
 
+  // A press on a tab of a pane without the focus redraws its strip. Scrolling back to the active
+  // tab then moved the pressed tab from under the pointer, and the click was lost (ISC-1166).
+  it('stays where it was scrolled when the tabs are only drawn again', async () => {
+    const m = mount(
+      Array.from({ length: 8 }, (_, i) => tab(i + 1)),
+      'tab-1',
+    )
+    await flush()
+    const strip = scroller()
+    layOut(strip, 8)
+    strip.scrollLeft = 500
+    m.state.tabs = m.state.tabs.map((each) => ({ ...each }))
+    await flush()
+    expect(strip.scrollLeft).toBe(500)
+    m.state.tabs = m.state.tabs.map((each, i) => tab(i + 1, each.id === 'tab-1'))
+    await flush()
+    expect(strip.scrollLeft).toBe(500)
+  })
+
+  it('shows the whole active tab again when its name changes and it grows', async () => {
+    const m = mount(
+      Array.from({ length: 8 }, (_, i) => tab(i + 1)),
+      'tab-1',
+    )
+    await flush()
+    const strip = scroller()
+    layOut(strip, 8)
+    m.state.activeId = 'tab-3'
+    await flush()
+    strip.scrollLeft = 0
+    m.state.tabs = m.state.tabs.map((each) =>
+      each.id === 'tab-3' ? { ...each, title: 'a-much-longer-name.md' } : each,
+    )
+    await flush()
+    expect(strip.scrollLeft).toBe(0)
+    strip.scrollLeft = 250
+    m.state.tabs = m.state.tabs.map((each) =>
+      each.id === 'tab-3' ? { ...each, title: 'and-longer-still-than-that.md' } : each,
+    )
+    await flush()
+    expect(strip.scrollLeft).toBe(200)
+  })
+
+  it('follows the active tab when it moves to another place in the strip', async () => {
+    const m = mount(
+      Array.from({ length: 8 }, (_, i) => tab(i + 1)),
+      'tab-1',
+    )
+    await flush()
+    const strip = scroller()
+    layOut(strip, 8)
+    m.state.tabs = [...m.state.tabs.slice(1), tab(1)]
+    await nextTick()
+    layOut(strip, 8)
+    await flush()
+    expect(strip.scrollLeft).toBe(500)
+  })
+
   it('brings a tab into view when one is added and made active', async () => {
     const m = mount(
       Array.from({ length: 4 }, (_, i) => tab(i + 1)),

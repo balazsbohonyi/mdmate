@@ -139,9 +139,18 @@ function showTab(id: string): void {
   else if (box.right > bar.right) strip.scrollLeft += box.right - bar.right
 }
 
-/** The active tab is brought into view when it changes, and when a tab is added or removed. */
+/**
+ * The active tab is brought into view when it changes, moves in the strip or is drawn at another
+ * width (a new name, the link icon), and when a tab is added or removed, and at no other time. The
+ * source is a string, so that a redraw with the same values does not run this: a strip scrolled by
+ * hand would jump back under the pointer, and a press on a tab of a pane without the focus redraws
+ * it, which lost the click.
+ */
 watch(
-  () => [activeId, tabs.length] as const,
+  () => {
+    const at = tabs.findIndex((tab) => tab.id === activeId)
+    return JSON.stringify([activeId, tabs.length, at, tabs[at]?.title, tabs[at]?.linked])
+  },
   async () => {
     await nextTick()
     if (activeId !== null) showTab(activeId)
