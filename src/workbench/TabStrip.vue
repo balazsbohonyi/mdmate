@@ -67,7 +67,7 @@ const emit = defineEmits<{
   press: [id: string, event: PointerEvent]
   /** A tab was double-clicked: maximize its pane, or put the sizes back. */
   maximize: []
-  /** The + button: a new file in this pane. */
+  /** The + button, or a double-click on blank space in the strip: a new file in this pane. */
   new: []
   /** The tab-list menu was dismissed (a click outside it) while Ctrl+Tab had it open. */
   cycleCancel: []
@@ -124,6 +124,14 @@ watch(
 )
 
 const scroller = useTemplateRef<HTMLElement>('scroller')
+
+/**
+ * A double-click on blank space opens a new file. Blank means the scroller itself: a tab, or
+ * anything inside one, is a different target, and the strip buttons sit outside the scroller.
+ */
+function onBlankDoubleClick(event: MouseEvent): void {
+  if (event.target === scroller.value) emit('new')
+}
 
 /**
  * Scrolls the strip just far enough to show a tab, with no effect on any other scroller (a plain
@@ -198,6 +206,7 @@ function run(action: () => Promise<unknown> | void): void {
       ref="scroller"
       role="tablist"
       class="flex min-w-0 flex-1 items-stretch overflow-x-auto overscroll-x-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      @dblclick="onBlankDoubleClick"
     >
       <ContextMenu
         v-for="tab in tabs"
