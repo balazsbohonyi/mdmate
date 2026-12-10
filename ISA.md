@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1149/1171
+progress: 1151/1171
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-10T21:50:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1365,8 +1365,8 @@ Why: a dense keyboard-driven layout you can rearrange freely is what separates t
 - [x] ISC-865: When a question bar over an editor (save before close, revert, open link, disk conflict) closes after an answer and its tab stays open, the focus returns to the editor.
 - [x] ISC-866: The owner finds the question buttons right from the keyboard in the real window.
 - [x] ISC-867: After the save-settings-first question is answered, the focus returns to the control that asked.
-- [ ] ISC-1170: Splitting a pane inside an existing row or column of N children gives the new pane 1/(N+1) of that split and scales the existing siblings down proportionally while keeping their relative ratios, across every split path.
-- [ ] ISC-1171: Closing a pane in a split of three or more children scales the remaining siblings up proportionally to fill the split while keeping their relative ratios.
+- [x] ISC-1170: Splitting a pane inside an existing row or column of N children gives the new pane 1/(N+1) of that split and scales the existing siblings down proportionally while keeping their relative ratios, across every split path.
+- [x] ISC-1171: Closing a pane in a split of three or more children scales the remaining siblings up proportionally to fill the split while keeping their relative ratios.
 - [ ] ISC-1172: The owner sees panes resize proportionally when creating and closing horizontal and vertical splits in the real window.
 - [ ] ISC-1173: Double-clicking a tab in a multi-pane layout maximizes its pane along every ancestor split, shrinking horizontal siblings to a compact readable width (~150 px floor) and vertical siblings to their tab-strip height (~40 px), and double-clicking the maximized tab again restores the pre-maximize sizes; double-clicking a tab in a lone pane does nothing.
 - [ ] ISC-1174: While a pane is maximized, focusing a minimized pane switches maximize to that pane (accordion style) while keeping the pre-maximize sizes; clicking a close, pin or unlink button on a minimized tab runs without jump-maximizing first; and double-clicking a minimized tab leaves it maximized rather than immediately restoring.
@@ -2832,6 +2832,8 @@ Why: a note can be read as a page, not only edited, and the same note can be edi
 - 2026-12-02 (P9.2-T2): **Conjectured:** the build half of `languages-lazy` (ISC-71) inspected the chunks the page loads first. **Refuted by:** running `node scripts/check-arch.mjs languages-lazy --dist <a real --sourcemap build>` failed on the bundler's runtime stub (`rolldown-runtime-*.js`: 158 bytes, no map, no `sourceMappingURL` line), and the plain run only printed "build not inspected", so no real build had ever been scanned. **Learned:** a rule that passes with a note when its input is missing proves nothing until it has been run on a real input. **Criterion now:** the scan skips a chunk with no map and no `sourceMappingURL` line, fails one that names a map it lacks, and fails a build in which no chunk has a map; `math-mermaid-lazy` (ISC-1007) shares the scan, and both pass on a real build (tests/scripts/checkArch.test.ts).
 
 ## Verification
+- ISC-1171 (2026-12-10, P9.2-T45): `tests/workbench/splitTree.test.ts` ("shares the closed pane space among the others in proportion", "returns three equal panes to two equal halves when one closes", and the seeded loop "share a split in proportion when a pane joins it or leaves it", which checks 300 seeds of random closes from splits of three or more): all three fail on the old `removePane` (stashed `splitTree.ts`: 7 of the new tests failed) and pass on the new one. Release app (`pnpm tauri build --no-bundle`, own data folder and WebView2 profile, driven over the DevTools port with real key and mouse events): three panes in a row measured 33.3 / 33.3 / 33.3 and in a column 33.3 / 33.3 / 33.3; closing the middle one of three gave 50.0 / 50.0.
+- ISC-1170 (2026-12-10, P9.2-T45): `tests/workbench/splitTree.test.ts` ("adds to the row it is already in, sharing the row in equal thirds", "shrinks the old panes in proportion when they were resized by hand", "shares a column in equal thirds too", "joins the row it is dropped into", and the seeded loop named above, whose joins keep the old ratios and give the new pane 100 / (N + 1) in 200 or more cases): all fail on the old `insertBeside` and pass on the new one. Release app, same setup: a row dragged to 19.8 / 80.2 and then split gave 13.2 / 53.5 / 33.3 (the model says 13.3 / 53.3 / 33.3; the rest is pixel rounding).
 - ISC-1169 (2026-12-08, P9.2-T44): the owner checked it: "the fix is working".
 - ISC-1168 (2026-12-07, P9.2-T44): `tests/editor/lineNumbers.test.ts` ("moves no number in source mode": failed without the rule). Headless Chrome, numbers measured against the middle of their lines: before, source mode was 17, 12 and 8 px low on H1, H2 and H3; after, 1 px like every other source line, and live preview stayed at 0. Release app on the owner's `large-5MB-10.md` (2026-12-08): every visible number 1 px in source mode and 0 in live preview.
 - ISC-1167 (2026-12-07, P9.2-T43): the owner checked it: "this is solved now and the related ISCs can be closed".

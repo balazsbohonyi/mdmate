@@ -124,33 +124,32 @@ function updatePane(node: SplitNode, id: PaneId, update: (pane: PaneNode) => Pan
   return changed ? { ...node, children } : node
 }
 
-/** Takes a pane out of the tree. Its space goes to the previous sibling, or the next if it was first. */
+/**
+ * Takes a pane out of the tree. Its space is shared by the panes left in its split, each keeping
+ * its share relative to the others (three equal panes become two equal halves, and a 20 / 30 / 50
+ * split that loses its middle becomes 28.6 / 71.4).
+ */
 function removePane(node: SplitNode, id: PaneId): SplitNode | null {
   if (node.kind === 'pane') return node.id === id ? null : node
   const children: SplitNode[] = []
   const sizes: number[] = []
-  let carry = 0
   let changed = false
   node.children.forEach((child, index) => {
-    const size = node.sizes[index] ?? 0
     const next = removePane(child, id)
     if (next === null) {
       changed = true
-      const last = sizes.length - 1
-      if (last >= 0) sizes[last] = (sizes[last] ?? 0) + size
-      else carry += size
     } else {
       if (next !== child) changed = true
       children.push(next)
-      sizes.push(size + carry)
-      carry = 0
+      sizes.push(node.sizes[index] ?? 0)
     }
   })
   if (!changed) return node
   if (children.length === 0) return null
   const only = children[0]
   if (children.length === 1 && only) return only
-  return { ...node, children, sizes }
+  const total = sizes.reduce((sum, size) => sum + size, 0)
+  return { ...node, children, sizes: sizes.map((size) => (size / total) * 100) }
 }
 
 /** Merges a split into its parent when both run the same way, so the tree never nests a row in a row. */
@@ -174,7 +173,12 @@ function normalize(node: SplitNode): SplitNode {
   return { ...node, children, sizes }
 }
 
-/** Puts `added` next to the pane `targetId`, joining its row or column when the direction matches. */
+/**
+ * Puts `added` next to the pane `targetId`, joining its row or column when the direction matches.
+ * Joining a row or column of N panes gives the new pane 1/(N+1) of it and shrinks the others
+ * together, keeping their shares relative to each other (equal halves become equal thirds, and a
+ * 20 / 80 split becomes 13.3 / 53.3 / 33.3). A pane that is alone in its direction splits 50 / 50.
+ */
 function insertBeside(
   node: SplitNode,
   targetId: PaneId,
@@ -191,12 +195,14 @@ function insertBeside(
   const index = node.children.findIndex((child) => child.kind === 'pane' && child.id === targetId)
   const target = node.children[index]
   if (index >= 0 && target && node.direction === direction) {
-    const half = (node.sizes[index] ?? 0) / 2
-    const pair = placement === 'before' ? [added, target] : [target, added]
+    const count = node.children.length
+    const share = 100 / (count + 1)
+    const kept = node.sizes.map((size) => (size * count) / (count + 1))
+    const at = placement === 'before' ? index : index + 1
     return {
       ...node,
-      children: [...node.children.slice(0, index), ...pair, ...node.children.slice(index + 1)],
-      sizes: [...node.sizes.slice(0, index), half, half, ...node.sizes.slice(index + 1)],
+      children: [...node.children.slice(0, at), added, ...node.children.slice(at)],
+      sizes: [...kept.slice(0, at), share, ...kept.slice(at)],
     }
   }
   return {
@@ -423,8 +429,10 @@ export function moveTabToEdge(
 // ---- splits ------------------------------------------------------------------------------
 
 /**
- * Splits a pane. The new pane goes after (right or below) or before the target and takes half its
- * space. It holds `tabs` when given, and is empty otherwise. It becomes the active pane.
+ * Splits a pane. The new pane goes after (right or below) or before the target. A pane alone in
+ * its direction shares its space 50 / 50, and a new pane joining a row or column takes an equal
+ * share of it, with the old panes shrinking in proportion (see `insertBeside`). The new pane holds
+ * `tabs` when given, and is empty otherwise. It becomes the active pane.
  */
 export function splitPane(
   layout: Layout,

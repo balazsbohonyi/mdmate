@@ -41,6 +41,13 @@ function branch(node: SplitNode): SplitBranch {
   return node
 }
 
+/** The sizes of a split, compared to the expected ones as percentages (floats, so close is enough). */
+function expectSizes(node: SplitNode, expected: readonly number[]): void {
+  const { sizes } = branch(node)
+  expect(sizes).toHaveLength(expected.length)
+  expected.forEach((size, at) => expect(sizes[at]).toBeCloseTo(size, 9))
+}
+
 /** The shape of a tree without ids or sizes: panes as their tab lists, splits as `row[...]`. */
 function shape(node: SplitNode): string {
   if (node.kind === 'pane') return `[${node.tabs.join(',')}]`
@@ -82,12 +89,41 @@ describe('split right (ISC-28)', () => {
     expectValid(layout)
   })
 
-  it('adds to the row it is already in, taking half of the pane it splits', () => {
+  it('adds to the row it is already in, sharing the row in equal thirds (ISC-1170)', () => {
     const first = splitPane(withTabs('a'), 'p1', 'row', 'after', ['b'])
     const second = splitPane(first, 'p2', 'row', 'after', ['c'])
     expect(shape(second.root)).toBe('row([a] [b] [c])')
-    expect(branch(second.root).sizes).toEqual([50, 25, 25])
+    expectSizes(second.root, [100 / 3, 100 / 3, 100 / 3])
     expectValid(second)
+  })
+
+  it('shrinks the old panes in proportion when they were resized by hand (ISC-1170)', () => {
+    const first = splitPane(withTabs('a'), 'p1', 'row', 'after', ['b'])
+    const resized = setSizes(first, branch(first.root).id, [20, 80])
+    const after = splitPane(resized, 'p1', 'row', 'after', ['c'])
+    expect(shape(after.root)).toBe('row([a] [c] [b])')
+    expectSizes(after.root, [40 / 3, 100 / 3, 160 / 3])
+    expectValid(after)
+    const before = splitPane(resized, 'p2', 'row', 'before', ['c'])
+    expect(shape(before.root)).toBe('row([a] [c] [b])')
+    expectSizes(before.root, [40 / 3, 100 / 3, 160 / 3])
+    expectValid(before)
+  })
+
+  it('shares a column in equal thirds too (ISC-1170)', () => {
+    const first = splitPane(withTabs('a'), 'p1', 'column', 'after', ['b'])
+    const second = splitPane(first, 'p2', 'column', 'after', ['c'])
+    expect(shape(second.root)).toBe('column([a] [b] [c])')
+    expectSizes(second.root, [100 / 3, 100 / 3, 100 / 3])
+    const third = splitPane(second, 'p1', 'column', 'before', ['d'])
+    expectSizes(third.root, [25, 25, 25, 25])
+  })
+
+  it('splits only the pane in a nested split, leaving the outer sizes alone (ISC-1170)', () => {
+    const row = splitPane(withTabs('a'), 'p1', 'row', 'after', ['b'])
+    const next = splitPane(row, 'p2', 'column', 'after', ['c'])
+    expectSizes(next.root, [50, 50])
+    expectSizes(branch(next.root).children[1] ?? next.root, [50, 50])
   })
 
   it('refuses a tab that is already open, and a pane that does not exist', () => {
@@ -166,19 +202,27 @@ describe('closing (ISC-31)', () => {
 
     const closed = closeTab(layout, 'b')
     expect(shape(closed.root)).toBe('row([a] [c] [d])')
-    expect(branch(closed.root).sizes).toEqual([50, 25, 25])
+    expectSizes(closed.root, [50, 25, 25])
     expectValid(closed)
   })
 
-  it('gives the closed pane its space to the previous sibling, or the next one when it was first', () => {
+  it('shares the closed pane space among the others in proportion (ISC-1171)', () => {
     let layout = withTabs('a')
     layout = splitPane(layout, 'p1', 'row', 'after', ['b'])
     layout = splitPane(layout, 'p2', 'row', 'after', ['c'])
     layout = setSizes(layout, branch(layout.root).id, [20, 30, 50])
 
-    expect(branch(closeTab(layout, 'b').root).sizes).toEqual([50, 50])
-    expect(branch(closeTab(layout, 'a').root).sizes).toEqual([50, 50])
-    expect(branch(closeTab(layout, 'c').root).sizes).toEqual([20, 80])
+    expectSizes(closeTab(layout, 'b').root, [(20 / 70) * 100, (50 / 70) * 100])
+    expectSizes(closeTab(layout, 'a').root, [(30 / 80) * 100, (50 / 80) * 100])
+    expectSizes(closeTab(layout, 'c').root, [40, 60])
+  })
+
+  it('returns three equal panes to two equal halves when one closes (ISC-1171)', () => {
+    let layout = withTabs('a')
+    layout = splitPane(layout, 'p1', 'column', 'after', ['b'])
+    layout = splitPane(layout, 'p2', 'column', 'after', ['c'])
+    expectSizes(layout.root, [100 / 3, 100 / 3, 100 / 3])
+    for (const tab of ['a', 'b', 'c']) expectSizes(closeTab(layout, tab).root, [50, 50])
   })
 
   it('keeps the last pane, empty', () => {
@@ -320,7 +364,7 @@ describe('moving a tab to a pane edge (ISC-33)', () => {
     let layout = splitPane(withTabs('a', 'b'), 'p1', 'row', 'after', ['c'])
     layout = moveTabToEdge(layout, 'b', 'p1', 'right')
     expect(shape(layout.root)).toBe('row([a] [b] [c])')
-    expect(branch(layout.root).sizes).toEqual([25, 25, 50])
+    expectSizes(layout.root, [100 / 3, 100 / 3, 100 / 3])
     expectValid(layout)
   })
 })
@@ -739,5 +783,91 @@ describe('random sequences of operations', () => {
 
       expect(deserialize(serialize(layout)), `seed ${seed}`).toEqual({ ok: true, layout })
     }
+  })
+
+  it('share a split in proportion when a pane joins it or leaves it (ISC-1170, ISC-1171)', () => {
+    const splitsOf = (
+      node: SplitNode,
+      into = new Map<string, SplitBranch>(),
+    ): Map<string, SplitBranch> => {
+      if (node.kind === 'split') {
+        into.set(node.id, node)
+        node.children.forEach((child) => splitsOf(child, into))
+      }
+      return into
+    }
+    const ids = (split: SplitBranch): string[] => split.children.map((child) => child.id)
+    let joined = 0
+    let left = 0
+
+    for (let seed = 1; seed <= 300; seed++) {
+      const random = mulberry32(seed)
+      const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)] as T
+      let layout = withTabs('t0')
+      let counter = 0
+
+      for (let step = 0; step < 40; step++) {
+        const panes = panesOf(layout)
+        const before = splitsOf(layout.root)
+        const target = pick(panes)
+        // A split that holds the target pane directly, if the target sits in one.
+        const parent = [...before.values()].find((split) => ids(split).includes(target.id))
+
+        if (random() < 0.65) {
+          const direction = pick(['row', 'column'] as const)
+          const placement = pick(['before', 'after'] as const)
+          const tab = `t${++counter}`
+          // Resizing by hand now and then, so the ratios are not always equal.
+          if (random() < 0.4 && before.size > 0) {
+            const split = pick([...before.values()])
+            layout = setSizes(
+              layout,
+              split.id,
+              split.children.map(() => 1 + random() * 9),
+            )
+          }
+          const start = splitsOf(layout.root).get(parent?.id ?? '')
+          layout = splitPane(layout, target.id, direction, placement, [tab])
+          const context = `seed ${seed}, step ${step}: split ${direction} ${target.id}`
+          if (start?.direction === direction) {
+            joined++
+            const after = splitsOf(layout.root).get(start.id)
+            expect(after, context).toBeDefined()
+            if (!after) continue
+            const count = start.children.length
+            const fresh = after.children.findIndex((child) => !ids(start).includes(child.id))
+            expect(after.sizes[fresh], context).toBeCloseTo(100 / (count + 1), 9)
+            const old = after.sizes.filter((_, at) => at !== fresh)
+            old.forEach((size, at) => {
+              expect(size / (old[0] ?? 1), context).toBeCloseTo(
+                (start.sizes[at] ?? 0) / (start.sizes[0] ?? 1),
+                9,
+              )
+            })
+          }
+        } else if (parent && parent.children.length >= 3) {
+          const start = parent
+          layout = closePane(layout, target.id)
+          const context = `seed ${seed}, step ${step}: close ${target.id}`
+          left++
+          const after = splitsOf(layout.root).get(start.id)
+          expect(after, context).toBeDefined()
+          if (!after) continue
+          expect(ids(after), context).toEqual(ids(start).filter((id) => id !== target.id))
+          const gone = ids(start).indexOf(target.id)
+          const kept = start.sizes.filter((_, at) => at !== gone)
+          const total = kept.reduce((sum, size) => sum + size, 0)
+          kept.forEach((size, at) => {
+            expect(after.sizes[at], context).toBeCloseTo((size / total) * 100, 9)
+          })
+        } else if (panes.length > 1) {
+          layout = closePane(layout, target.id)
+        }
+        expect(validateLayout(layout), `seed ${seed}, step ${step}`).toEqual([])
+      }
+    }
+    // The property must have had something to say.
+    expect(joined).toBeGreaterThan(200)
+    expect(left).toBeGreaterThan(100)
   })
 })

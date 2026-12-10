@@ -506,3 +506,9 @@ Planned in a grilling session on 2026-12-10 against the owner's VS Code screen r
 - **No command or shortcut (T46):** maximize/restore is a tab double-click gesture only — no Command Palette command, menu item, or keybinding.
 - **Session persistence (T46):** keep the maximize state (`paneId` + pre-maximize split sizes) in the saved layout so relaunching reopens with the same pane maximized, ready to restore on double-click or switch on click.
 - **Blank tab-strip double-click (T47):** double-clicking empty space in a pane's tab strip creates a new untitled tab in that pane (in single-pane and split layouts); double-clicking a tab toggles maximize/restore.
+
+## P9.2-T45 outcome (2026-12-10)
+
+- **Done as planned.** `insertBeside` and `removePane` in `splitTree.ts` do the proportional sizing, so every split and close path (shortcuts, edge drops, sidebar drops, linked reading view, Theme preview) gets it with no other change. The old assertions (`[50, 25, 25]`, neighbour absorbs) were replaced, not softened: they described the rule the owner asked to drop.
+- **A tab dragged out of a row onto the same row's edge** first joins the row (the row grows to N + 1 children) and the emptied pane is then removed, so the result is two proportional steps. Nothing needed special handling; the random-sequence test in `splitTree.test.ts` keeps every such layout valid.
+- **Checked in the real window.** Release build driven over the DevTools port: equal thirds in a row and a column, 50 / 50 after closing the middle pane, and a hand-resized row (19.8 / 80.2) split to 13.2 / 53.5 / 33.3. ISC-1172 stays the owner's.
