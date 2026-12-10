@@ -438,6 +438,62 @@
 
 **Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1168 closes on the test; ISC-1169 is the owner's.
 
+### P9.2-T45: Proportional pane sizing on split and close
+
+**Why:** adding a 3rd pane in a row or column halves only the target pane (`50 / 25 / 25`), and closing one hands its space only to the adjacent sibling (`33 / 67`). Owner wants VS Code's proportional split and close resizing (`33.3 / 33.3 / 33.3` on 3rd split, `50 / 50` on close, preserving ratios after manual drags).
+
+**The change:** in `src/workbench/splitTree.ts`:
+- `insertBeside`: when joining an existing split of `N` children running in the same direction, give the new pane `100 / (N + 1)` and scale existing siblings by `N / (N + 1)` (preserving relative ratios; equal `[50, 50]` -> `[33.33, 33.33, 33.33]`, custom `[20, 80]` -> `[13.33, 53.33, 33.33]`).
+- `removePane`: when a split keeps two or more children, scale remaining sizes proportionally to sum to 100 (`size / remainingTotal * 100`) instead of handing the removed child's size to the previous/next sibling.
+- Covers all split and close paths automatically (`splitPane`, `moveTabToEdge`, `closeTab`, `closePane`, `splitActivePane`, `splitPaneAtEdge`, `openTabToTheRight`, Theme preview).
+
+**Tests:** update `tests/workbench/splitTree.test.ts` (replacing the old `[50, 25, 25]` and neighbour-absorbs assertions) with equal and custom-resized row/column splits, edge drops, closes, and the random fuzz.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1170 and ISC-1171 close on tests; ISC-1172 is the owner's.
+
+### P9.2-T46: Double-click tab to maximize and restore panes, with accordion switching and session restore
+
+**Why:** in multi-pane layouts, double-clicking a tab should maximize its pane across every ancestor split while keeping other panes visible at compact VS Code-style floors, single-clicking a minimized pane should accordion-switch maximize to it, and double-clicking the maximized tab should restore exact pre-maximize sizes — surviving restarts (owner grilling, 2026-12-10).
+
+**Depends on:** T45.
+
+**The behaviour:**
+- **Double-click tab:** toggles maximize/restore for that pane (no-op on a lone pane). Expands along every ancestor split (both horizontal and vertical in nested layouts).
+- **Minimized sibling floors:** horizontal (`row`) minimized siblings shrink to a compact readable width (~150 px floor, converted to percentage of the split's measured width); vertical (`column`) minimized siblings collapse to tab-strip height (~40 px / `h-tabstrip`, converted to percentage of the split's measured height). Cap total minimized share (e.g. at most 50% of a split) when many siblings exist so the maximized pane always gets a healthy share.
+- **Accordion switching:** while pane A is maximized, focusing a minimized pane B (tab click, pane body click, or jumping via Quick Open / Search / Find References) switches maximize directly to B while keeping the original pre-maximize snapshot.
+- **Button & bounce guards:** clicking `X` close, pin/unpin, unlink, `+` new tab, or chevron on a minimized pane does not jump-maximize before the click completes. Double-clicking a tab in a minimized pane (where click 1 accordion-switches to it) leaves it maximized instead of snapping back to restored.
+- **Layout changes while maximized:**
+  - Dragging a split handle (or keyboard handle resize) exits maximize keeping the new dragged sizes.
+  - Adding a split restores the saved sizes first, exits maximize, then runs the proportional split.
+  - Closing a pane exits maximize if 1 pane remains; if 2+ panes remain, removes the closed pane proportionally from the saved snapshot (handling split collapse/merge) and keeps maximize active on the resulting `activePane`.
+- **No command or shortcut:** mouse gesture only.
+- **Session restore:** optional `maximized` state (`paneId` + `savedSizes` by split id) lives on `Layout` (omitted when not maximized), round-tripped by `serialize`/`deserialize` (damaged data dropped safely on load like `pinned`).
+
+**The change:**
+- `src/workbench/splitTree.ts`: optional `maximized?: MaximizedState` on `Layout`; pure `maximizePane`, `restoreMaximized`, `toggleMaximizePane`, and layout-mutation integration in `setSizes`, `splitPane`, `moveTabToEdge`, `closeTab`, `closePane`, `moveTab`, `activatePane`, `activateTab`, `openTab` (or store-driven accordion sync), plus `validateLayout`, `serialize`, `deserialize`.
+- `src/components/ui/resizable/ResizablePanelGroup.vue`: forward `SplitterGroup` expose (`useForwardExpose`) so `setLayout(sizes)` is callable without remounting.
+- `src/workbench/SplitNodeView.vue`: watch `node.sizes` and call `setLayout` when sizes change programmatically (keeping CodeMirror instances mounted); measure split container width/height for pixel-floor percentages; lower/compute `ResizablePanel` `:min-size` so ~40 px vertical collapse is never clamped back up to 6%.
+- `src/workbench/store.ts`, `PaneView.vue`, `TabStrip.vue`, `TabStripItem.vue`: wire tab `dblclick` -> toggle maximize, accordion switching on pane focus with action-button and double-click-bounce guards.
+
+**Tests:**
+- Pure model tests in `tests/workbench/splitTree.test.ts` (maximize, restore, nested multi-axis, accordion switch, handle drag exit, split restore-then-split, close while maximized with collapse/merge, serialize/deserialize including damaged/legacy payloads, fuzz with maximize ops).
+- Mounted workbench tests in `tests/workbench/splitMaximize.test.ts` (pixel-floor calculation, `setLayout` without remounting editors, accordion click, action-button guard, double-click bounce guard, lone-pane no-op).
+- Session round-trip test in `tests/documents/session.test.ts`.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green, verified in `pnpm dev` / real window. ISC-1173 to ISC-1176 close on tests; ISC-1177 is the owner's.
+
+### P9.2-T47: Double-click blank tab-strip space to open a new untitled tab
+
+**Why:** double-clicking empty space in a pane's tab strip (away from tabs and action buttons) should create a new untitled tab in that pane, in both single-pane and split layouts (owner grilling, 2026-12-10).
+
+**Depends on:** T46 (keeps tab double-click and blank-strip double-click wired cleanly together).
+
+**The change:** `src/workbench/TabStrip.vue`: handle `@dblclick` on the tab-strip scroller element only when `event.target === scroller` (not inside any `[data-tab-id]` or strip action button), emitting `'new'` so `PaneView.vue` runs `newUntitledTab(pane.id)`.
+
+**Tests:** `tests/workbench/tabStripDblClick.test.ts`: blank-strip double-click opens a new untitled tab in that pane (single pane and split); double-clicking a tab or `+` / chevron / `X` / pin / link never opens one.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1178 closes on the test; ISC-1179 is the owner's.
+
 ## Checks for the phase
 
 - **Page tests:** the parser, math and diagram widgets, selection and resize, highlighting, zoom, the panel, and the three settings.
