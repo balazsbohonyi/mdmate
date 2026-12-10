@@ -7,12 +7,15 @@ const props = defineProps<SplitterPanelProps>()
 const emits = defineEmits<SplitterPanelEmits>()
 
 const forwarded = useForwardPropsEmits(props, emits)
-useForwardExpose()
+// Bound to the panel below, so `resize` and `getSize` reach whoever holds a ref to this wrapper
+// (the split view sets the sizes of a maximize through them; the group exposes no layout setter).
+const { forwardRef } = useForwardExpose()
 </script>
 
 <template>
   <SplitterPanel
     v-slot="slotProps"
+    :ref="forwardRef"
     data-slot="resizable-panel"
     v-bind="forwarded"
   >

@@ -65,6 +65,8 @@ const emit = defineEmits<{
   /** The link icon of a linked tab was clicked. */
   unlink: [id: string]
   press: [id: string, event: PointerEvent]
+  /** A tab was double-clicked: maximize its pane, or put the sizes back. */
+  maximize: []
   /** The + button: a new file in this pane. */
   new: []
   /** The tab-list menu was dismissed (a click outside it) while Ctrl+Tab had it open. */
@@ -212,6 +214,7 @@ function run(action: () => Promise<unknown> | void): void {
             @unpin="emit('unpin', tab.id)"
             @unlink="emit('unlink', tab.id)"
             @press="(event) => emit('press', tab.id, event)"
+            @maximize="emit('maximize')"
           />
         </ContextMenuTrigger>
         <ContextMenuContent

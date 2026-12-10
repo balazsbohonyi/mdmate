@@ -17,8 +17,10 @@ import {
   panesOf,
   pinTab,
   isTabPinned,
+  maximizePane,
   setSizes,
   splitPane,
+  toggleMaximizePane,
   unpinTab,
   type Direction,
   type Edge,
@@ -27,6 +29,7 @@ import {
   type SplitId,
   type TabId,
 } from './splitTree'
+import { splitFloor } from './splitMeasure'
 import {
   docIdOf,
   isPanelTab,
@@ -260,27 +263,82 @@ function newTabId(record: TabRecord): TabId {
   return id
 }
 
+/**
+ * When the maximize last moved to another pane, in `performance.now()` time. A double-click that
+ * began on a minimized pane moves the maximize with its first click, and the layout shifts under
+ * the pointer before the second, so a toggle this soon after is that second click, not a request.
+ */
+let lastSwitchAt = Number.NEGATIVE_INFINITY
+
+/** How long after a switch a toggle is taken for the end of a double-click, in milliseconds. */
+export const SWITCH_BOUNCE_MS = 600
+
+/** While a pane is maximized, the pane that is focused is the maximized one: the others stay small. */
+function followFocus(): void {
+  const current = layout.value
+  const { maximized } = current
+  if (!maximized || maximized.paneId === current.activePane) return
+  const next = maximizePane(current, current.activePane, splitFloor)
+  if (next === current) return
+  layout.value = next
+  lastSwitchAt = performance.now()
+}
+
+/**
+ * Runs a change that may close a pane and, when the layout was maximized and still has two or more
+ * panes, maximizes again: the same pane if it is still there, else the pane that took the focus.
+ * The sizes come from the ones before the maximize, shared in proportion by the closed pane's space.
+ */
+function changeKeepingMaximize(update: (current: Layout) => Layout): void {
+  const before = layout.value.maximized?.paneId
+  change(update)
+  if (before === undefined) return
+  const after = layout.value
+  if (after.maximized !== undefined || panesOf(after).length < 2) return
+  layout.value = maximizePane(
+    after,
+    findPane(after, before) === undefined ? after.activePane : before,
+    splitFloor,
+  )
+}
+
+/**
+ * Maximizes a pane across every split around it, or puts the sizes back when it is the maximized
+ * one (a double-click on a tab). A lone pane changes nothing.
+ */
+export function toggleMaximize(paneId: PaneId): void {
+  if (performance.now() - lastSwitchAt < SWITCH_BOUNCE_MS) return
+  change((current) => toggleMaximizePane(activatePane(current, paneId), paneId, splitFloor))
+}
+
 /** Opens a new tab showing `record` in a pane (the active one by default). */
 export function openTabFor(record: TabRecord, paneId?: PaneId): TabId {
   const id = newTabId(record)
   change((current) => openTab(current, id, paneId))
+  followFocus()
   return id
 }
 
 export function selectTab(tabId: TabId): void {
   change((current) => activateTab(current, tabId))
+  followFocus()
 }
 
-export function focusPane(paneId: PaneId): void {
+/**
+ * Gives a pane the focus. With `follow` false a maximize stays where it is: a press on a button of
+ * a pane that is not maximized must not move the layout before the click on the button is done.
+ */
+export function focusPane(paneId: PaneId, follow = true): void {
   change((current) => activatePane(current, paneId))
+  if (follow) followFocus()
 }
 
 export function closeTabById(tabId: TabId): void {
-  change((current) => closeTab(current, tabId))
+  changeKeepingMaximize((current) => closeTab(current, tabId))
 }
 
 export function closePaneById(paneId: PaneId): void {
-  change((current) => closePane(current, paneId))
+  changeKeepingMaximize((current) => closePane(current, paneId))
 }
 
 /** True while the tab is pinned in its pane. */
@@ -299,7 +357,8 @@ export function unpinTabById(tabId: TabId): void {
 }
 
 export function moveTabTo(tabId: TabId, paneId: PaneId, index?: number): void {
-  change((current) => moveTab(current, tabId, paneId, index))
+  changeKeepingMaximize((current) => moveTab(current, tabId, paneId, index))
+  followFocus()
 }
 
 export function dropTabOnEdge(tabId: TabId, paneId: PaneId, edge: Edge): void {
@@ -383,6 +442,7 @@ export function restoreWorkbench(restored: Layout, tabs: ReadonlyMap<TabId, TabR
 /** Starts over with one empty pane. Tests use it. */
 export function resetWorkbench(): void {
   layout.value = createLayout()
+  lastSwitchAt = Number.NEGATIVE_INFINITY
   records.clear()
   beforeReading.clear()
   tabCounter = 0

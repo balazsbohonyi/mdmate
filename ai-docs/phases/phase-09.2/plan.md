@@ -471,8 +471,8 @@
 
 **The change:**
 - `src/workbench/splitTree.ts`: optional `maximized?: MaximizedState` on `Layout`; pure `maximizePane`, `restoreMaximized`, `toggleMaximizePane`, and layout-mutation integration in `setSizes`, `splitPane`, `moveTabToEdge`, `closeTab`, `closePane`, `moveTab`, `activatePane`, `activateTab`, `openTab` (or store-driven accordion sync), plus `validateLayout`, `serialize`, `deserialize`.
-- `src/components/ui/resizable/ResizablePanelGroup.vue`: forward `SplitterGroup` expose (`useForwardExpose`) so `setLayout(sizes)` is callable without remounting.
-- `src/workbench/SplitNodeView.vue`: watch `node.sizes` and call `setLayout` when sizes change programmatically (keeping CodeMirror instances mounted); measure split container width/height for pixel-floor percentages; lower/compute `ResizablePanel` `:min-size` so ~40 px vertical collapse is never clamped back up to 6%.
+- `src/components/ui/resizable/ResizablePanel.vue`: binds `useForwardExpose`'s `forwardRef`, so a holder of the wrapper reaches the panel's `resize` and `getSize` (the group exposes no layout setter, see decisions).
+- `src/workbench/SplitNodeView.vue`: watches the model's sizes and the maximize, and sets the live panels through `resize` (no remount); registers each split with `splitMeasure.ts` for the pixel floors; computes each panel's `:min-size` so a 40 px collapse is not lifted back to 6%; ignores what the splitter reports while it sets the panels.
 - `src/workbench/store.ts`, `PaneView.vue`, `TabStrip.vue`, `TabStripItem.vue`: wire tab `dblclick` -> toggle maximize, accordion switching on pane focus with action-button and double-click-bounce guards.
 
 **Tests:**

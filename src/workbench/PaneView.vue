@@ -19,6 +19,7 @@ import {
   tabRecord,
   tabTitle,
   tabView,
+  toggleMaximize,
   unpinTabById,
 } from './store'
 import { docIdOf } from './tabs'
@@ -71,6 +72,18 @@ function onSelect(id: string): void {
   focusActiveEditor()
 }
 
+/**
+ * A press in the pane gives it the focus. While another pane is maximized, that also moves the
+ * maximize here, except for a press on a button (close, pin, unlink, new tab, the tab list, and the
+ * buttons of the notices) and for any other mouse button: the layout must not shift under the
+ * pointer before a click on a button is done, or the right-click menu opens at a place that moved.
+ * A button that opens or selects something moves the maximize when it does (the store follows it).
+ */
+function onPanePress(event: PointerEvent): void {
+  const onButton = event.target instanceof Element && event.target.closest('button') !== null
+  focusPane(pane.id, event.button === 0 && !onButton)
+}
+
 function startDrag(id: string, event: PointerEvent): void {
   beginTabDrag(event, {
     id,
@@ -87,7 +100,7 @@ function startDrag(id: string, event: PointerEvent): void {
     class="flex h-full min-h-0 min-w-0 flex-col bg-background"
     :data-pane-id="pane.id"
     :data-active="active"
-    @pointerdown.capture="focusPane(pane.id)"
+    @pointerdown.capture="onPanePress"
   >
     <TabStrip
       :tabs="tabs"
@@ -100,6 +113,7 @@ function startDrag(id: string, event: PointerEvent): void {
       @unpin="unpinTabById"
       @unlink="unlinkTab"
       @press="startDrag"
+      @maximize="toggleMaximize(pane.id)"
       @new="void newUntitledTab(pane.id)"
       @cycle-cancel="cancelCycle"
     />

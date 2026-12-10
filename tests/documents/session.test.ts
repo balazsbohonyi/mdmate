@@ -52,6 +52,7 @@ import {
   settingsTabId,
   splitActivePane,
   tabRecord,
+  toggleMaximize,
   workbenchLayout,
 } from '@/workbench/store'
 import { isLinked, linkTabs, partnerOf } from '@/workbench/tabLinks'
@@ -146,6 +147,29 @@ describe('a session written and restored', () => {
     expect(workbenchLayout.value).toEqual(before)
     expect(report).toMatchObject({ tabs: allTabs(before).length, notices: [] })
     for (const id of allTabs(before)) expect(documentOfTab(id)).toBeDefined()
+  })
+
+  it('puts back a maximized pane with the sizes to restore, so the next double-click works (ISC-1176)', async () => {
+    await openPath(A)
+    await openPath(B)
+    splitActivePane('row')
+    splitActivePane('column')
+    const first = panesOf(workbenchLayout.value)[0]?.id ?? ''
+    const original = workbenchLayout.value
+    toggleMaximize(first)
+    const maximized = workbenchLayout.value
+    expect(maximized.maximized?.paneId).toBe(first)
+    expect(maximized.root).not.toEqual(original.root)
+
+    await flushSession()
+    newRun(host)
+    await restoreSession()
+
+    expect(workbenchLayout.value).toEqual(maximized)
+    // The saved sizes came back too: one more toggle gives exactly the layout from before.
+    toggleMaximize(first)
+    expect(workbenchLayout.value.root).toEqual(original.root)
+    expect(workbenchLayout.value.maximized).toBeUndefined()
   })
 
   it('opens a tab after a restore with an id that no restored tab has', async () => {

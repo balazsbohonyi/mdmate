@@ -9,7 +9,9 @@ import {
   deserialize,
   depthOf,
   findPane,
+  isMaximized,
   isTabPinned,
+  maximizePane,
   moveTab,
   moveTabToEdge,
   openTab,
@@ -17,9 +19,11 @@ import {
   panesOf,
   pinnedCount,
   pinTab,
+  restoreMaximized,
   serialize,
   setSizes,
   splitPane,
+  toggleMaximizePane,
   unpinTab,
   validateLayout,
   type Layout,
@@ -39,6 +43,13 @@ function expectValid(layout: Layout): void {
 function branch(node: SplitNode): SplitBranch {
   if (node.kind !== 'split') throw new Error('expected a split')
   return node
+}
+
+/** The id of the pane that holds a tab. */
+function idOf(layout: Layout, tab: string): string {
+  const pane = paneOfTab(layout, tab)
+  if (!pane) throw new Error(`no pane holds ${tab}`)
+  return pane.id
 }
 
 /** The sizes of a split, compared to the expected ones as percentages (floats, so close is enough). */
@@ -677,6 +688,302 @@ describe('pinned tabs (ISC-569)', () => {
   })
 })
 
+describe('maximizing a pane (ISC-1173)', () => {
+  /** A floor of 10 percent for every split, so the sums in these tests are easy to read. */
+  const ten = (): number => 10
+
+  /** row([a] [b] [c]) with the tabs a, b and c in the panes p1, p2, p3, all equal. */
+  function threeInARow(): Layout {
+    let layout = withTabs('a')
+    layout = splitPane(layout, 'p1', 'row', 'after', ['b'])
+    return splitPane(layout, 'p2', 'row', 'after', ['c'])
+  }
+
+  /** row(column([a] [b]) column([c] [d])): two levels, each pane of one split in the other. */
+  function grid(): Layout {
+    let layout = withTabs('a')
+    layout = splitPane(layout, 'p1', 'row', 'after', ['c'])
+    layout = splitPane(layout, 'p1', 'column', 'after', ['b'])
+    const c = paneOfTab(layout, 'c')?.id ?? ''
+    return splitPane(layout, c, 'column', 'after', ['d'])
+  }
+
+  it('gives the pane what the others leave, and each of them the floor', () => {
+    const start = threeInARow()
+    const layout = maximizePane(start, 'p2', ten)
+    expectSizes(layout.root, [10, 80, 10])
+    expect(layout.maximized?.paneId).toBe('p2')
+    expect(isMaximized(layout, 'p2')).toBe(true)
+    expect(isMaximized(layout, 'p1')).toBe(false)
+    expectValid(layout)
+  })
+
+  it('puts every size back on restore, exactly as it was, also after a resize by hand', () => {
+    const start = threeInARow()
+    const hand = setSizes(start, branch(start.root).id, [20, 30, 50])
+    const maximized = maximizePane(hand, idOf(hand, 'c'), ten)
+    expectSizes(maximized.root, [10, 10, 80])
+    const restored = restoreMaximized(maximized)
+    expect(restored).toEqual(hand)
+    expect('maximized' in restored).toBe(false)
+  })
+
+  it('maximizes along every split around the pane, and leaves other splits alone', () => {
+    const start = grid()
+    const sizes = (node: SplitNode): number[] => [...branch(node).sizes]
+    const [left, right] = branch(start.root).children
+    if (!left || !right) throw new Error('expected two columns')
+    const layout = maximizePane(start, idOf(start, 'b'), (split) =>
+      split.direction === 'row' ? 15 : 5,
+    )
+    expect(sizes(layout.root)).toEqual([85, 15])
+    expect(sizes(branch(layout.root).children[0] ?? layout.root)).toEqual([5, 95])
+    // The column of c and d sits in a shrunk sibling and keeps its own sizes.
+    expect(sizes(branch(layout.root).children[1] ?? layout.root)).toEqual(sizes(right))
+    expect(Object.keys(layout.maximized?.saved ?? {}).sort()).toEqual(
+      [branch(start.root).id, branch(left).id].sort(),
+    )
+    expectValid(layout)
+    expect(restoreMaximized(layout)).toEqual(start)
+  })
+
+  it('asks for the floor of each split on the way, so a row and a column differ', () => {
+    const asked: string[] = []
+    const layout = grid()
+    maximizePane(layout, idOf(layout, 'd'), (split) => {
+      asked.push(split.direction)
+      return 10
+    })
+    expect(asked).toEqual(['row', 'column'])
+  })
+
+  it('never lets the panes beside the maximized one take more than half together', () => {
+    let layout = withTabs('a')
+    for (const tab of ['b', 'c', 'd', 'e', 'f']) {
+      layout = splitPane(layout, layout.activePane, 'row', 'after', [tab])
+    }
+    const next = maximizePane(layout, 'p1', () => 20)
+    // Five others at 20 would be 100; they get 50 together, 10 each.
+    expectSizes(next.root, [50, 10, 10, 10, 10, 10])
+    expectValid(next)
+  })
+
+  it('keeps a floor that is not a number, or is too small, above zero', () => {
+    for (const floor of [Number.NaN, 0, -4, Number.POSITIVE_INFINITY]) {
+      const next = maximizePane(threeInARow(), 'p1', () => floor)
+      expectValid(next)
+      expect(Math.min(...branch(next.root).sizes)).toBeGreaterThan(0)
+    }
+  })
+
+  it('does nothing for a lone pane or a pane that is not there', () => {
+    const lone = withTabs('a')
+    expect(maximizePane(lone, 'p1', ten)).toBe(lone)
+    const row = threeInARow()
+    expect(maximizePane(row, 'nope', ten)).toBe(row)
+    expect(restoreMaximized(row)).toBe(row)
+  })
+
+  it('toggles: the second time puts everything back', () => {
+    const start = threeInARow()
+    const on = toggleMaximizePane(start, 'p2', ten)
+    expect(isMaximized(on, 'p2')).toBe(true)
+    expect(toggleMaximizePane(on, 'p2', ten)).toEqual(start)
+  })
+
+  it('moves the maximize to another pane and still restores the sizes from before the first', () => {
+    const start = threeInARow()
+    const first = maximizePane(start, 'p1', ten)
+    const third = idOf(start, 'c')
+    const second = maximizePane(first, third, ten)
+    expectSizes(second.root, [10, 10, 80])
+    expect(second.maximized?.paneId).toBe(third)
+    expect(restoreMaximized(second)).toEqual(start)
+    // Also across splits: d sits in a column that the maximize of a never touched.
+    const nested = grid()
+    const a = maximizePane(nested, 'p1', ten)
+    const b = maximizePane(a, idOf(nested, 'd'), ten)
+    expect(restoreMaximized(b)).toEqual(nested)
+    expectValid(b)
+  })
+})
+
+describe('layout changes while a pane is maximized (ISC-1175)', () => {
+  const ten = (): number => 10
+
+  function threeInARow(): Layout {
+    let layout = withTabs('a')
+    layout = splitPane(layout, 'p1', 'row', 'after', ['b'])
+    return splitPane(layout, 'p2', 'row', 'after', ['c'])
+  }
+
+  it('a resize by hand ends the maximize and keeps the sizes on screen, with the new ones', () => {
+    const maximized = maximizePane(threeInARow(), 'p1', ten)
+    const id = branch(maximized.root).id
+    const next = setSizes(maximized, id, [60, 10, 30])
+    expect(next.maximized).toBeUndefined()
+    expectSizes(next.root, [60, 10, 30])
+    expectValid(next)
+  })
+
+  it('a resize that changes nothing leaves the layout maximized', () => {
+    const maximized = maximizePane(threeInARow(), 'p1', ten)
+    const same = setSizes(maximized, branch(maximized.root).id, [...branch(maximized.root).sizes])
+    expect(same).toBe(maximized)
+  })
+
+  it('a resize of an inner split leaves the sizes of the outer ones as they are on screen', () => {
+    let layout = withTabs('a')
+    layout = splitPane(layout, 'p1', 'row', 'after', ['b'])
+    layout = splitPane(layout, 'p2', 'column', 'after', ['c'])
+    const maximized = maximizePane(layout, idOf(layout, 'c'), (split) =>
+      split.direction === 'row' ? 15 : 5,
+    )
+    const inner = branch(branch(maximized.root).children[1] ?? maximized.root)
+    const next = setSizes(maximized, inner.id, [30, 70])
+    expect(next.maximized).toBeUndefined()
+    expectSizes(next.root, [15, 85])
+    expectSizes(branch(next.root).children[1] ?? next.root, [30, 70])
+  })
+
+  it('a new split starts from the sizes before the maximize and shares them in proportion', () => {
+    const start = threeInARow()
+    const maximized = maximizePane(start, 'p2', ten)
+    const split = splitPane(maximized, 'p2', 'row', 'after', ['d'])
+    expect(split.maximized).toBeUndefined()
+    expect(shape(split.root)).toBe('row([a] [b] [d] [c])')
+    expectSizes(split.root, [25, 25, 25, 25])
+    expectValid(split)
+  })
+
+  it('an edge drop does the same', () => {
+    const maximized = maximizePane(threeInARow(), 'p1', ten)
+    const dropped = moveTabToEdge(maximized, 'c', 'p2', 'right')
+    expect(dropped.maximized).toBeUndefined()
+    expect(shape(dropped.root)).toBe('row([a] [b] [c])')
+    expectValid(dropped)
+  })
+
+  it('a split in another direction starts from the restored sizes too', () => {
+    const start = threeInARow()
+    const maximized = maximizePane(start, 'p1', ten)
+    const split = splitPane(maximized, idOf(maximized, 'c'), 'column', 'after', ['d'])
+    expect(split.maximized).toBeUndefined()
+    expectSizes(split.root, [100 / 3, 100 / 3, 100 / 3])
+  })
+
+  it('closing a pane shares its space in proportion to the sizes before the maximize', () => {
+    const start = threeInARow()
+    const hand = setSizes(start, branch(start.root).id, [20, 30, 50])
+    const maximized = maximizePane(hand, 'p1', ten)
+    const closed = closeTab(maximized, 'b')
+    expect(closed.maximized).toBeUndefined()
+    expectSizes(closed.root, [(20 / 70) * 100, (50 / 70) * 100])
+    expectValid(closed)
+  })
+
+  it('closing the maximized pane hands the focus to a neighbour and ends the maximize', () => {
+    const start = threeInARow()
+    const maximized = maximizePane(start, 'p2', ten)
+    const closed = closePane(maximized, 'p2')
+    expect(closed.maximized).toBeUndefined()
+    expect(panesOf(closed).map((pane) => pane.id)).toEqual(['p1', idOf(start, 'c')])
+    expectSizes(closed.root, [50, 50])
+  })
+
+  it('closing down to one pane leaves a lone pane, not maximized', () => {
+    let layout = withTabs('a')
+    layout = splitPane(layout, 'p1', 'row', 'after', ['b'])
+    const closed = closeTab(maximizePane(layout, 'p1', ten), 'b')
+    expect(closed.root.kind).toBe('pane')
+    expect(closed.maximized).toBeUndefined()
+    expectValid(closed)
+  })
+
+  it('tab and focus changes keep the layout maximized', () => {
+    const maximized = maximizePane(threeInARow(), 'p1', ten)
+    expect(activateTab(maximized, 'b').maximized).toEqual(maximized.maximized)
+    expect(openTab(maximized, 'z', 'p2').maximized).toEqual(maximized.maximized)
+    expect(closeTab(openTab(maximized, 'z', 'p2'), 'z').maximized).toEqual(maximized.maximized)
+    expect(pinTab(maximized, 'a').maximized).toEqual(maximized.maximized)
+  })
+})
+
+describe('a maximized layout in a saved session (ISC-1176)', () => {
+  const ten = (): number => 10
+
+  /** row([a] column([b] [c])) with c maximized: two splits, so two saved entries. */
+  function maximizedRow(): Layout {
+    let layout = withTabs('a')
+    layout = splitPane(layout, 'p1', 'row', 'after', ['b'])
+    layout = splitPane(layout, 'p2', 'column', 'after', ['c'])
+    return maximizePane(layout, idOf(layout, 'c'), ten)
+  }
+
+  const reference = maximizedRow()
+  const paneId = reference.maximized?.paneId ?? ''
+  const [outerId = '', innerId = ''] = Object.keys(reference.maximized?.saved ?? {})
+
+  type Data = Record<string, unknown>
+
+  /** The layout as plain data to damage, then read back. */
+  function damaged(change: (data: Data) => void): ReturnType<typeof deserialize> {
+    const data = JSON.parse(serialize(reference)) as Data
+    change(data)
+    return deserialize(JSON.stringify(data))
+  }
+
+  it('comes back as it was, saved sizes included', () => {
+    expect(reference.maximized).toBeDefined()
+    expect(deserialize(serialize(reference))).toEqual({ ok: true, layout: reference })
+  })
+
+  it('leaves the field out of a layout that is not maximized', () => {
+    expect(serialize(restoreMaximized(reference))).not.toContain('maximized')
+  })
+
+  it('reads a layout written before maximizing existed', () => {
+    const result = damaged((data) => {
+      delete data.maximized
+    })
+    expect(result.ok).toBe(true)
+    if (result.ok) expect(result.layout.maximized).toBeUndefined()
+  })
+
+  const damages: [string, unknown][] = [
+    ['a pane that is not there', { paneId: 'nope', saved: { [outerId]: [50, 50] } }],
+    ['a pane id that is not text', { paneId: 7, saved: { [outerId]: [50, 50] } }],
+    ['saved sizes for a split that is not there', { paneId, saved: { s99: [50, 50] } }],
+    ['saved sizes of the wrong count', { paneId, saved: { [outerId]: [100] } }],
+    ['saved sizes that do not add up', { paneId, saved: { [outerId]: [10, 10] } }],
+    ['saved sizes that are not numbers', { paneId, saved: { [outerId]: ['a', 'b'] } }],
+    ['saved sizes of zero or less', { paneId, saved: { [outerId]: [0, 100] } }],
+    ['one good entry and one bad', { paneId, saved: { [outerId]: [50, 50], [innerId]: [1] } }],
+    ['nothing saved', { paneId, saved: {} }],
+    ['saved that is a list', { paneId, saved: [] }],
+    ['a maximize that is text', 'yes'],
+    ['a maximize that is null', null],
+  ]
+
+  it.each(damages)('drops %s and keeps the panes as they were left', (_name, maximized) => {
+    const result = damaged((data) => {
+      data.maximized = maximized
+    })
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.layout.maximized).toBeUndefined()
+    expect(result.layout.root).toEqual(reference.root)
+    expectValid(result.layout)
+  })
+
+  it('validateLayout names a maximize that points at nothing', () => {
+    const noPane: Layout = { ...reference, maximized: { paneId: 'nope', saved: {} } }
+    expect(validateLayout(noPane).join(' ')).toContain('maximized pane nope')
+    const noSplit: Layout = { ...reference, maximized: { paneId, saved: { s99: [50, 50] } } }
+    expect(validateLayout(noSplit).join(' ')).toContain('s99')
+  })
+})
+
 describe('random sequences of operations', () => {
   it('always leave a valid layout that holds exactly the tabs that should be open, and round-trips', () => {
     for (let seed = 1; seed <= 300; seed++) {
@@ -692,7 +999,7 @@ describe('random sequences of operations', () => {
       for (let step = 0; step < 60; step++) {
         const panes = panesOf(layout)
         const tabs = allTabs(layout)
-        const op = Math.floor(random() * 11)
+        const op = Math.floor(random() * 13)
         const newTab = `t${++counter}`
         if (op === 0) {
           layout = openTab(layout, newTab, pick(panes).id)
@@ -763,6 +1070,19 @@ describe('random sequences of operations', () => {
           layout = unpinTab(layout, tab)
           pinned.delete(tab)
           log.push(`unpin ${tab}`)
+        } else if (op === 11 && panes.length > 1) {
+          // Maximizing, also from a layout that is maximized already, never loses the sizes
+          // from before: putting them back gives the same layout whichever way it was reached.
+          const next = maximizePane(layout, pick(panes).id, () => 2 + random() * 20)
+          expect(restoreMaximized(next), `seed ${seed}, step ${step}: maximize`).toEqual(
+            restoreMaximized(layout),
+          )
+          layout = next
+          log.push('maximize')
+        } else if (op === 12) {
+          layout = restoreMaximized(layout)
+          expect(layout.maximized).toBeUndefined()
+          log.push('restore')
         } else {
           layout = activatePane(layout, pick(panes).id)
           log.push('activatePane')
@@ -783,7 +1103,7 @@ describe('random sequences of operations', () => {
 
       expect(deserialize(serialize(layout)), `seed ${seed}`).toEqual({ ok: true, layout })
     }
-  })
+  }, 30_000)
 
   it('share a split in proportion when a pane joins it or leaves it (ISC-1170, ISC-1171)', () => {
     const splitsOf = (
@@ -869,5 +1189,5 @@ describe('random sequences of operations', () => {
     // The property must have had something to say.
     expect(joined).toBeGreaterThan(200)
     expect(left).toBeGreaterThan(100)
-  })
+  }, 30_000)
 })

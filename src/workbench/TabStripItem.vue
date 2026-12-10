@@ -24,7 +24,15 @@ const emit = defineEmits<{
   /** The link icon of a linked tab was clicked. */
   unlink: []
   press: [event: PointerEvent]
+  /** A double-click on the tab, not on one of its buttons. */
+  maximize: []
 }>()
+
+/** The buttons in a tab (close, pin, unlink) are clicked twice in a row by a fast hand and do nothing here. */
+function onDoubleClick(event: MouseEvent): void {
+  if (event.target instanceof Element && event.target.closest('button') !== null) return
+  emit('maximize')
+}
 
 /** Only a plain primary-button press by mouse or pen can start a drag. */
 function onPointerDown(event: PointerEvent): void {
@@ -59,6 +67,7 @@ function onPointerDown(event: PointerEvent): void {
     @mousedown.prevent
     @dragstart.prevent
     @click="emit('select')"
+    @dblclick="onDoubleClick"
   >
     <!-- The hint is on the label, not on the tab, so the tab's context menu never meets it (ISC-223). -->
     <HoverHint

@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, watch } from 'vue'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import PaneView from './PaneView.vue'
+import { registerSplit } from './splitMeasure'
 import type { SplitNode } from './splitTree'
-import { resizeSplit } from './store'
+import { resizeSplit, workbenchLayout } from './store'
 
 const { node, activePane } = defineProps<{ node: SplitNode; activePane: string }>()
 
 /**
  * A group is rebuilt whenever its children change, so it always starts from the sizes in the
  * model. Resizing alone changes no key: sizes are written back when the drag ends, and the live
- * group already shows them, so nothing jumps.
+ * group already shows them, so nothing jumps. A maximize changes no key either: it would rebuild
+ * every editor in the group. It sets the sizes of the live panels instead (see `showSizes`).
  */
 const groupKey = computed(() =>
   node.kind === 'split' ? `${node.id}:${node.children.map((child) => child.id).join(',')}` : '',
@@ -23,8 +25,97 @@ const groupKey = computed(() =>
  */
 const HIT_AREA = { coarse: 8, fine: 0 }
 
+/** The least a panel can be dragged to, in percent. */
+const MIN_PANEL = 6
+
+/** What a panel offers its holder: the splitter's own methods, forwarded by the panel wrapper. */
+interface PanelHandle {
+  resize(size: number): void
+  getSize(): number
+}
+
+const panels: (PanelHandle | null)[] = []
+const maximized = computed(() => workbenchLayout.value.maximized !== undefined)
+
+/**
+ * A panel can be dragged down to `MIN_PANEL`, but a maximize leaves the panes beside the maximized
+ * one at a floor that can be below it (a pane in a column shrinks to its tab strip), and the
+ * splitter would lift such a panel back up to the minimum. So while maximized, a panel's minimum
+ * is the lesser of the two.
+ */
+function minSizeOf(index: number): number {
+  if (!maximized.value || node.kind !== 'split') return MIN_PANEL
+  return Math.min(MIN_PANEL, Math.max((node.sizes[index] ?? MIN_PANEL) - 0.05, 0.1))
+}
+
+function setPanel(index: number, panel: unknown): void {
+  panels[index] = (panel as PanelHandle | null) ?? null
+}
+
+let unregister: (() => void) | null = null
+
+/** The group's element is how a maximize turns a floor in pixels into a share of the split. */
+function bindGroup(instance: unknown): void {
+  unregister?.()
+  unregister = null
+  const element = (instance as { $el?: unknown } | null)?.$el
+  if (node.kind === 'split' && element instanceof HTMLElement) {
+    unregister = registerSplit(node.id, element)
+  }
+}
+onBeforeUnmount(() => {
+  unregister?.()
+})
+
 let latest: number[] = []
 let dragging = false
+/**
+ * True from the moment the model's sizes or the minimums change until the live panels show them.
+ * The splitter reports a layout when its panels are set, and a change of minimum makes it lift a
+ * panel that is below the new one: those reports are not a resize by hand and must not be saved.
+ */
+let setting = false
+
+watch(
+  () => [node.kind === 'split' ? node.sizes : null, maximized.value],
+  () => {
+    setting = true
+  },
+  { flush: 'sync' },
+)
+
+const SETTLED = 0.05
+
+function shown(sizes: readonly number[]): boolean {
+  return sizes.every((size, at) => {
+    const live = panels[at]?.getSize()
+    return live !== undefined && Math.abs(live - size) < SETTLED
+  })
+}
+
+/**
+ * Makes the live panels show the model's sizes, after the minimums have been redrawn. The splitter
+ * has no setter for a whole layout, so each panel but the last is resized in turn from the first:
+ * a resize hands the difference to the next panel, which leaves the last one with the rest.
+ */
+watch(
+  () => [node.kind === 'split' ? node.sizes : null, maximized.value],
+  async () => {
+    const sizes = node.kind === 'split' ? node.sizes : null
+    if (sizes === null) {
+      setting = false
+      return
+    }
+    await nextTick()
+    for (let pass = 0; pass < 3 && !shown(sizes); pass++) {
+      for (let at = 0; at < sizes.length - 1; at++) panels[at]?.resize(sizes[at] ?? 0)
+      await nextTick()
+    }
+    await nextTick()
+    setting = false
+  },
+  { flush: 'post' },
+)
 
 /** True when the group reports what the model already holds, as it does once on mount. */
 function sameSizes(sizes: readonly number[]): boolean {
@@ -36,7 +127,7 @@ function onLayout(sizes: number[]): void {
   if (node.kind !== 'split') return
   latest = sizes
   // A keyboard resize emits with no drag, so it is saved at once.
-  if (!dragging && !sameSizes(sizes)) resizeSplit(node.id, sizes)
+  if (!dragging && !setting && !sameSizes(sizes)) resizeSplit(node.id, sizes)
 }
 
 /**
@@ -47,7 +138,9 @@ function onLayout(sizes: number[]): void {
 function onDragging(isDragging: boolean, handleId: string): void {
   if (isDragging) document.getElementById(handleId)?.focus()
   dragging = isDragging
-  if (!isDragging && node.kind === 'split') resizeSplit(node.id, latest)
+  // A press and release on the line with no move says what the model has: nothing to save, and
+  // saving it would end a maximize over a stray click.
+  if (!isDragging && node.kind === 'split' && !sameSizes(latest)) resizeSplit(node.id, latest)
 }
 </script>
 
@@ -60,6 +153,7 @@ function onDragging(isDragging: boolean, handleId: string): void {
   <ResizablePanelGroup
     v-else
     :id="node.id"
+    :ref="bindGroup"
     :key="groupKey"
     :direction="node.direction === 'row' ? 'horizontal' : 'vertical'"
     @layout="onLayout"
@@ -77,9 +171,10 @@ function onDragging(isDragging: boolean, handleId: string): void {
       />
       <ResizablePanel
         :id="child.id"
+        :ref="(panel: unknown) => setPanel(index, panel)"
         :order="index"
         :default-size="node.sizes[index] ?? 50"
-        :min-size="6"
+        :min-size="minSizeOf(index)"
         class="min-h-0 min-w-0"
       >
         <SplitNodeView
