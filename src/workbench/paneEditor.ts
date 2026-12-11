@@ -37,6 +37,55 @@ function holdLine(view: EditorView, line: TopLine): void {
   if (Math.abs(view.scrollDOM.scrollTop - wanted) >= 1) view.scrollDOM.scrollTop = wanted
 }
 
+/** Frames after a change of room in which the line on top is held and the view measured again. */
+const SETTLE_FRAMES = 10
+
+/** Every editor on screen, so a change in the room of the panes can be told to all of them. */
+const editors = new Set<PaneEditor>()
+
+/**
+ * Notes where each editor stands, just before the panes are given other sizes (a maximize, a
+ * restore, a split). Call `putPlacesBack` once the panes have them.
+ */
+export function holdPlaces(): void {
+  for (const editor of editors) editor.holdPlace()
+}
+
+/** Settles every editor whose room changed since `holdPlaces`. */
+export function putPlacesBack(): void {
+  for (const editor of editors) editor.putPlaceBack()
+}
+
+/**
+ * Has a view work out the height of every line again for the width it has now. A wrapping view
+ * keeps the heights it had for the lines that are off screen when its width changes, so one made
+ * narrow and wide again held a document two or three times too tall: the scroll bar and the minimap
+ * were out of scale until scrolling had drawn, and so measured, every line. The view works every
+ * height out afresh when its text stops wrapping and starts again, which it reads from the
+ * `white-space` of its content. A measure request made while another one writes is run in the same
+ * pass of the view's measure loop, so the flip, the read of it and the flip back all happen before
+ * the next paint, and nothing shows in between.
+ */
+function refreshHeights(view: EditorView): void {
+  const content = view.contentDOM
+  const nothing = (): null => null
+  view.requestMeasure({
+    read: nothing,
+    write: () => {
+      const before = content.style.whiteSpace
+      content.style.whiteSpace = 'pre'
+      view.requestMeasure({
+        read: nothing,
+        write: () => {
+          content.style.whiteSpace = before
+          // The pass after this one reads the wrapping text again and works the heights out.
+          view.requestMeasure({ read: nothing, write: () => undefined })
+        },
+      })
+    },
+  })
+}
+
 /**
  * The editor of one pane. The view is made once and lives as long as the pane; each tab's state
  * is swapped in with `setState`, which keeps a tab switch cheap. Whether a tab shows live preview
@@ -70,9 +119,51 @@ export class PaneEditor {
   /** Takes the percentage the progress bar is to show, or null to take the bar away. */
   readonly #report: (percent: number | null) => void
 
+  /** The line on top and the size of the view, as `holdPlace` found them. */
+  #place: { top: TopLine; width: number; height: number } | undefined
+  /** Which settling is the current one; an older one stops when a newer one starts. */
+  #placing = 0
+
   constructor(parent: HTMLElement, report: (percent: number | null) => void = () => undefined) {
     this.#parent = parent
     this.#report = report
+    editors.add(this)
+  }
+
+  /** Notes the line on top and the size of the view, before its pane gets other room. */
+  holdPlace(): void {
+    const view = this.#view
+    if (view === undefined) {
+      this.#place = undefined
+      return
+    }
+    const scroller = view.scrollDOM
+    this.#place = { top: topLine(view), width: scroller.clientWidth, height: scroller.clientHeight }
+  }
+
+  /**
+   * When the pane has other room than `holdPlace` saw, measures the view again and puts the line
+   * back on top for a few frames. Left alone, a view whose pane was made much narrower and then
+   * wide again kept a viewport worked out for the old width: it drew lines above the screen, no
+   * minimap, and the reader saw an empty page until the next scroll.
+   */
+  putPlaceBack(): void {
+    const view = this.#view
+    const place = this.#place
+    if (view === undefined || place === undefined) return
+    const scroller = view.scrollDOM
+    if (scroller.clientWidth === place.width && scroller.clientHeight === place.height) return
+    const run = ++this.#placing
+    // A change of width leaves the heights of the lines off screen as they were at the old width.
+    if (scroller.clientWidth !== place.width) refreshHeights(view)
+    let frames = SETTLE_FRAMES
+    const settle = (): void => {
+      if (this.#view !== view || run !== this.#placing) return
+      view.requestMeasure()
+      holdLine(view, place.top)
+      if (--frames > 0) requestAnimationFrame(settle)
+    }
+    settle()
   }
 
   /** The view, once a tab has been shown. */
@@ -258,6 +349,7 @@ export class PaneEditor {
 
   /** Gives the state back to its follower and removes the view. */
   destroy(): void {
+    editors.delete(this)
     this.#watchRoom?.disconnect()
     this.#watchRoom = undefined
     this.#watchMinimap?.disconnect()

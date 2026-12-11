@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, watch } from 'vue'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
+import { holdPlaces, putPlacesBack } from './paneEditor'
 import PaneView from './PaneView.vue'
 import { registerSplit } from './splitMeasure'
 import type { SplitNode } from './splitTree'
@@ -80,6 +81,8 @@ watch(
   () => [node.kind === 'split' ? node.sizes : null, maximized.value],
   () => {
     setting = true
+    // The editors keep the line on top through the change of room that is about to come.
+    holdPlaces()
   },
   { flush: 'sync' },
 )
@@ -113,6 +116,7 @@ watch(
     }
     await nextTick()
     setting = false
+    putPlacesBack()
   },
   { flush: 'post' },
 )
