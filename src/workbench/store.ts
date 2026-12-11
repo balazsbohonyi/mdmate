@@ -18,6 +18,7 @@ import {
   pinTab,
   isTabPinned,
   maximizePane,
+  refloorMaximized,
   setSizes,
   splitPane,
   toggleMaximizePane,
@@ -428,6 +429,17 @@ export function splitPaneAtEdge(
 
 export function resizeSplit(splitId: SplitId, sizes: readonly number[]): void {
   change((current) => setSizes(current, splitId, sizes))
+}
+
+/**
+ * Measures the floors of a maximized layout again, for when the window or a split changed size: the
+ * panes beside the maximized one keep 150 px, or a tab strip, and not what that was in percent when
+ * the maximize happened. Does nothing when no pane is maximized or no size would move.
+ */
+export function refloorMaximize(): void {
+  const current = layout.value
+  const next = refloorMaximized(current, splitFloor)
+  if (next !== current) layout.value = next
 }
 
 /**

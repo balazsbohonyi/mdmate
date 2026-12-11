@@ -584,6 +584,30 @@ export function restoreMaximized(layout: Layout): Layout {
   return { root: put(layout.root), activePane: layout.activePane, nextId: layout.nextId }
 }
 
+/** True when two trees of the same shape hold sizes that differ by less than a hundredth. */
+function sameShares(a: SplitNode, b: SplitNode): boolean {
+  if (a.kind === 'pane' || b.kind === 'pane') return a.kind === b.kind
+  if (a.children.length !== b.children.length) return false
+  if (a.sizes.some((size, at) => Math.abs(size - (b.sizes[at] ?? Number.NaN)) >= 0.01)) return false
+  return a.children.every((child, at) => {
+    const other = b.children[at]
+    return other !== undefined && sameShares(child, other)
+  })
+}
+
+/**
+ * Maximizes the same pane again with the floors as `floorOf` gives them now, for when the room has
+ * changed since (a window resize, a sidebar toggled, a restart in a window of another size). The
+ * sizes to restore are kept as they are. Returns the layout itself when it is not maximized, or when
+ * no size would move.
+ */
+export function refloorMaximized(layout: Layout, floorOf: (split: SplitBranch) => number): Layout {
+  const { maximized } = layout
+  if (!maximized) return layout
+  const next = maximizePane(layout, maximized.paneId, floorOf)
+  return next === layout || sameShares(next.root, layout.root) ? layout : next
+}
+
 /** Maximizes a pane, or puts everything back when it is the one that is maximized. */
 export function toggleMaximizePane(
   layout: Layout,

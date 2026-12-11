@@ -19,6 +19,7 @@ import {
   panesOf,
   pinnedCount,
   pinTab,
+  refloorMaximized,
   restoreMaximized,
   serialize,
   setSizes,
@@ -716,6 +717,37 @@ describe('maximizing a pane (ISC-1173)', () => {
     expect(isMaximized(layout, 'p2')).toBe(true)
     expect(isMaximized(layout, 'p1')).toBe(false)
     expectValid(layout)
+  })
+
+  it('measures the floors again for the same pane, and keeps what to restore', () => {
+    const start = threeInARow()
+    const layout = maximizePane(start, 'p2', ten)
+    expectSizes(layout.root, [10, 80, 10])
+    // The room changed: a floor of 150 px is now 25 percent, not 10.
+    const again = refloorMaximized(layout, () => 25)
+    expectSizes(again.root, [25, 50, 25])
+    expect(again.maximized?.paneId).toBe('p2')
+    expect(restoreMaximized(again)).toEqual(start)
+    expectValid(again)
+  })
+
+  it('leaves a layout as it is when the floors did not move, or nothing is maximized', () => {
+    const start = threeInARow()
+    expect(refloorMaximized(start, ten)).toBe(start)
+    const layout = maximizePane(start, 'p2', ten)
+    expect(refloorMaximized(layout, ten)).toBe(layout)
+    // A change below a hundredth of a percent is not a change.
+    expect(refloorMaximized(layout, () => 10.001)).toBe(layout)
+  })
+
+  it('measures every split on the way to a pane again', () => {
+    const start = grid()
+    const target = idOf(start, 'd')
+    const layout = maximizePane(start, target, ten)
+    const again = refloorMaximized(layout, () => 20)
+    const outer = branch(again.root)
+    expectSizes(outer, [20, 80])
+    expect(restoreMaximized(again)).toEqual(start)
   })
 
   it('puts every size back on restore, exactly as it was, also after a resize by hand', () => {

@@ -5,7 +5,7 @@ import { holdPlaces, putPlacesBack } from './paneEditor'
 import PaneView from './PaneView.vue'
 import { registerSplit } from './splitMeasure'
 import type { SplitNode } from './splitTree'
-import { resizeSplit, workbenchLayout } from './store'
+import { refloorMaximize, resizeSplit, workbenchLayout } from './store'
 
 const { node, activePane } = defineProps<{ node: SplitNode; activePane: string }>()
 
@@ -54,18 +54,53 @@ function setPanel(index: number, panel: unknown): void {
 }
 
 let unregister: (() => void) | null = null
+let watching: ResizeObserver | null = null
+let watched: HTMLElement | null = null
+let refloorTimer: ReturnType<typeof setTimeout> | undefined
 
-/** The group's element is how a maximize turns a floor in pixels into a share of the split. */
+/** How long the size of a split must stay put before the floors of a maximize are measured again. */
+const REFLOOR_MS = 100
+
+/**
+ * Called after the size of the split changed while a pane is maximized (a window resize, a sidebar
+ * toggled, a restart in a window of another size): the floors are measured again. A split with no
+ * box, as when it is hidden, is skipped, since nothing can be measured then.
+ */
+function refloor(element: HTMLElement): void {
+  clearTimeout(refloorTimer)
+  refloorTimer = setTimeout(() => {
+    if (!maximized.value) return
+    const box = element.getBoundingClientRect()
+    if (box.width > 0 && box.height > 0) refloorMaximize()
+  }, REFLOOR_MS)
+}
+
+/**
+ * The group's element is how a maximize turns a floor in pixels into a share of the split, and the
+ * place to see that the split changed size, which leaves the floors of a maximize stale. A function
+ * ref is called again at every draw, so the observer is made once per element.
+ */
 function bindGroup(instance: unknown): void {
-  unregister?.()
-  unregister = null
   const element = (instance as { $el?: unknown } | null)?.$el
-  if (node.kind === 'split' && element instanceof HTMLElement) {
-    unregister = registerSplit(node.id, element)
+  const split = node.kind === 'split' && element instanceof HTMLElement
+  unregister?.()
+  unregister = split ? registerSplit(node.id, element) : null
+  if (split && element === watched) return
+  watching?.disconnect()
+  watching = null
+  watched = null
+  if (split && typeof ResizeObserver !== 'undefined') {
+    watched = element
+    watching = new ResizeObserver(() => {
+      refloor(element)
+    })
+    watching.observe(element)
   }
 }
 onBeforeUnmount(() => {
   unregister?.()
+  watching?.disconnect()
+  clearTimeout(refloorTimer)
 })
 
 let latest: number[] = []

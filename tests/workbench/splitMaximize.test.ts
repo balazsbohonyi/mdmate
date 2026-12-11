@@ -24,8 +24,17 @@ import {
 import { tabDrag } from '@/workbench/tabDrag'
 import WorkbenchView from '@/workbench/WorkbenchView.vue'
 
+/** Every element a ResizeObserver was told to watch, with what it is to call when that resizes. */
+const observed: { target: Element; callback: () => void }[] = []
+
 class FakeObserver {
-  observe = (): undefined => undefined
+  readonly #callback: () => void
+  constructor(callback: () => void) {
+    this.#callback = callback
+  }
+  observe = (target: Element): void => {
+    observed.push({ target, callback: this.#callback })
+  }
   unobserve = (): undefined => undefined
   disconnect = (): undefined => undefined
 }
@@ -44,6 +53,8 @@ afterAll(() => {
 
 let app: App | null = null
 let now = 10_000
+/** The width every split is given; a test changes it to stand for a window that was resized. */
+let groupWidth = 1000
 
 async function flush(): Promise<void> {
   for (let round = 0; round < 6; round++) {
@@ -54,6 +65,8 @@ async function flush(): Promise<void> {
 
 beforeEach(async () => {
   now = 10_000
+  groupWidth = 1000
+  observed.length = 0
   vi.spyOn(performance, 'now').mockImplementation(() => now)
   setHost(createMockHost({ files: { 'C:/n/a.md': '# A\n' } }))
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -63,7 +76,9 @@ beforeEach(async () => {
         ? new DOMRect(844, 0, 12, 1000)
         : new DOMRect(0, 844, 1000, 12)
     }
-    return this.hasAttribute('data-panel-group') ? new DOMRect(0, 0, 1000, 1000) : new DOMRect()
+    return this.hasAttribute('data-panel-group')
+      ? new DOMRect(0, 0, groupWidth, 1000)
+      : new DOMRect()
   })
   const root = document.createElement('div')
   document.body.append(root)
@@ -111,6 +126,9 @@ function tab(paneId: string): HTMLElement {
 }
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Longer than the wait before the floors are measured again (`REFLOOR_MS` in SplitNodeView). */
+const REFLOOR_WAIT = 220
 
 function doubleClick(target: Element): void {
   target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
@@ -368,6 +386,69 @@ describe('the maximize follows the focus (ISC-1174)', () => {
       await flush()
       expect(workbenchLayout.value.maximized?.paneId).toBe(third)
     })
+  })
+})
+
+describe('the floors follow the size of the split while a pane is maximized', () => {
+  /** What the splits' resize observers say when the window changed size. */
+  function resized(): void {
+    for (const { target, callback } of observed) {
+      // The splitter watches its group too and reads the entries it is given; ours takes none.
+      if (target.hasAttribute('data-panel-group') && callback.length === 0) callback()
+    }
+  }
+
+  it('measures the floors again when the split gets another width', async () => {
+    await twoPanes('row')
+    doubleClick(tab('p1'))
+    await flush()
+    // 150 px of 1000 is 15 percent.
+    expect(shownSizes()).toEqual([85, 15])
+    groupWidth = 500
+    resized()
+    await wait(REFLOOR_WAIT)
+    await flush()
+    // The same 150 px of 500 is 30.
+    expect(modelSizes()).toEqual([70, 30])
+    expect(shownSizes()).toEqual([70, 30])
+    expect(workbenchLayout.value.maximized?.paneId).toBe('p1')
+    // The restore is not touched by any of it.
+    doubleClick(tab('p1'))
+    await flush()
+    expect(shownSizes()).toEqual([50, 50])
+  })
+
+  it('does not touch a layout that is not maximized, nor one whose floors did not move', async () => {
+    await twoPanes('row')
+    const plain = workbenchLayout.value
+    groupWidth = 500
+    resized()
+    await wait(REFLOOR_WAIT)
+    expect(workbenchLayout.value).toBe(plain)
+
+    groupWidth = 1000
+    doubleClick(tab('p1'))
+    await flush()
+    const maximized = workbenchLayout.value
+    resized()
+    await wait(REFLOOR_WAIT)
+    expect(workbenchLayout.value).toBe(maximized)
+  })
+
+  it('measures once for a run of resizes, after the last', async () => {
+    await twoPanes('row')
+    doubleClick(tab('p1'))
+    await flush()
+    groupWidth = 600
+    resized()
+    await wait(40)
+    groupWidth = 500
+    resized()
+    // Not yet: the width has not stayed put.
+    expect(modelSizes()).toEqual([85, 15])
+    await wait(REFLOOR_WAIT)
+    await flush()
+    expect(modelSizes()).toEqual([70, 30])
   })
 })
 
