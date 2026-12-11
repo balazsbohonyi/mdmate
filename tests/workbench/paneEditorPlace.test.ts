@@ -103,6 +103,30 @@ describe('an editor whose pane changed size', () => {
     pane.destroy()
   })
 
+  it('does not keep the content flipped when two settlings come before the view measures', async () => {
+    // Real window: a maximize makes the panes settle twice in a frame (the layout, then the sizes the
+    // splitter reports). The second flip read the first one's `pre` as the white-space to go back to,
+    // so the pane stopped wrapping for good, with the wrap setting still on.
+    const { pane } = await shown()
+    const content = pane.view?.contentDOM
+    if (content === undefined) throw new Error('no view')
+    const seen = recordWhiteSpace(content)
+    widen(pane, 600)
+    holdPlaces()
+    widen(pane, 150)
+    putPlacesBack()
+    putPlacesBack()
+    await frames()
+    expect(content.style.whiteSpace).toBe('')
+    expect(seen.filter((value) => value === 'pre')).toHaveLength(1)
+    // And the next change of width flips and restores as before.
+    widen(pane, 600)
+    putPlacesBack()
+    await frames()
+    expect(content.style.whiteSpace).toBe('')
+    pane.destroy()
+  })
+
   it('does not flip it when only the height changed', async () => {
     const { pane } = await shown()
     const view = pane.view

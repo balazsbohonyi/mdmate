@@ -65,19 +65,29 @@ export function putPlacesBack(): void {
  * `white-space` of its content. A measure request made while another one writes is run in the same
  * pass of the view's measure loop, so the flip, the read of it and the flip back all happen before
  * the next paint, and nothing shows in between.
+ *
+ * Two of these asked in one frame (a maximize settles the panes twice: the layout, then the sizes the
+ * splitter reports) run their first writes in the same pass. The second would read the first's `pre`
+ * as the style to go back to, and put it back for good: the pane stopped wrapping while the setting
+ * said it did, since an inline style beats the class. So a flip that is open is joined, not repeated.
  */
+const flipped = new WeakSet<EditorView>()
+
 function refreshHeights(view: EditorView): void {
   const content = view.contentDOM
   const nothing = (): null => null
   view.requestMeasure({
     read: nothing,
     write: () => {
+      if (flipped.has(view)) return
+      flipped.add(view)
       const before = content.style.whiteSpace
       content.style.whiteSpace = 'pre'
       view.requestMeasure({
         read: nothing,
         write: () => {
           content.style.whiteSpace = before
+          flipped.delete(view)
           // The pass after this one reads the wrapping text again and works the heights out.
           view.requestMeasure({ read: nothing, write: () => undefined })
         },
