@@ -27,6 +27,10 @@ Read the matching standard before writing or reviewing code:
 
 A task is complete when `pnpm check` and `pnpm check:rust` exit 0.
 
+## Shell & Scripting (Windows)
+- Never pass multi-line scripts (node, python, sed) inline through bash heredocs or PowerShell. Write them to a temp file first, then run the file. Bash halves backslashes and PowerShell strips quotes.
+- For commit messages, write the message to a file and use `git commit -F <file>`. Do not use inline `-m` with quotes or apostrophes.
+- Prefer the Edit tool over sed or python for source edits.
 ## Working on a task
 
 Tasks use `P{phase}-T{task}` IDs. Phases run in order.
