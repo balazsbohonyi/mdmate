@@ -58,7 +58,7 @@
   --tab-separator: oklch(0.8 0.008 85);
   --statusbar: oklch(0.945 0.006 85);
   --statusbar-foreground: oklch(0.44 0.012 262);
-  --handle: oklch(0.9 0.007 85);
+  --handle: oklch(0.83 0.008 85);
   --handle-active: var(--primary);
   --scrollbar-thumb: oklch(0.5 0.012 262 / 32%);
   --scrollbar-thumb-hover: oklch(0.4 0.012 262 / 55%);

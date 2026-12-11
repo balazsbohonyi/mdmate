@@ -6,7 +6,7 @@
 
 ## How the phase runs
 
-- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T44`, with the subject `[P9.2-Tn] Short imperative description`.
+- **One task, one commit.** Tasks are `P9.2-T1` to `P9.2-T48`, with the subject `[P9.2-Tn] Short imperative description`.
 - **Claims first.** F16 (Math) and F17 (Mermaid diagrams) are written open in `ISA.md` with this plan (ISC-960 to ISC-1013). Each task's commit sets its claims to `[x]`. A probe fails on the old code first.
 - **Order:** T1 first, then T2, then the rest in order. Math (T3, T4) comes before diagrams because it is smaller and tests the parser and widget plumbing the diagrams then use. T2 lands before any of the new packages is added.
 - **T1 is a gate.** If Pele fails the spike, the owner decides on mermaid.js 12 as plan B before T5 starts, and this plan and the F17 claims that name Pele are reworded with a `refined:` Decisions row.
@@ -493,6 +493,43 @@
 **Tests:** `tests/workbench/tabStripDblClick.test.ts`: blank-strip double-click opens a new untitled tab in that pane (single pane and split); double-clicking a tab or `+` / chevron / `X` / pin / link never opens one.
 
 **Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1178 closes on the test; ISC-1179 is the owner's.
+
+### P9.2-T48: A more visible line between split panes
+
+**Why:** the line between two panes is too faint, most of all in the dark and monochrome themes, and still too faint in light and sepia (owner, 2026-12-11). Against the page its contrast ratio is 1.15 in dark and monochrome, 1.29 in light and 1.28 in sepia.
+
+**The cause:** in every built-in theme `--handle` is the same colour as `--sidebar-border`, a step under `--border`. It was meant as a quiet divider and ended up almost invisible. T40 widened the grab strip and left the colour alone.
+
+**The change (colour only):** a little more contrast at rest, in the four theme files (`dark.css`, `light.css`, `sepia.css`, `monochrome.css`), aiming at a ratio near 1.6 against `--background`. Starting values, tuned on screenshots:
+
+| Theme | `--handle` now | Starts at | Ratio |
+|---|---|---|---|
+| Dark | `oklch(0.29 0.013 262)` | `oklch(0.37 0.013 262)` | about 1.55 |
+| Monochrome | `oklch(0.29 0 0)` | `oklch(0.37 0 0)` | about 1.55 |
+| Light | `oklch(0.9 0.007 85)` | `oklch(0.83 0.008 85)` | about 1.6 |
+| Sepia | `#e6dac2` | `#d1c3a2` | about 1.6 |
+
+The line stays 1 px, `--handle-active` (hover, drag) stays, and the grab strip from T40 is untouched. No new token. Monochrome keeps chroma 0.
+
+**First step:** screenshot two panes side by side in all four themes under `pnpm dev` (a port other than 1420), at the starting values, and settle the final ones by eye. Look at two other users of the token while there: the sidebar's 4 px edge (`SidebarFrame.vue`, `bg-handle`) and the theme preview (`MiniApp.vue`). Check that a custom theme which does not set `--handle` follows its base theme.
+
+**Tests:** new `tests/styles/handleContrast.test.ts`: reads the four theme files, resolves `--handle` and `--background` as `tests/styles/themes.test.ts` does, takes `contrast(parseColor(…), parseColor(…))` from `src/lib/color.ts`, and asserts 1.5 to 1.7 in each theme. It fails on today's values first. `tests/workbench/splitHandle.test.ts` and `tests/styles/monochrome.test.ts` stay green unchanged.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green and the four screenshots look right. ISC-1184 closes on the test; ISC-1185 is the owner's.
+
+**Unresolved:**
+- Should the sidebar edge get the same lift? It shares `--handle`, so by default it does. It is 4 px wide, so it may look heavy; the screenshots decide. The fallback is `bg-sidebar-border` at rest, which keeps today's look, with `tests/styles/tokenUse.test.ts` (ISC-505) and the token's description in `themeTokenUsage.ts` updated.
+- Is a ratio near 1.6 "a little"? The range 1.5 to 1.7 in the test moves if the owner wants more or less (a `refined:` Decisions row).
+
+### P9.2-T49: The sidebar edge draws like the pane handle
+
+**Why:** after T48 the sidebar's 4 px edge was lighter and wider at rest, and it covered the right 2 px of the sidebar's own scrollbar (owner, 2026-12-12, who also settled the open question of T48: the edge follows the new colour, but thin).
+
+**The change:** in `SidebarFrame.vue` the handle element keeps its 4 px grab box (`absolute inset-y-0 -right-0.5 w-1`, unchanged) and paints nothing itself. A `before:` pseudo-element draws a 1 px line in `--handle` on the sidebar's border pixel (`before:left-0.5 before:w-px`). On hover, keyboard focus or press it becomes a 4 px band in `--handle-active` over the whole box (`before:left-0 before:w-1`), as the pane handle does. The theme preview's inert edge (`MiniApp.vue`) is 1 px to match. Nothing about dragging, keys or double-click changes.
+
+**Tests:** new `tests/shell/sidebarEdge.test.ts` reads the classes (grab box 4 px in every state, nothing painted on the box, 1 px line at rest, 4 px band on hover, focus and press); `tests/styles/tokenUse.test.ts` (ISC-505) now reads the pseudo-element classes. Checked in a browser: the box is 4 px (237 to 241) at rest and on hover, the line is 1 px at 239 and the band 4 px.
+
+**Done when:** `pnpm check` and `pnpm test:web` are green. ISC-1186 closes on the test; ISC-1187 is the owner's.
 
 ## Checks for the phase
 

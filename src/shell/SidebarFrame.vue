@@ -224,7 +224,7 @@ function onKeydown(event: KeyboardEvent): void {
       :aria-valuenow="Math.max(sidebarMinimum, sidebarWidth ?? SIDEBAR_DEFAULT)"
       tabindex="0"
       data-sidebar-handle
-      class="absolute inset-y-0 -right-0.5 z-10 w-1 cursor-col-resize touch-none bg-handle outline-none hover:bg-handle-active focus-visible:bg-handle-active active:bg-handle-active"
+      class="absolute inset-y-0 -right-0.5 z-10 w-1 cursor-col-resize touch-none outline-none before:pointer-events-none before:absolute before:inset-y-0 before:left-0.5 before:w-px before:bg-handle hover:before:left-0 hover:before:w-1 hover:before:bg-handle-active focus-visible:before:left-0 focus-visible:before:w-1 focus-visible:before:bg-handle-active active:before:left-0 active:before:w-1 active:before:bg-handle-active"
       @pointerdown="startDrag"
       @pointermove="moveDrag"
       @pointerup="endDrag"

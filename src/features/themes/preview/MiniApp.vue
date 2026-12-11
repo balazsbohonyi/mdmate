@@ -136,7 +136,7 @@ const rows: Row[] = [
             <span class="truncate">{{ row.name }}</span>
           </div>
         </div>
-        <div class="absolute inset-y-0 -right-0.5 z-10 w-1 bg-handle" />
+        <div class="absolute inset-y-0 -right-px z-10 w-px bg-handle" />
       </aside>
       <main class="flex min-w-0 flex-1 flex-col">
         <div
