@@ -59,6 +59,8 @@ const {
 }>()
 const emit = defineEmits<{
   select: [id: string]
+  /** A tab was chosen in the tab-list menu: unlike a click on the tab, it starts no drag or double-click. */
+  pick: [id: string]
   close: [id: string]
   /** The pin icon of a pinned tab was clicked. */
   unpin: [id: string]
@@ -371,7 +373,7 @@ function run(action: () => Promise<unknown> | void): void {
                 class="whitespace-nowrap data-[marked=true]:bg-accent data-[marked=true]:text-accent-foreground"
                 :data-tab-list-item="tab.id"
                 :data-marked="tab.id === cycleMark"
-                @select="emit('select', tab.id)"
+                @select="emit('pick', tab.id)"
               >
                 <Check
                   class="size-4 shrink-0"

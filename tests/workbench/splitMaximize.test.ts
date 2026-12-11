@@ -14,12 +14,14 @@ import { createMockHost } from '@/platform/mock'
 import { panesOf, type Direction } from '@/workbench/splitTree'
 import {
   closeTabById,
+  FOLLOW_GRACE_MS,
   focusPane,
   resetWorkbench,
   splitActivePane,
   toggleMaximize,
   workbenchLayout,
 } from '@/workbench/store'
+import { tabDrag } from '@/workbench/tabDrag'
 import WorkbenchView from '@/workbench/WorkbenchView.vue'
 
 class FakeObserver {
@@ -107,6 +109,8 @@ function tab(paneId: string): HTMLElement {
   if (found === null) throw new Error(`no tab in ${paneId}`)
   return found
 }
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 function doubleClick(target: Element): void {
   target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))
@@ -267,15 +271,19 @@ describe('the maximize follows the focus (ISC-1174)', () => {
   it('stays maximized when the double-click that began on a minimized pane ends', async () => {
     await threeWithFirstMaximized()
     const third = paneIds()[2] ?? ''
-    // The first press of a double-click moves the maximize; the second click is a double-click event.
+    // The press on the strip waits: the layout holds still for the second click, a double-click
+    // event, which maximizes the pane it is on.
     press(tab(third))
     await flush()
-    expect(workbenchLayout.value.maximized?.paneId).toBe(third)
-    now += 150
+    expect(workbenchLayout.value.maximized?.paneId).toBe('p1')
+    expect(shownSizes()).toEqual([70, 15, 15])
     doubleClick(tab(third))
     await flush()
     expect(workbenchLayout.value.maximized?.paneId).toBe(third)
     expect(shownSizes()).toEqual([15, 15, 70])
+    // The waiting switch has nothing left to do.
+    await wait(FOLLOW_GRACE_MS + 60)
+    expect(workbenchLayout.value.maximized?.paneId).toBe(third)
   })
 
   it('keeps the maximize on the pane when its own tab is pressed', async () => {
@@ -284,6 +292,82 @@ describe('the maximize follows the focus (ISC-1174)', () => {
     await flush()
     expect(workbenchLayout.value.maximized?.paneId).toBe('p1')
     expect(shownSizes()).toEqual([70, 15, 15])
+  })
+
+  describe('a press on a tab strip holds the layout still for a moment', () => {
+    it('moves the maximize once the grace has gone with no second press and no drag', async () => {
+      await threeWithFirstMaximized()
+      const third = paneIds()[2] ?? ''
+      press(tab(third))
+      await flush()
+      expect(workbenchLayout.value.maximized?.paneId).toBe('p1')
+      await wait(FOLLOW_GRACE_MS + 80)
+      expect(workbenchLayout.value.maximized?.paneId).toBe(third)
+      expect(shownSizes()).toEqual([15, 15, 70])
+    })
+
+    it('does not move it when a drag out of the tab begins, and does when the drag is cancelled', async () => {
+      await threeWithFirstMaximized()
+      const third = paneIds()[2] ?? ''
+      press(tab(third))
+      tabDrag.value = {
+        tabId: tab(third).dataset.tabId ?? '',
+        title: 't',
+        x: 0,
+        y: 0,
+        target: null,
+      }
+      await wait(FOLLOW_GRACE_MS + 80)
+      expect(workbenchLayout.value.maximized?.paneId).toBe('p1')
+      expect(shownSizes()).toEqual([70, 15, 15])
+      tabDrag.value = null
+      await wait(FOLLOW_GRACE_MS + 80)
+      expect(workbenchLayout.value.maximized?.paneId).toBe(third)
+    })
+
+    it('opens a tab for a double-click on blank space in a minimized pane, where it was pressed', async () => {
+      await threeWithFirstMaximized()
+      const third = paneIds()[2] ?? ''
+      const strip = document.querySelector(`[data-pane-id="${third}"] [role="tablist"]`)
+      expect(strip).not.toBeNull()
+      if (strip === null) return
+      expect(document.querySelectorAll(`[data-pane-id="${third}"] [data-tab-id]`)).toHaveLength(1)
+      press(strip)
+      await flush()
+      expect(shownSizes()).toEqual([70, 15, 15])
+      press(strip)
+      doubleClick(strip)
+      await flush()
+      expect(document.querySelectorAll(`[data-pane-id="${third}"] [data-tab-id]`)).toHaveLength(2)
+      // The new tab moved the maximize to its pane at once.
+      expect(workbenchLayout.value.maximized?.paneId).toBe(third)
+    })
+
+    it('drops a waiting switch when a press on a button, or a right-click, comes before it', async () => {
+      await threeWithFirstMaximized()
+      const third = paneIds()[2] ?? ''
+      const close = document.querySelector(`[data-pane-id="${third}"] [aria-label="Close tab"]`)
+      expect(close).not.toBeNull()
+      press(tab(third))
+      if (close) press(close)
+      await wait(FOLLOW_GRACE_MS + 80)
+      expect(workbenchLayout.value.maximized?.paneId).toBe('p1')
+      expect(shownSizes()).toEqual([70, 15, 15])
+
+      press(tab(third))
+      press(tab(third), 2)
+      await wait(FOLLOW_GRACE_MS + 80)
+      expect(workbenchLayout.value.maximized?.paneId).toBe('p1')
+      expect(shownSizes()).toEqual([70, 15, 15])
+    })
+
+    it('presses in the editor, not on the strip, still move it at once', async () => {
+      await threeWithFirstMaximized()
+      const third = paneIds()[2] ?? ''
+      press(document.querySelector(`[data-pane-id="${third}"] [data-pane-body]`) ?? document.body)
+      await flush()
+      expect(workbenchLayout.value.maximized?.paneId).toBe(third)
+    })
   })
 })
 
@@ -301,7 +385,7 @@ describe('layout changes while a pane is maximized (ISC-1175)', () => {
 
   it('a new split restores the sizes first and shares the row in four', async () => {
     await threeWithFirstMaximized()
-    focusPane('p1', false)
+    focusPane('p1', 'never')
     splitActivePane('row')
     await flush()
     expect(workbenchLayout.value.maximized).toBeUndefined()

@@ -34,6 +34,8 @@ interface Mounted {
   root: HTMLElement
   state: { tabs: TabInfo[]; activeId: string | null }
   selected: string[]
+  /** What the tab-list menu emitted: a choice there starts no drag or double-click. */
+  picked: string[]
   news: number
 }
 
@@ -43,7 +45,14 @@ function mount(tabs: TabInfo[], activeId: string | null): Mounted {
   const state = reactive({ tabs, activeId })
   const root = document.createElement('div')
   document.body.append(root)
-  const result: Mounted = { app: undefined as unknown as App, root, state, selected: [], news: 0 }
+  const result: Mounted = {
+    app: undefined as unknown as App,
+    root,
+    state,
+    selected: [],
+    picked: [],
+    news: 0,
+  }
   result.app = createApp({
     render: () =>
       h(TooltipProvider, { delayDuration: 0 }, () =>
@@ -51,6 +60,7 @@ function mount(tabs: TabInfo[], activeId: string | null): Mounted {
           tabs: state.tabs,
           activeId: state.activeId,
           onSelect: (id: string) => result.selected.push(id),
+          onPick: (id: string) => result.picked.push(id),
           onNew: () => {
             result.news += 1
           },
@@ -279,7 +289,9 @@ describe('the + and the tab list stay at the right end (ISC-247)', () => {
     expect(items[0]?.querySelector('[aria-label="Unsaved changes"]')).toBeNull()
     items[2]?.click()
     await flush()
-    expect(m.selected).toEqual(['tab-3'])
+    // The menu emits its own event, so the pane can follow it at once, where a click on a tab waits.
+    expect(m.picked).toEqual(['tab-3'])
+    expect(m.selected).toEqual([])
   })
 
   it('a tab the strip does not show yet is still in the list', async () => {

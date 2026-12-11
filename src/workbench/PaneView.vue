@@ -68,6 +68,14 @@ const activePreview = computed(() => activeRecord.value?.kind === 'themePreview'
 
 /** A click on a tab puts the caret in its editor, also when that tab was already the one shown (ISC-255). */
 function onSelect(id: string): void {
+  // The click ends a press on the strip: the maximize follows after the grace, so a second click
+  // of a double-click on the tab still lands on it.
+  selectTab(id, 'soon')
+  focusActiveEditor()
+}
+
+/** A tab chosen in the tab-list menu: no drag or double-click can follow, so the maximize follows at once. */
+function onPick(id: string): void {
   selectTab(id)
   focusActiveEditor()
 }
@@ -78,10 +86,14 @@ function onSelect(id: string): void {
  * buttons of the notices) and for any other mouse button: the layout must not shift under the
  * pointer before a click on a button is done, or the right-click menu opens at a place that moved.
  * A button that opens or selects something moves the maximize when it does (the store follows it).
+ * A press on the tab strip moves it after a short grace instead: it may start a drag out of a tab,
+ * or be the first half of a double-click, and either needs the layout to hold still.
  */
 function onPanePress(event: PointerEvent): void {
-  const onButton = event.target instanceof Element && event.target.closest('button') !== null
-  focusPane(pane.id, event.button === 0 && !onButton)
+  const target = event.target instanceof Element ? event.target : null
+  const onButton = target !== null && target.closest('button') !== null
+  const onStrip = target !== null && target.closest('[data-tab-strip]') !== null
+  focusPane(pane.id, event.button !== 0 || onButton ? 'never' : onStrip ? 'soon' : 'now')
 }
 
 function startDrag(id: string, event: PointerEvent): void {
@@ -109,6 +121,7 @@ function startDrag(id: string, event: PointerEvent): void {
       :dragging-id="tabDrag?.tabId ?? null"
       :cycle-mark="cycleMark"
       @select="onSelect"
+      @pick="onPick"
       @close="requestCloseTab"
       @unpin="unpinTabById"
       @unlink="unlinkTab"

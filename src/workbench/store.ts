@@ -273,8 +273,37 @@ let lastSwitchAt = Number.NEGATIVE_INFINITY
 /** How long after a switch a toggle is taken for the end of a double-click, in milliseconds. */
 export const SWITCH_BOUNCE_MS = 600
 
+/**
+ * How long a press on a pane's tab strip waits before the maximize follows it, in milliseconds. The
+ * press is the start of a drag out of the tab, or the first half of a double-click on blank space
+ * or on the tab, and the layout must not shift under the pointer before either has played out.
+ */
+export const FOLLOW_GRACE_MS = 250
+
+let followTimer: ReturnType<typeof setTimeout> | undefined
+
+/** Drops a switch that was waiting for its grace, as another one is now due or none is. */
+export function holdFollow(): void {
+  clearTimeout(followTimer)
+  followTimer = undefined
+}
+
+/** Moves the maximize to the focused pane after `FOLLOW_GRACE_MS`, unless it is held or done sooner. */
+export function followFocusSoon(): void {
+  holdFollow()
+  if (layout.value.maximized === undefined) return
+  followTimer = setTimeout(() => {
+    followTimer = undefined
+    followFocus()
+  }, FOLLOW_GRACE_MS)
+}
+
+/** When the maximize moves to the focused pane: now, after the grace, or not at all. */
+export type Follow = 'now' | 'soon' | 'never'
+
 /** While a pane is maximized, the pane that is focused is the maximized one: the others stay small. */
 function followFocus(): void {
+  holdFollow()
   const current = layout.value
   const { maximized } = current
   if (!maximized || maximized.paneId === current.activePane) return
@@ -319,18 +348,24 @@ export function openTabFor(record: TabRecord, paneId?: PaneId): TabId {
   return id
 }
 
-export function selectTab(tabId: TabId): void {
+export function selectTab(tabId: TabId, follow: Exclude<Follow, 'never'> = 'now'): void {
   change((current) => activateTab(current, tabId))
-  followFocus()
+  if (follow === 'soon') followFocusSoon()
+  else followFocus()
 }
 
 /**
- * Gives a pane the focus. With `follow` false a maximize stays where it is: a press on a button of
- * a pane that is not maximized must not move the layout before the click on the button is done.
+ * Gives a pane the focus. `follow` says when a maximize moves here: `'now'`, `'soon'` (after the
+ * grace, for a press on a tab strip) or `'never'`: a press on a button of a pane that is not
+ * maximized must not move the layout before the click on the button is done.
  */
-export function focusPane(paneId: PaneId, follow = true): void {
+export function focusPane(paneId: PaneId, follow: Follow = 'now'): void {
   change((current) => activatePane(current, paneId))
-  if (follow) followFocus()
+  if (follow === 'now') followFocus()
+  else if (follow === 'soon') followFocusSoon()
+  // A press that must not move the layout also drops a switch an earlier click had waiting: the
+  // close button or the right-click menu the press began would otherwise shift under the pointer.
+  else holdFollow()
 }
 
 export function closeTabById(tabId: TabId): void {
@@ -442,6 +477,7 @@ export function restoreWorkbench(restored: Layout, tabs: ReadonlyMap<TabId, TabR
 /** Starts over with one empty pane. Tests use it. */
 export function resetWorkbench(): void {
   layout.value = createLayout()
+  holdFollow()
   lastSwitchAt = Number.NEGATIVE_INFINITY
   records.clear()
   beforeReading.clear()
