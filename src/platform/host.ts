@@ -180,7 +180,7 @@ export interface AppliedSettings {
   readonly gitEnabled: boolean
   /** The full path of the git program, or empty to find it. */
   readonly gitPath: string
-  /** Whether F12 may open the developer tools. */
+  /** Whether the developer tools may open: Toggle Developer Tools (F12) turns it on first. */
   readonly devtools: boolean
 }
 
@@ -443,6 +443,11 @@ export interface Host {
    * document with no file, and `read-only` and `not-open` as `savePastedImage` does.
    */
   dropImage(id: number, path: string, stamp: string): Promise<DroppedImage>
+  /**
+   * The same for a picture dragged from the sidebar: `path` is a file the page may already read, in
+   * place of one a native drop delivered.
+   */
+  linkImage(id: number, path: string, stamp: string): Promise<DroppedImage>
   /** Makes a dropped folder a workspace root. Rejects with `not-allowed` for a path no drop delivered. */
   addDroppedRoot(path: string): Promise<string>
   /**

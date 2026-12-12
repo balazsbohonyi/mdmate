@@ -1290,6 +1290,12 @@ describe('ISC-357: the search box filters the rows of every group', () => {
       'editor.limitContentWidth',
       'editor.contentMaxWidth',
       'editor.highlightExtensions',
+      'editor.math',
+      'editor.mermaid',
+      'editor.mermaidLivePreview',
+      'editor.centerDiagrams',
+      'editor.diagramFont',
+      'editor.html',
     ])
     await find('recent')
     await click(document.querySelector('[data-settings-category="advanced"]'))

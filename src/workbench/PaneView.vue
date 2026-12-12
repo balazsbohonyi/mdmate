@@ -10,7 +10,7 @@ import ImageView from './ImageView.vue'
 import LargeFileStrip from './LargeFileStrip.vue'
 import PaneNotice from './PaneNotice.vue'
 import { pinnedCount, type PaneNode } from './splitTree'
-import { isRaw } from './rawMode'
+import { isLinked, unlinkTab } from './tabLinks'
 import {
   focusPane,
   isTabRendered,
@@ -18,6 +18,8 @@ import {
   tabInfo,
   tabRecord,
   tabTitle,
+  tabView,
+  toggleMaximize,
   unpinTabById,
 } from './store'
 import { docIdOf } from './tabs'
@@ -36,9 +38,11 @@ const ThemePreview = defineAsyncComponent(
 const { pane, active } = defineProps<{ pane: PaneNode; active: boolean }>()
 
 const tabs = computed(() =>
-  pane.tabs.map((id, at) =>
-    at < pinnedCount(pane) ? { ...tabInfo(id), pinned: true } : tabInfo(id),
-  ),
+  pane.tabs.map((id, at) => ({
+    ...tabInfo(id),
+    ...(at < pinnedCount(pane) ? { pinned: true } : {}),
+    ...(isLinked(id) ? { linked: true } : {}),
+  })),
 )
 const activeRecord = computed(() =>
   pane.activeTab === null ? undefined : tabRecord(pane.activeTab),
@@ -64,8 +68,32 @@ const activePreview = computed(() => activeRecord.value?.kind === 'themePreview'
 
 /** A click on a tab puts the caret in its editor, also when that tab was already the one shown (ISC-255). */
 function onSelect(id: string): void {
+  // The click ends a press on the strip: the maximize follows after the grace, so a second click
+  // of a double-click on the tab still lands on it.
+  selectTab(id, 'soon')
+  focusActiveEditor()
+}
+
+/** A tab chosen in the tab-list menu: no drag or double-click can follow, so the maximize follows at once. */
+function onPick(id: string): void {
   selectTab(id)
   focusActiveEditor()
+}
+
+/**
+ * A press in the pane gives it the focus. While another pane is maximized, that also moves the
+ * maximize here, except for a press on a button (close, pin, unlink, new tab, the tab list, and the
+ * buttons of the notices) and for any other mouse button: the layout must not shift under the
+ * pointer before a click on a button is done, or the right-click menu opens at a place that moved.
+ * A button that opens or selects something moves the maximize when it does (the store follows it).
+ * A press on the tab strip moves it after a short grace instead: it may start a drag out of a tab,
+ * or be the first half of a double-click, and either needs the layout to hold still.
+ */
+function onPanePress(event: PointerEvent): void {
+  const target = event.target instanceof Element ? event.target : null
+  const onButton = target !== null && target.closest('button') !== null
+  const onStrip = target !== null && target.closest('[data-tab-strip]') !== null
+  focusPane(pane.id, event.button !== 0 || onButton ? 'never' : onStrip ? 'soon' : 'now')
 }
 
 function startDrag(id: string, event: PointerEvent): void {
@@ -84,7 +112,7 @@ function startDrag(id: string, event: PointerEvent): void {
     class="flex h-full min-h-0 min-w-0 flex-col bg-background"
     :data-pane-id="pane.id"
     :data-active="active"
-    @pointerdown.capture="focusPane(pane.id)"
+    @pointerdown.capture="onPanePress"
   >
     <TabStrip
       :tabs="tabs"
@@ -93,9 +121,12 @@ function startDrag(id: string, event: PointerEvent): void {
       :dragging-id="tabDrag?.tabId ?? null"
       :cycle-mark="cycleMark"
       @select="onSelect"
+      @pick="onPick"
       @close="requestCloseTab"
       @unpin="unpinTabById"
+      @unlink="unlinkTab"
       @press="startDrag"
+      @maximize="toggleMaximize(pane.id)"
       @new="void newUntitledTab(pane.id)"
       @cycle-cancel="cancelCycle"
     />
@@ -112,7 +143,7 @@ function startDrag(id: string, event: PointerEvent): void {
           <EditorHost
             :tab-id="pane.activeTab"
             :active="active"
-            :raw="isRaw(pane.id)"
+            :view="tabView(pane.activeTab)"
             :rendered="isTabRendered(pane.activeTab)"
           />
         </div>

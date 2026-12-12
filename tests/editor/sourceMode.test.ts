@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
- * ISC-61: a per-pane toggle shows raw source. The mode belongs to the pane, so another pane (even
- * one on the same document) is untouched, and a tab that comes up in a pane gets that pane's mode
- * whatever mode it was last shown in. The panes here are the real `PaneEditor` the app uses.
+ * ISC-61: a per-tab toggle shows raw source. The view belongs to the tab, so another pane (even one
+ * on the same document) is untouched, and a tab that comes up in a pane is drawn in the view it is
+ * shown with, whatever view it was last shown in (ISC-1104, ISC-1107). The panes here are the real
+ * `PaneEditor` the app uses.
  */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { Document } from '@/documents/document'
@@ -72,12 +73,12 @@ describe('one pane at a time', () => {
     expect(page(a)).toBe(RENDERED)
     expect(page(b)).toBe(RENDERED)
 
-    a.setRaw(true)
+    a.setView('source')
     expect(page(a)).toBe(RAW)
     expect(page(b)).toBe(RENDERED)
 
-    b.setRaw(true)
-    a.setRaw(false)
+    b.setView('source')
+    a.setView('live')
     expect(page(a)).toBe(RENDERED)
     expect(page(b)).toBe(RAW)
   })
@@ -87,9 +88,9 @@ describe('one pane at a time', () => {
     const a = pane()
     const follower = doc.followerFor('a')
     a.show(follower)
-    a.setRaw(true)
-    a.setRaw(false)
-    a.setRaw(true)
+    a.setView('source')
+    a.setView('live')
+    a.setView('source')
     expect(doc.master.doc.toString()).toBe(TEXT)
     expect(follower.state.doc.toString()).toBe(TEXT)
     expect(doc.dirty).toBe(false)
@@ -98,48 +99,45 @@ describe('one pane at a time', () => {
 })
 
 describe('tabs inside a pane', () => {
-  it('stay raw when the user switches between them, and rendered when the pane is toggled back', () => {
+  it('are drawn in the view each is shown with, and a switch of the tab on show is not an edit', () => {
     const doc = open()
     const a = pane()
     const first = doc.followerFor('one')
     const second = doc.followerFor('two')
-    a.show(first)
-    a.setRaw(true)
+    a.show(first, false, false, 'source')
     expect(page(a)).toBe(RAW)
 
-    a.show(second)
-    expect(page(a)).toBe(RAW)
-    a.show(first)
+    a.show(second, false, false, 'live')
+    expect(page(a)).toBe(RENDERED)
+    a.show(first, false, false, 'source')
     expect(page(a)).toBe(RAW)
 
-    a.setRaw(false)
+    a.setView('live')
     expect(page(a)).toBe(RENDERED)
-    // `second` was last shown raw; it must come up rendered now.
-    a.show(second)
-    expect(page(a)).toBe(RENDERED)
+    // `second` was last shown rendered and is shown raw now.
+    a.show(second, false, false, 'source')
+    expect(page(a)).toBe(RAW)
   })
 
-  it('come up in the mode of the pane they are shown in, not the one they were last shown in', () => {
+  it('come up in the view they are shown with, not the one they were last shown in', () => {
     const doc = open()
     const rawPane = pane()
     const livePane = pane()
     const follower = doc.followerFor('moving')
-    rawPane.setRaw(true)
-    rawPane.show(follower)
+    rawPane.show(follower, false, false, 'source')
     expect(previewShown(follower.state)).toBe(false)
 
-    // The tab is dragged to the other pane.
+    // The tab is dragged to the other pane, and has still its own view: it is not raw there.
     rawPane.show(doc.followerFor('other'))
-    livePane.show(follower)
+    livePane.show(follower, false, false, 'live')
     expect(page(livePane)).toBe(RENDERED)
     expect(previewShown(follower.state)).toBe(true)
   })
 
-  it('apply the mode of a pane that was toggled before any tab was shown', () => {
+  it('are drawn raw from the first show of a tab whose view is source', () => {
     const doc = open()
     const a = pane()
-    a.setRaw(true)
-    a.show(doc.followerFor('one'))
+    a.show(doc.followerFor('one'), false, false, 'source')
     expect(page(a)).toBe(RAW)
   })
 })
@@ -151,8 +149,8 @@ describe('plain source', () => {
     a.show(doc.followerFor('big'))
     const before = page(a)
     expect(before).toBe('# Titlesome **bold** and `code` here')
-    a.setRaw(true)
-    a.setRaw(false)
+    a.setView('source')
+    a.setView('live')
     expect(page(a)).toBe(before)
   })
 })

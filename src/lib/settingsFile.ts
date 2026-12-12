@@ -8,6 +8,8 @@ import {
   type ColorFormat,
   DEFAULT_SETTINGS,
   LINKS_ON_RENAME,
+  type DiagramFont,
+  DIAGRAM_FONTS,
   type LinksOnRename,
   type Settings,
 } from './settings'
@@ -39,6 +41,12 @@ export interface SettingValueMap {
   'editor.wordWrap': boolean
   'editor.lineNumbers': boolean
   'editor.stripedTables': boolean
+  'editor.math': boolean
+  'editor.mermaid': boolean
+  'editor.mermaidLivePreview': boolean
+  'editor.centerDiagrams': boolean
+  'editor.html': boolean
+  'editor.diagramFont': DiagramFont
   'editor.stickyHeadings': boolean
   'editor.minimap': boolean
   'editor.limitContentWidth': boolean
@@ -173,6 +181,11 @@ export function checkPasteFolder(value: unknown): Checked<string> {
 function checkLinksOnRename(value: unknown): Checked<LinksOnRename> {
   const found = LINKS_ON_RENAME.find((mode) => mode === value)
   return found === undefined ? bad('Use "ask", "update" or "never".') : good(found)
+}
+
+function checkDiagramFont(value: unknown): Checked<DiagramFont> {
+  const found = DIAGRAM_FONTS.find((font) => font === value)
+  return found === undefined ? bad('Use "code", "body" or "system".') : good(found)
 }
 
 function checkColorFormat(value: unknown): Checked<ColorFormat> {
@@ -431,6 +444,48 @@ export const SETTING_DEFS: { readonly [K in SettingKey]: SettingDef<SettingValue
     path: ['editor', 'stripedTables'],
     default: DEFAULT_SETTINGS.editor.stripedTables,
     check: isBoolean,
+    equals: same,
+  },
+  'editor.math': {
+    key: 'editor.math',
+    path: ['editor', 'math'],
+    default: DEFAULT_SETTINGS.editor.math,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.mermaid': {
+    key: 'editor.mermaid',
+    path: ['editor', 'mermaid'],
+    default: DEFAULT_SETTINGS.editor.mermaid,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.mermaidLivePreview': {
+    key: 'editor.mermaidLivePreview',
+    path: ['editor', 'mermaidLivePreview'],
+    default: DEFAULT_SETTINGS.editor.mermaidLivePreview,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.centerDiagrams': {
+    key: 'editor.centerDiagrams',
+    path: ['editor', 'centerDiagrams'],
+    default: DEFAULT_SETTINGS.editor.centerDiagrams,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.html': {
+    key: 'editor.html',
+    path: ['editor', 'html'],
+    default: DEFAULT_SETTINGS.editor.html,
+    check: isBoolean,
+    equals: same,
+  },
+  'editor.diagramFont': {
+    key: 'editor.diagramFont',
+    path: ['editor', 'diagramFont'],
+    default: DEFAULT_SETTINGS.editor.diagramFont,
+    check: checkDiagramFont,
     equals: same,
   },
   'editor.minimap': {

@@ -559,6 +559,12 @@ export async function removeRootFolders(paths: readonly string[]): Promise<void>
 /** The newest file the tree asked to open, so a double click waits for the click before it. */
 let opening: Promise<void> = Promise.resolve()
 
+/** Runs an opening of files after any open still in progress, so two never interleave their tabs. */
+export function afterOpens(run: () => Promise<void>): Promise<void> {
+  opening = opening.then(run)
+  return opening
+}
+
 /**
  * What a click or a key on a row does: select it, open or close a folder, open a file in a tab.
  * A file opens without taking focus from the tree, like a click in the sidebar of VS Code, unless

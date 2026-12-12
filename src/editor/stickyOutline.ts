@@ -77,7 +77,8 @@ function chain(outline: Outline, index: number): number[] {
  * heading takes a row once the middle of its line has passed above the row's top, and gives it up
  * as the next heading of its level reaches the row. So a stack never covers a line that has as many
  * rows' room above it as it has headings over it (`depthAt`), which is what keeps the caret and the
- * target of a jump in sight.
+ * target of a jump in sight. The area drawn is never shorter than two rows, and the room kept over
+ * the caret counts that minimum (`stickyHeadings.ts`), so a line under one heading has two rows.
  */
 export function stackAt(
   outline: Outline,

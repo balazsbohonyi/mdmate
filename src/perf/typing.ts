@@ -65,6 +65,8 @@ export async function typing(
     readonly minimap?: boolean
     /** An editor already showing the fixture, to type in instead of one made here. */
     readonly view?: EditorView
+    /** Where the caret goes, when the middle of a long formatted line is not the place to measure. */
+    readonly caret?: (doc: Text) => number
   } = {},
 ): Promise<ScenarioOutput> {
   const { warmupKeys, keys, keyIntervalMs } = ctx.params
@@ -109,7 +111,7 @@ export async function typing(
       }),
     )
   if (load.view !== undefined) view.dispatch({ effects: StateEffect.appendConfig.of(watchKeys) })
-  const caret = pickCaret(view.state.doc)
+  const caret = (load.caret ?? pickCaret)(view.state.doc)
   view.dispatch({
     selection: { anchor: caret },
     effects: EditorView.scrollIntoView(caret, { y: 'center' }),

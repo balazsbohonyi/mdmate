@@ -10,7 +10,6 @@ import { runCommand, setKeybindingOverrides } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { openFind, resetFind } from '@/workbench/find'
 import PaneView from '@/workbench/PaneView.vue'
-import { resetRawModes } from '@/workbench/rawMode'
 import { panesOf } from '@/workbench/splitTree'
 import { resetWorkbench, workbenchLayout } from '@/workbench/store'
 
@@ -70,7 +69,6 @@ beforeEach(() => {
   setHost(createMockHost({ files: FILES }))
   resetWorkbench()
   resetDocuments()
-  resetRawModes()
   removeCommands = registerDefaultCommands()
 })
 
@@ -80,7 +78,6 @@ afterEach(() => {
   setKeybindingOverrides({})
   removeCommands()
   resetFind()
-  resetRawModes()
   resetWorkbench()
   resetDocuments()
   setHost(undefined)

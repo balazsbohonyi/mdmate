@@ -28,11 +28,24 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view'
+import { htmlChanged, htmlSetting } from '../../html'
+import { mathChanged, mathSetting } from '../../math'
+import { livePreviewSetting, mermaidChanged, mermaidSetting } from '../../mermaid'
+import { MermaidWidget } from './diagramWidget'
+import { HtmlBlockWidget } from './htmlBlock'
 import { imageRefresh } from './imageRefresh'
+import { diagramEscape } from './diagramSource'
 import { imageSelection, isSelected, selectedImageOf, type SelectedImage } from './imageSelect'
+import { isReading, revealRanges } from '../../readingView'
 import { scanBlocks, touchesRange, type BlockItem } from './scan'
 import { blockTheme } from './theme'
-import { FrontmatterWidget, ImageWidget, TableWidget, type BlockWidget } from './widgets'
+import {
+  FrontmatterWidget,
+  ImageWidget,
+  MathBlockWidget,
+  TableWidget,
+  type BlockWidget,
+} from './widgets'
 
 interface Span {
   from: number
@@ -78,6 +91,24 @@ function decorationFor(
     return Decoration.replace({
       widget: new ImageWidget(item, isSelected(selected, item), column),
       block: item.block,
+    }).range(item.from, item.to)
+  }
+  if (item.kind === 'math') {
+    return Decoration.replace({
+      widget: new MathBlockWidget(item),
+      block: true,
+    }).range(item.from, item.to)
+  }
+  if (item.kind === 'mermaid') {
+    return Decoration.replace({
+      widget: new MermaidWidget(item, isSelected(selected, item)),
+      block: true,
+    }).range(item.from, item.to)
+  }
+  if (item.kind === 'html') {
+    return Decoration.replace({
+      widget: new HtmlBlockWidget(item),
+      block: true,
     }).range(item.from, item.to)
   }
   return Decoration.replace({
@@ -230,7 +261,7 @@ function rescan(
     scanned.push({ from, to })
     set = clear(set, from, to)
     hidden = hidden.filter((other) => !overlaps(other, { from, to }))
-    const ranges = state.selection.ranges
+    const ranges = revealRanges(state)
     const items = scanBlocks(state, [{ from, to }])
     // A block can reach past the span (a table that now swallows the lines after it), and what it
     // covers is no longer a block of its own.
@@ -341,7 +372,17 @@ function update(value: BlockValue, tr: Transaction): BlockValue {
       dirty.push(widen(tr.state, from, to, 0))
     }
   }
-  if (tr.effects.some((effect) => effect.is(imagesMoved))) dirty.push({ from: 0, to: treeTo })
+  if (
+    isReading(tr.startState) !== isReading(tr.state) ||
+    tr.effects.some(
+      (effect) =>
+        effect.is(imagesMoved) ||
+        effect.is(mathChanged) ||
+        effect.is(mermaidChanged) ||
+        effect.is(htmlChanged),
+    )
+  )
+    dirty.push({ from: 0, to: treeTo })
   if (treeTo > parsedTo) dirty.push({ from: parsedTo, to: treeTo })
   parsedTo = Math.min(treeTo, tr.newDoc.length)
   let { column } = value
@@ -422,7 +463,18 @@ const stepIntoBlock = EditorState.transactionFilter.of(
 
 /** The block layer and its theme. */
 export function blockLayer(): Extension {
-  return [blockTheme, imageSelection(), imageRefresh(), blockField, stepIntoBlock]
+  return [
+    blockTheme,
+    mathSetting,
+    htmlSetting,
+    mermaidSetting,
+    livePreviewSetting,
+    imageSelection(),
+    diagramEscape(),
+    imageRefresh(),
+    blockField,
+    stepIntoBlock,
+  ]
 }
 
 /** The blocks drawn now, in document order. Empty for a state without the layer. */

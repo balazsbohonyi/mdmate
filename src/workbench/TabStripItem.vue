@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Pin, PinOff, X } from '@lucide/vue'
+import { Link, Pin, PinOff, Unlink, X } from '@lucide/vue'
 import HoverHint from '@/components/HoverHint.vue'
 import { SLOW_HINT_DELAY } from '@/components/hintDelay'
+import { LINK_HINT } from './tabLinks'
 import type { TabInfo } from './tabs'
 
 const {
@@ -20,8 +21,18 @@ const emit = defineEmits<{
   close: []
   /** The pin icon of a pinned tab was clicked. */
   unpin: []
+  /** The link icon of a linked tab was clicked. */
+  unlink: []
   press: [event: PointerEvent]
+  /** A double-click on the tab, not on one of its buttons. */
+  maximize: []
 }>()
+
+/** The buttons in a tab (close, pin, unlink) are clicked twice in a row by a fast hand and do nothing here. */
+function onDoubleClick(event: MouseEvent): void {
+  if (event.target instanceof Element && event.target.closest('button') !== null) return
+  emit('maximize')
+}
 
 /** Only a plain primary-button press by mouse or pen can start a drag. */
 function onPointerDown(event: PointerEvent): void {
@@ -56,6 +67,7 @@ function onPointerDown(event: PointerEvent): void {
     @mousedown.prevent
     @dragstart.prevent
     @click="emit('select')"
+    @dblclick="onDoubleClick"
   >
     <!-- The hint is on the label, not on the tab, so the tab's context menu never meets it (ISC-223). -->
     <HoverHint
@@ -71,13 +83,39 @@ function onPointerDown(event: PointerEvent): void {
         {{ tab.title }}
       </span>
     </HoverHint>
+    <!-- Linked tabs scroll together; the icon sits before the close icon and a click unlinks them. -->
+    <HoverHint
+      v-if="tab.linked === true"
+      :text="LINK_HINT"
+      side="bottom"
+    >
+      <button
+        type="button"
+        aria-label="Unlink tab"
+        data-tab-link
+        tabindex="-1"
+        class="group/link ml-auto flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-accent hover:text-accent-foreground"
+        @pointerdown.stop
+        @click.stop="emit('unlink')"
+      >
+        <Link
+          class="size-3.5 group-hover/link:hidden"
+          :stroke-width="1.5"
+        />
+        <Unlink
+          class="hidden size-3.5 group-hover/link:block"
+          :stroke-width="1.5"
+        />
+      </button>
+    </HoverHint>
     <!--
       One 20 px slot holds both the unsaved dot and the close button, so the dot sits exactly where
       the X appears and the label never changes width when the pointer enters the tab (ISC-250).
     -->
     <span
       data-tab-slot
-      class="ml-auto grid size-5 shrink-0 place-items-center"
+      class="grid size-5 shrink-0 place-items-center"
+      :class="tab.linked === true ? '' : 'ml-auto'"
     >
       <!--
         A pinned tab has the pin here and no close button. A click on the pin unpins the tab, also

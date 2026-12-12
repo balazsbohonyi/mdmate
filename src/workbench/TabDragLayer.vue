@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { tabDrag } from './tabDrag'
+import { fileDrop, tabDrag } from './tabDrag'
 
 /**
  * The drop preview, as inline geometry. An insertion bar in a strip is solid, a pane preview is a
@@ -8,11 +8,12 @@ import { tabDrag } from './tabDrag'
  * like it, so nothing here may carry a transition.
  */
 const preview = computed(() => {
-  const target = tabDrag.value?.target
+  const target = tabDrag.value?.target ?? fileDrop.value
   if (!target) return null
   const { left, top, right, bottom } = target.preview
   return {
-    solid: target.kind === 'strip',
+    // A bar marks a place between things: a spot in a strip, or in a document's text.
+    solid: target.kind === 'strip' || target.kind === 'text',
     style: {
       left: `${left}px`,
       top: `${top}px`,
@@ -57,4 +58,13 @@ const labelStyle = computed(() => {
       {{ tabDrag.title }}
     </div>
   </div>
+  <!-- A drag of files from the sidebar: the preview alone. A layer over the window would hide the
+       tree's rows from the tree, which looks under the pointer for the folder to move into. -->
+  <div
+    v-else-if="preview"
+    class="pointer-events-none fixed z-50"
+    :class="preview.solid ? 'bg-primary' : 'bg-drop-preview'"
+    :style="preview.style"
+    data-drop-preview
+  />
 </template>

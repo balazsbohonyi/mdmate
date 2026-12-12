@@ -7,6 +7,12 @@ import type { SettingsCategory } from '@/lib/settingsCategories'
  * open for it, so its tab carries the path. The Settings tab and the Theme preview are not files
  * either, and there is only ever one of each.
  */
+/**
+ * How a Markdown tab is drawn: live preview, raw source, or reading. A tab with no view is live.
+ * Only a Markdown tab has one.
+ */
+export type TabView = 'live' | 'source' | 'reading'
+
 export interface DocumentTab {
   readonly kind: 'markdown' | 'text'
   readonly docId: number
@@ -14,6 +20,8 @@ export interface DocumentTab {
   readonly rendered?: boolean
   /** True from the start of such a render until its whole text is parsed. */
   readonly parsing?: boolean
+  /** The tab's own view, a Markdown tab only; absent means live. It moves with the tab. */
+  readonly view?: Exclude<TabView, 'live'> | undefined
 }
 
 export interface ImageTab {
@@ -68,4 +76,6 @@ export interface TabInfo {
   readonly dirty: boolean
   /** The tab is pinned in its pane. Left out for a tab that is not. */
   readonly pinned?: boolean
+  /** The tab is linked to another, to scroll together. Left out for a tab that is not. */
+  readonly linked?: boolean
 }

@@ -197,6 +197,18 @@ describe('ISC-376: an invalid entry keeps the default and shows a notice', () =>
   })
 })
 
+describe('ISC-1102: a keybindings.json that names the removed developer tools command', () => {
+  it('binds nothing, says the id is not a command, and leaves the other entries working', () => {
+    applyKeybindingsText('{"tools.openDevtools": "Mod+Shift+U", "file.new": "Mod+Shift+Y"}')
+    expect(idOf('Mod+Shift+U')).toBeUndefined()
+    expect(idOf('Mod+Shift+Y')).toBe(COMMAND_IDS.newFile)
+    expect(keybindingProblems().map((problem) => problem.message)).toEqual([
+      '"tools.openDevtools" is not a command.',
+    ])
+    expect(idOf('F12')).toBe(COMMAND_IDS.toggleDevtools)
+  })
+})
+
 describe('ISC-403: overrides are resolved against the final set', () => {
   it('lets two commands swap shortcuts, in either key order', () => {
     for (const text of [

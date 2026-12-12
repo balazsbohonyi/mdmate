@@ -46,12 +46,16 @@ import {
   resizeSplit,
   selectTab,
   setImagePath,
+  setTabView,
+  tabView,
   setSettingsCategory,
   settingsTabId,
   splitActivePane,
   tabRecord,
+  toggleMaximize,
   workbenchLayout,
 } from '@/workbench/store'
+import { isLinked, linkTabs, partnerOf } from '@/workbench/tabLinks'
 import { toasts } from '../helpers/toasts'
 
 const A = 'C:/notes/a.md'
@@ -143,6 +147,29 @@ describe('a session written and restored', () => {
     expect(workbenchLayout.value).toEqual(before)
     expect(report).toMatchObject({ tabs: allTabs(before).length, notices: [] })
     for (const id of allTabs(before)) expect(documentOfTab(id)).toBeDefined()
+  })
+
+  it('puts back a maximized pane with the sizes to restore, so the next double-click works (ISC-1176)', async () => {
+    await openPath(A)
+    await openPath(B)
+    splitActivePane('row')
+    splitActivePane('column')
+    const first = panesOf(workbenchLayout.value)[0]?.id ?? ''
+    const original = workbenchLayout.value
+    toggleMaximize(first)
+    const maximized = workbenchLayout.value
+    expect(maximized.maximized?.paneId).toBe(first)
+    expect(maximized.root).not.toEqual(original.root)
+
+    await flushSession()
+    newRun(host)
+    await restoreSession()
+
+    expect(workbenchLayout.value).toEqual(maximized)
+    // The saved sizes came back too: one more toggle gives exactly the layout from before.
+    toggleMaximize(first)
+    expect(workbenchLayout.value.root).toEqual(original.root)
+    expect(workbenchLayout.value.maximized).toBeUndefined()
   })
 
   it('opens a tab after a restore with an id that no restored tab has', async () => {
@@ -1420,5 +1447,130 @@ describe('the window geometry (P9.1-T17)', () => {
     const report = await restoreSession()
     expect(report?.tabs).toBe(1)
     quiet.mockRestore()
+  })
+})
+
+describe('the view and the link of each tab (P9.2-T33, ISC-1133, ISC-1134)', () => {
+  it('puts each tab back in its own view', async () => {
+    const a = await openPath(A)
+    const b = await openPath(B)
+    const c = await openPath(C)
+    setTabView(a, 'source')
+    setTabView(b, 'reading')
+    await newUntitledTab()
+    const untitled = allTabs(workbenchLayout.value).find(
+      (id) => !(id in { [a]: 1, [b]: 1, [c]: 1 }),
+    )
+    if (untitled === undefined) throw new Error('no new tab')
+    typeInto(untitled, 0, 'draft')
+    setTabView(untitled, 'reading')
+    await flushSession()
+
+    newRun(host)
+    await restoreSession()
+
+    expect([a, b, c].map(tabView)).toEqual(['source', 'reading', 'live'])
+    expect(tabView(untitled)).toBe('reading')
+  })
+
+  it('writes no view for a tab in live, so an older session reads the same', async () => {
+    const a = await openPath(A)
+    setTabView(a, 'source')
+    setTabView(a, 'live')
+    const written = JSON.parse(buildSnapshot()) as { tabs: Record<string, unknown>[] }
+    expect(written.tabs[0]).not.toHaveProperty('view')
+    expect(written.tabs[0]).not.toHaveProperty('link')
+  })
+
+  it('opens every tab in live when the session has no views', async () => {
+    const a = await openPath(A)
+    const b = await openPath(B)
+    setTabView(a, 'reading')
+    await flushSession()
+    const old = JSON.parse(host.session ?? '{}') as { tabs: Record<string, unknown>[] }
+    for (const tab of old.tabs) delete tab.view
+    host.session = JSON.stringify(old)
+
+    newRun(host)
+    await restoreSession()
+    expect([a, b].map(tabView)).toEqual(['live', 'live'])
+  })
+
+  it('ignores a view it does not know', async () => {
+    const a = await openPath(A)
+    await flushSession()
+    const old = JSON.parse(host.session ?? '{}') as { tabs: Record<string, unknown>[] }
+    Object.assign(old.tabs[0] ?? {}, { view: 'diagram' })
+    host.session = JSON.stringify(old)
+    newRun(host)
+    await restoreSession()
+    expect(tabView(a)).toBe('live')
+  })
+
+  it('puts a linked pair back linked, and writes a change of link to the journal', async () => {
+    const a = await openPath(A)
+    splitActivePane('row')
+    const b = await openPath(A)
+    linkTabs(a, b)
+    await flushSession()
+
+    newRun(host)
+    await restoreSession()
+    expect(partnerOf(a)).toBe(b)
+    expect(partnerOf(b)).toBe(a)
+
+    // Unlinking is a change to write, though no layout or view changed.
+    vi.useFakeTimers()
+    await startJournal({ intervalMs: 10, maxWaitMs: 20 })
+    const before = journalStats.writes
+    linkTabs(a, b)
+    const { unlinkTab } = await import('@/workbench/tabLinks')
+    unlinkTab(a)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(journalStats.writes).toBeGreaterThan(before)
+    expect(JSON.stringify(host.session)).not.toContain('"link"')
+  })
+
+  it('leaves a tab unlinked when its partner did not come back', async () => {
+    const a = await openPath(A)
+    splitActivePane('row')
+    const b = await openPath(B)
+    linkTabs(a, b)
+    await flushSession()
+    // The file of the partner is gone: its tab cannot come back.
+    host.files.remove(B)
+    newRun(host)
+    await restoreSession()
+    expect(documentOfTab(b)).toBeUndefined()
+    expect(isLinked(a)).toBe(false)
+  })
+
+  it('does not link two tabs that do not name each other', async () => {
+    const a = await openPath(A)
+    splitActivePane('row')
+    const b = await openPath(B)
+    linkTabs(a, b)
+    await flushSession()
+    const old = JSON.parse(host.session ?? '{}') as { tabs: { id: string; link?: string }[] }
+    for (const tab of old.tabs) if (tab.id === b) delete tab.link
+    host.session = JSON.stringify(old)
+    newRun(host)
+    await restoreSession()
+    expect(isLinked(a)).toBe(false)
+    expect(isLinked(b)).toBe(false)
+  })
+
+  it('does not bring back a link from an earlier restore into a different session', async () => {
+    const a = await openPath(A)
+    splitActivePane('row')
+    const b = await openPath(B)
+    linkTabs(a, b)
+    await flushSession()
+    const old = JSON.parse(host.session ?? '{}') as { tabs: Record<string, unknown>[] }
+    for (const tab of old.tabs) delete tab.link
+    host.session = JSON.stringify(old)
+    // Same page, restored again: the link made before must not outlive the restore.
+    await restoreSession()
+    expect(isLinked(a)).toBe(false)
   })
 })

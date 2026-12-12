@@ -16,16 +16,16 @@ import { decodeUtf8, framePresented, mountEditorHost, sleep } from './support'
 /** How far each step moves the scroll position, in px. A fast flick of a wheel or a trackpad. */
 const STEP = 60
 /** The limit on how far the top line may move beyond what the scroll itself explains. */
-const LIMIT_PX = 2
+export const LIMIT_PX = 2
 /** The control must drift at least this much, or the measurement cannot see a shift at all. */
-const CONTROL_MIN_PX = 10
+export const CONTROL_MIN_PX = 10
 /**
  * How far the control pushes the page beyond the step on purpose. It is a scroll the measurement is
  * not told about, so it shows up as exactly this much unexplained movement of the top line.
  */
-const INJECTED_PX = 40
+export const INJECTED_PX = 40
 /** How many steps the control walk takes. */
-const CONTROL_STEPS = 20
+export const CONTROL_STEPS = 20
 /** In the walk that stops, the steps between two stops. */
 const STEPS_BETWEEN_STOPS = 8
 /** The sizes of pictures must have been handed over at least this often in that walk. */
@@ -34,7 +34,7 @@ const MIN_TOLD = 5
  * How long a stop is: from a little under what the minimap waits for a still page to well over it,
  * so that sizes are handed over just as the walk goes on.
  */
-const stopMs = (stop: number): number => SIZES_STILL_MS - 50 + (stop % 9) * 22
+export const stopMs = (stop: number): number => SIZES_STILL_MS - 50 + (stop % 9) * 22
 /** The walk must have asked for at least this many of the images, or the page never loaded them. */
 const MIN_IMAGES = 40
 
@@ -96,7 +96,7 @@ interface Step {
   midway: { scrollTop: number; height: number; top: number | null }
 }
 
-interface Walk {
+export interface Walk {
   /** The three steps that moved the top line most, for reading when a run fails. */
   worst: Step[]
   /** The largest the top line moved beyond what the scroll explains, in px. */
@@ -122,7 +122,7 @@ function topLine(view: EditorView): { pos: number; top: number } | undefined {
  * the step, so whatever else moved it (an image that finished loading above it, a height that was
  * guessed wrong) is the drift. Every step is measured against the line that was on top before it.
  */
-async function walk(
+export async function walk(
   view: EditorView,
   direction: 'up' | 'down',
   control: { jumpPx: number; steps: number } | null = null,

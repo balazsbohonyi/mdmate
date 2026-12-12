@@ -59,11 +59,17 @@ const {
 }>()
 const emit = defineEmits<{
   select: [id: string]
+  /** A tab was chosen in the tab-list menu: unlike a click on the tab, it starts no drag or double-click. */
+  pick: [id: string]
   close: [id: string]
   /** The pin icon of a pinned tab was clicked. */
   unpin: [id: string]
+  /** The link icon of a linked tab was clicked. */
+  unlink: [id: string]
   press: [id: string, event: PointerEvent]
-  /** The + button: a new file in this pane. */
+  /** A tab was double-clicked: maximize its pane, or put the sizes back. */
+  maximize: []
+  /** The + button, or a double-click on blank space in the strip: a new file in this pane. */
   new: []
   /** The tab-list menu was dismissed (a click outside it) while Ctrl+Tab had it open. */
   cycleCancel: []
@@ -122,6 +128,14 @@ watch(
 const scroller = useTemplateRef<HTMLElement>('scroller')
 
 /**
+ * A double-click on blank space opens a new file. Blank means the scroller itself: a tab, or
+ * anything inside one, is a different target, and the strip buttons sit outside the scroller.
+ */
+function onBlankDoubleClick(event: MouseEvent): void {
+  if (event.target === scroller.value) emit('new')
+}
+
+/**
  * Scrolls the strip just far enough to show a tab, with no effect on any other scroller (a plain
  * `scrollIntoView` would move every ancestor too).
  */
@@ -137,9 +151,18 @@ function showTab(id: string): void {
   else if (box.right > bar.right) strip.scrollLeft += box.right - bar.right
 }
 
-/** The active tab is brought into view when it changes, and when a tab is added or removed. */
+/**
+ * The active tab is brought into view when it changes, moves in the strip or is drawn at another
+ * width (a new name, the link icon), and when a tab is added or removed, and at no other time. The
+ * source is a string, so that a redraw with the same values does not run this: a strip scrolled by
+ * hand would jump back under the pointer, and a press on a tab of a pane without the focus redraws
+ * it, which lost the click.
+ */
 watch(
-  () => [activeId, tabs.length] as const,
+  () => {
+    const at = tabs.findIndex((tab) => tab.id === activeId)
+    return JSON.stringify([activeId, tabs.length, at, tabs[at]?.title, tabs[at]?.linked])
+  },
   async () => {
     await nextTick()
     if (activeId !== null) showTab(activeId)
@@ -185,6 +208,7 @@ function run(action: () => Promise<unknown> | void): void {
       ref="scroller"
       role="tablist"
       class="flex min-w-0 flex-1 items-stretch overflow-x-auto overscroll-x-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      @dblclick="onBlankDoubleClick"
     >
       <ContextMenu
         v-for="tab in tabs"
@@ -199,7 +223,9 @@ function run(action: () => Promise<unknown> | void): void {
             @select="emit('select', tab.id)"
             @close="emit('close', tab.id)"
             @unpin="emit('unpin', tab.id)"
+            @unlink="emit('unlink', tab.id)"
             @press="(event) => emit('press', tab.id, event)"
+            @maximize="emit('maximize')"
           />
         </ContextMenuTrigger>
         <ContextMenuContent
@@ -347,7 +373,7 @@ function run(action: () => Promise<unknown> | void): void {
                 class="whitespace-nowrap data-[marked=true]:bg-accent data-[marked=true]:text-accent-foreground"
                 :data-tab-list-item="tab.id"
                 :data-marked="tab.id === cycleMark"
-                @select="emit('select', tab.id)"
+                @select="emit('pick', tab.id)"
               >
                 <Check
                   class="size-4 shrink-0"

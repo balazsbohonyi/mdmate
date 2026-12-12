@@ -6,9 +6,22 @@
  */
 import { syntaxTree } from '@codemirror/language'
 import type { EditorState, Text } from '@codemirror/state'
+import { htmlEnabled } from '../../html'
+import { mathEnabled } from '../../math'
+import { mermaidEnabled } from '../../mermaid'
 import { frontmatterEnd } from '../frontmatter'
-import { gapLine, inListsOnly, itemOf, itemShift, LIST_NODES, outermostList } from '../listLayout'
+import {
+  gapLine,
+  inListsOnly,
+  itemOf,
+  itemShift,
+  LIST_NODES,
+  outermostList,
+  quotePrefix,
+} from '../listLayout'
 import { imageContext, resolveImageAddress, type ImageAddress } from './image'
+import { infoWidth } from './diagramEdit'
+import { buildHtmlModel, type HtmlNode } from './htmlModel'
 import { parseImgTag } from './imageTag'
 
 type Tree = ReturnType<typeof syntaxTree>
@@ -20,6 +33,8 @@ export type Align = 'left' | 'center' | 'right' | null
 export type Inline =
   | { readonly type: 'text'; readonly text: string }
   | { readonly type: 'code'; readonly text: string }
+  /** `$…$` in a cell: the formula without its dollars. */
+  | { readonly type: 'math'; readonly tex: string }
   | {
       readonly type: 'strong' | 'em' | 'del' | 'link'
       readonly children: readonly Inline[]
@@ -53,6 +68,8 @@ export interface TableItem {
   readonly indent: string
   /** The second copy of its list item's own indentation, drawn before `indent` (listLayout.ts). */
   readonly shift: string
+  /** The marker of the list item it stands under, when its width can be matched. */
+  readonly marker: ItemMarker | null
   /** True when a list ends with this table and other content follows directly. */
   readonly listEnd: boolean
 }
@@ -97,7 +114,102 @@ export interface FrontmatterItem {
   readonly source: string
 }
 
-export type BlockItem = TableItem | ImageItem | FrontmatterItem
+/**
+ * Display math (`$$…$$` over one or more lines, or a `math` fence) drawn as a formula. `from` and
+ * `to` are the start and end of its lines, so a block in a quote or a list item takes its prefix
+ * with it, and the widget draws the quote bar or keeps the item's indent itself.
+ */
+export interface MathBlockItem {
+  readonly kind: 'math'
+  readonly from: number
+  readonly to: number
+  /** The formula, without the delimiters and without the quote marks of its lines. */
+  readonly tex: string
+  /** The block's own text, which is what makes two widgets for it the same widget. */
+  readonly source: string
+  /** How far into the block a press puts the caret: the first character after the opening line. */
+  readonly inside: number
+  /** The whitespace before the opening delimiter, for a block in a list item (as for a table). */
+  readonly indent: string
+  /** The second copy of its list item's own indentation, drawn before `indent`. */
+  readonly shift: string
+  /** The marker of the list item it stands under, when its width can be matched. */
+  readonly marker: ItemMarker | null
+  /** How many block quotes it is in. A block in a list item is in none. */
+  readonly quotes: number
+  /** True when a list ends with this block and other content follows directly. */
+  readonly listEnd: boolean
+}
+
+/**
+ * A `mermaid` fence drawn as a diagram. `from` and `to` are the start and end of its lines. A fence in
+ * a list item keeps the item's indent like a table does; in a quote it stays code, and so does one
+ * with no closing fence or no text.
+ */
+export interface MermaidItem {
+  readonly kind: 'mermaid'
+  readonly from: number
+  readonly to: number
+  /** The diagram text between the fences, without the indentation the fence is typed with. */
+  readonly code: string
+  /** The block's own text, which is what makes two widgets for it the same widget. */
+  readonly source: string
+  /** How far into the block a press puts the caret: the start of the first line of the diagram. */
+  readonly inside: number
+  /** The whitespace before the opening fence, for a fence in a list item (as for a table). */
+  readonly indent: string
+  /** The second copy of its list item's own indentation, drawn before `indent`. */
+  readonly shift: string
+  /** The marker of the list item it stands under, when its width can be matched. */
+  readonly marker: ItemMarker | null
+  /** True when a list ends with this block and other content follows directly. */
+  readonly listEnd: boolean
+  /** The width in pixels the fence's info string asks for (`width=480`), or null for the natural size. */
+  readonly width: number | null
+  /** Where the info string is, as offsets from `from`: a fence with none has `infoFrom === infoTo`, after the marks. */
+  readonly infoFrom: number
+  readonly infoTo: number
+}
+
+/**
+ * The list marker of the item a block stands under, so the block's gap can be as wide as the marker
+ * and the space after it are on the item's own line (a proportional font makes them wider than the
+ * blanks typed in their place).
+ */
+export interface ItemMarker {
+  /** The column the marker starts at on its line. */
+  readonly column: number
+  /** The marker as typed: `-`, `*`, `+`, `1.`. */
+  readonly text: string
+  /** The spaces between the marker and the item's text. */
+  readonly after: number
+}
+
+/**
+ * An HTML block (a `<div align="center">` header, a `<p>`, a `<details>`…) drawn from the part of it
+ * the allowlist lists (htmlModel.ts). `from` and `to` are the start and end of its lines. A block
+ * that cannot be drawn faithfully has no item and stays source.
+ */
+export interface HtmlBlockItem {
+  readonly kind: 'html'
+  readonly from: number
+  readonly to: number
+  /** What is drawn, as plain data: nothing in it is markup. */
+  readonly nodes: readonly HtmlNode[]
+  /** The block's own text, which is what makes two widgets for it the same widget. */
+  readonly source: string
+  /** The whitespace before the first line, for a block in a list item (as for a table). */
+  readonly indent: string
+  /** The second copy of its list item's own indentation, drawn before `indent`. */
+  readonly shift: string
+  /** The marker of the list item it stands under, when its width can be matched. */
+  readonly marker: ItemMarker | null
+  /** True when a list ends with this block and other content follows directly. */
+  readonly listEnd: boolean
+}
+
+export type BlockItem =
+  TableItem | ImageItem | FrontmatterItem | MathBlockItem | MermaidItem | HtmlBlockItem
 
 /** True when any selection range touches `[from, to]`, edges included. */
 export function touchesRange(
@@ -125,7 +237,13 @@ function unescapePipes(text: string): string {
 }
 
 /** The pieces of `[from, to)` inside `parent`, with the inline nodes it holds turned into runs. */
-function inlineRuns(doc: Text, parent: SyntaxNode, from: number, to: number): Inline[] {
+function inlineRuns(
+  doc: Text,
+  parent: SyntaxNode,
+  from: number,
+  to: number,
+  math: boolean,
+): Inline[] {
   const runs: Inline[] = []
   let at = from
   const text = (a: number, b: number): void => {
@@ -138,25 +256,34 @@ function inlineRuns(doc: Text, parent: SyntaxNode, from: number, to: number): In
     const inner = innerRange(child)
     switch (child.name) {
       case 'StrongEmphasis':
-        runs.push({ type: 'strong', children: inlineRuns(doc, child, inner.from, inner.to) })
+        runs.push({ type: 'strong', children: inlineRuns(doc, child, inner.from, inner.to, math) })
         break
       case 'Emphasis':
-        runs.push({ type: 'em', children: inlineRuns(doc, child, inner.from, inner.to) })
+        runs.push({ type: 'em', children: inlineRuns(doc, child, inner.from, inner.to, math) })
         break
       case 'Strikethrough':
-        runs.push({ type: 'del', children: inlineRuns(doc, child, inner.from, inner.to) })
+        runs.push({ type: 'del', children: inlineRuns(doc, child, inner.from, inner.to, math) })
         break
       case 'InlineCode':
         runs.push({ type: 'code', text: unescapePipes(doc.sliceString(inner.from, inner.to)) })
         break
       case 'Link':
-        runs.push({ type: 'link', children: inlineRuns(doc, child, inner.from, inner.to) })
+        runs.push({ type: 'link', children: inlineRuns(doc, child, inner.from, inner.to, math) })
         break
       case 'Image': {
         // An image in a cell is its alt text; the cell is not the place to load a picture.
         pushText(runs, unescapePipes(doc.sliceString(inner.from, inner.to)))
         break
       }
+      case 'InlineMath':
+        // Drawn as a formula when math is on, else its text as typed, dollars and all.
+        if (math)
+          runs.push({
+            type: 'math',
+            tex: unescapePipes(doc.sliceString(child.from + 1, child.to - 1)),
+          })
+        else text(child.from, child.to)
+        break
       case 'Autolink':
       case 'URL':
         runs.push({
@@ -220,13 +347,16 @@ function alignments(row: string): Align[] {
  * The cells of a header or body row, in order. The parser emits no `TableCell` for an empty cell,
  * only the pipes around it, so a pipe that closes a slot nothing filled stands for an empty cell.
  */
-function cellsOf(doc: Text, row: SyntaxNode, base: number): Cell[] {
+function cellsOf(doc: Text, row: SyntaxNode, base: number, math: boolean): Cell[] {
   const cells: Cell[] = []
   let filled = false
   let slotStart = row.from
   for (let child = row.firstChild; child; child = child.nextSibling) {
     if (child.name === 'TableCell') {
-      cells.push({ runs: inlineRuns(doc, child, child.from, child.to), offset: child.from - base })
+      cells.push({
+        runs: inlineRuns(doc, child, child.from, child.to, math),
+        offset: child.from - base,
+      })
       filled = true
     } else if (child.name === 'TableDelimiter') {
       // A pipe before any cell is the leading pipe, not the end of an empty cell.
@@ -259,14 +389,15 @@ function tableItem(state: EditorState, node: SyntaxNode, nested = false): TableI
   const to = doc.lineAt(node.to).to
   const indent = nested ? doc.sliceString(from, node.from) : ''
   if (indent.trim() !== '') return null
+  const math = mathEnabled(state)
   let head: Cell[] = []
   let align: Align[] = []
   const body: Cell[][] = []
   for (let child = node.firstChild; child; child = child.nextSibling) {
-    if (child.name === 'TableHeader') head = cellsOf(doc, child, from)
+    if (child.name === 'TableHeader') head = cellsOf(doc, child, from, math)
     else if (child.name === 'TableDelimiter')
       align = alignments(doc.sliceString(child.from, child.to))
-    else if (child.name === 'TableRow') body.push(cellsOf(doc, child, from))
+    else if (child.name === 'TableRow') body.push(cellsOf(doc, child, from, math))
   }
   if (head.length === 0) return null
   const width = head.length
@@ -284,8 +415,142 @@ function tableItem(state: EditorState, node: SyntaxNode, nested = false): TableI
     source: doc.sliceString(from, to),
     indent,
     shift: item === null ? '' : itemShift(doc, item).text,
+    marker: item === null ? null : markerOf(doc, item, indent),
     listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
   }
+}
+
+/** How many block quotes are around `node`, or -1 when something other than a quote is. */
+function quotesOnly(node: SyntaxNode): number {
+  let depth = 0
+  for (let up = node.parent; up !== null && up.name !== 'Document'; up = up.parent) {
+    if (up.name !== 'Blockquote') return -1
+    depth++
+  }
+  return depth
+}
+
+/**
+ * A display math block as a widget, or null when it stays source: math is off, the block has no
+ * closing line, it is empty, or it sits where the widget could not keep what is around it (in a
+ * list item inside a quote, say, or after a list marker on its line).
+ */
+function mathBlockItem(state: EditorState, node: SyntaxNode): MathBlockItem | null {
+  if (!mathEnabled(state)) return null
+  const doc = state.doc
+  const marks = node.getChildren('MathMark')
+  const open = marks[0]
+  const close = marks[marks.length - 1]
+  if (open === undefined || close === undefined || marks.length < 2) return null
+  const quotes = quotesOnly(node)
+  const atTop = node.parent?.name === 'Document'
+  const inList = quotes === -1 && inListsOnly(node)
+  if (quotes === -1 && !inList) return null
+  const from = doc.lineAt(node.from).from
+  const to = doc.lineAt(node.to).to
+  const indent = inList ? doc.sliceString(from, node.from) : ''
+  if (indent.trim() !== '') return null
+  const openLine = doc.lineAt(open.to)
+  const closeLine = doc.lineAt(close.from)
+  const sameLine = openLine.number === closeLine.number
+  const body = sameLine
+    ? doc.sliceString(open.to, close.from)
+    : closeLine.from - 1 > openLine.to
+      ? doc.sliceString(openLine.to + 1, closeLine.from - 1)
+      : ''
+  // The marks of the quotes are on every line after the first of the block, and are not TeX.
+  const lines = body.split('\n')
+  const tex = (
+    quotes > 0 && !sameLine ? lines.map((line) => line.slice(quotePrefix(line, quotes))) : lines
+  ).join('\n')
+  if (tex.trim() === '') return null
+  const item = inList ? itemOf(node.parent) : null
+  const list = inList ? outermostList(node) : null
+  return {
+    kind: 'math',
+    from,
+    to,
+    tex,
+    source: doc.sliceString(from, to),
+    inside: (sameLine ? open.to : Math.min(openLine.to + 1, to)) - from,
+    indent,
+    shift: item === null ? '' : itemShift(doc, item).text,
+    marker: item === null ? null : markerOf(doc, item, indent),
+    quotes: atTop ? 0 : Math.max(quotes, 0),
+    listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
+  }
+}
+
+/** The language word of a fence: the first word of its info string, in lower case, or ''. */
+function fenceLanguage(doc: Text, node: SyntaxNode): string {
+  const info = node.getChild('CodeInfo')
+  if (info === null) return ''
+  return doc.sliceString(info.from, info.to).trim().split(/\s+/, 1)[0]?.toLowerCase() ?? ''
+}
+
+/**
+ * A `mermaid` fence as a widget, or null when it stays code: diagrams are off, it is not closed,
+ * it holds no text, or it starts after a list marker on its line (the marker would be lost with the
+ * line).
+ */
+function mermaidItem(state: EditorState, node: SyntaxNode, nested: boolean): MermaidItem | null {
+  if (!mermaidEnabled(state)) return null
+  const doc = state.doc
+  if (fenceLanguage(doc, node) !== 'mermaid') return null
+  const marks = node.getChildren('CodeMark')
+  const open = marks[0]
+  const close = marks[marks.length - 1]
+  // A fence with no closing line runs to the end of the document and is still being typed.
+  if (open === undefined || close === undefined || marks.length < 2) return null
+  const from = doc.lineAt(node.from).from
+  const to = doc.lineAt(node.to).to
+  const typed = doc.sliceString(from, node.from)
+  if (typed.trim() !== '') return null
+  const indent = nested ? typed : ''
+  const openLine = doc.lineAt(open.from)
+  const closeLine = doc.lineAt(close.from)
+  if (closeLine.number <= openLine.number) return null
+  // CommonMark takes the fence's own indentation off every line inside it.
+  const strip = typed.length
+  const lines: string[] = []
+  for (let n = openLine.number + 1; n < closeLine.number; n++) {
+    const text = doc.line(n).text
+    let cut = 0
+    while (cut < strip && cut < text.length && (text[cut] === ' ' || text[cut] === '\t')) cut++
+    lines.push(text.slice(cut))
+  }
+  const code = lines.join('\n')
+  if (code.trim() === '') return null
+  const item = nested ? itemOf(node.parent) : null
+  const list = nested ? outermostList(node) : null
+  const info = node.getChild('CodeInfo')
+  const infoFrom = info === null ? open.to : info.from
+  const infoTo = info === null ? open.to : info.to
+  return {
+    kind: 'mermaid',
+    from,
+    to,
+    code,
+    source: doc.sliceString(from, to),
+    inside: Math.min(openLine.to + 1, to) - from,
+    indent,
+    shift: item === null ? '' : itemShift(doc, item).text,
+    marker: item === null ? null : markerOf(doc, item, indent),
+    listEnd: list !== null && gapLine(doc, list) === doc.lineAt(to).number,
+    width: info === null ? null : infoWidth(doc.sliceString(infoFrom, infoTo)),
+    infoFrom: infoFrom - from,
+    infoTo: infoTo - from,
+  }
+}
+
+/**
+ * True when `node`, a fenced block, is drawn as a diagram whenever no selection touches it: a closed
+ * `mermaid` fence with text, with diagrams on, in the body or in list items (never in a quote).
+ */
+export function drawsAsDiagram(state: EditorState, node: SyntaxNode): boolean {
+  const top = node.parent?.name === 'Document'
+  if (!top && !inListsOnly(node)) return false
+  return mermaidItem(state, node, !top) !== null
 }
 
 /** The text inside the quotes or parentheses of a link title. */
@@ -352,6 +617,60 @@ function leadingImgTags(state: EditorState, from: number, to: number): ImageItem
     items.push(item)
   }
   return items
+}
+
+/** What the webview may load for an image address as written in the document, or null when refused. */
+function loadableAddress(state: EditorState, address: string): string | null {
+  const context = state.facet(imageContext)
+  const image = resolveImageAddress(address, context?.folder() ?? null, context?.boundary() ?? null)
+  if (image.kind === 'local') return context?.url(image.path) ?? null
+  return image.kind === 'remote' ? image.url : null
+}
+
+/**
+ * The marker of `item` as far as a block typed with `typed` can stand in for it: null when the
+ * marker's line has anything before it but blanks (a quote prefix), the text starts on the next line,
+ * or the block's own blanks do not reach the item's text.
+ */
+function markerOf(doc: Text, item: SyntaxNode, typed: string): ItemMarker | null {
+  const mark = item.getChild('ListMark')
+  if (mark === null) return null
+  const line = doc.lineAt(mark.from)
+  const column = mark.from - line.from
+  if (!/^[ \t]*$/.test(line.text.slice(0, column))) return null
+  const rest = line.text.slice(mark.to - line.from)
+  const after = /^ +/.exec(rest)?.[0].length ?? 0
+  const text = doc.sliceString(mark.from, mark.to)
+  if (after === 0 || rest.trim() === '' || !/^ *$/.test(typed)) return null
+  if (typed.length < column + text.length + after) return null
+  return { column, text, after }
+}
+
+/** The block widget for the HTML block `[from, to)`, or null when HTML is off or it stays source. */
+function htmlBlockItem(state: EditorState, node: SyntaxNode, nested = false): HtmlBlockItem | null {
+  if (!htmlEnabled(state)) return null
+  const doc = state.doc
+  const start = doc.lineAt(node.from).from
+  const end = doc.lineAt(node.to).to
+  // A block that starts after other text on its line would lose that text: after a list marker, say.
+  const typed = doc.sliceString(start, node.from)
+  if (typed.trim() !== '') return null
+  const source = doc.sliceString(start, end)
+  const nodes = buildHtmlModel(source, (address) => loadableAddress(state, address))
+  if (nodes === null) return null
+  const item = nested ? itemOf(node.parent) : null
+  const list = nested ? outermostList(node) : null
+  return {
+    kind: 'html',
+    from: start,
+    to: end,
+    nodes,
+    source,
+    indent: nested ? typed : '',
+    shift: item === null ? '' : itemShift(doc, item).text,
+    marker: item === null ? null : markerOf(doc, item, typed),
+    listEnd: list !== null && gapLine(doc, list) === doc.lineAt(end).number,
+  }
 }
 
 interface ImageParts {
@@ -452,12 +771,32 @@ export function scanBlocks(
         }
         // Blocks are top-level, except a table in a list item, whose only line prefix is the indent
         // that the widget keeps. Inside a quote the `>` would be lost, so nothing there is drawn.
+        if (node.name === 'MathBlock') {
+          if (!seen.has(node.from)) {
+            seen.add(node.from)
+            const item = mathBlockItem(state, node.node)
+            if (item !== null) items.push(item)
+          }
+          return false
+        }
+        // A quote is entered for the math inside it, and for nothing else.
+        if (node.name === 'Blockquote') return quotesOnly(node.node) >= 0 ? undefined : false
         if (node.node.parent?.name !== 'Document') {
           if (!inListsOnly(node.node)) return false
           if (LIST_NODES.has(node.name)) return
           if (node.name === 'Table' && !seen.has(node.from)) {
             seen.add(node.from)
             const item = tableItem(state, node.node, true)
+            if (item !== null) items.push(item)
+          }
+          if (node.name === 'FencedCode' && !seen.has(node.from)) {
+            seen.add(node.from)
+            const item = mermaidItem(state, node.node, true)
+            if (item !== null) items.push(item)
+          }
+          if (node.name === 'HTMLBlock' && !seen.has(node.from)) {
+            seen.add(node.from)
+            const item = htmlBlockItem(state, node.node, true)
             if (item !== null) items.push(item)
           }
           return false
@@ -471,12 +810,25 @@ export function scanBlocks(
           }
           return false
         }
+        if (node.name === 'FencedCode') {
+          if (!seen.has(node.from)) {
+            seen.add(node.from)
+            const item = mermaidItem(state, node.node, false)
+            if (item !== null) items.push(item)
+          }
+          return false
+        }
         // A tag alone on its line, with no paragraph before it, is an HTML block to the parser. The
         // block runs to the next blank line, so a line typed right under the tag is part of it.
         if (node.name === 'HTMLBlock') {
           if (!seen.has(node.from)) {
             seen.add(node.from)
-            items.push(...leadingImgTags(state, node.from, node.to))
+            const images = leadingImgTags(state, node.from, node.to)
+            if (images.length > 0) items.push(...images)
+            else {
+              const item = htmlBlockItem(state, node.node)
+              if (item !== null) items.push(item)
+            }
           }
           return false
         }

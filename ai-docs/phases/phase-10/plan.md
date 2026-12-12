@@ -10,7 +10,7 @@
 
 ## P10-T2: Security review
 
-Run `hostile.md` in the real app with Process Monitor and a packet capture. Review capabilities, CSP and every document-derived path, including the `<img>` tags Phase 9 draws (allowed attributes, address allowlist, no script or style from a document) and the paste and drop copy path (a folder inside the document's folder only).
+Run `hostile.md` in the real app with Process Monitor and a packet capture. Review capabilities, CSP and every document-derived path, including the `<img>` tags Phase 9 draws (allowed attributes, address allowlist, no script or style from a document) and the paste and drop copy path (a folder inside the document's folder only). Phase 9.2 adds three more document-derived paths to review: KaTeX's output, Pele's diagram SVG, and the DOMPurify path for any SVG string.
 
 **Done when:** no process starts, no SMB traffic appears, and the only network traffic is document images.
 

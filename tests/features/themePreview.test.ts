@@ -5,11 +5,15 @@
  * view that follows a color change at once with no copy of any token (ISC-523).
  */
 import { EditorView } from '@codemirror/view'
+import { EditorSelection, EditorState, Text } from '@codemirror/state'
 import { highlightTree } from '@lezer/highlight'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { nextTick, type App } from 'vue'
 import { codeLanguage } from '@/editor/codeLanguages'
+import { selectedImageOf } from '@/editor/livePreview/blocks'
+import { createFollowerState, createView } from '@/editor/create'
 import { FIND_COUNT_EVENT } from '@/editor/find'
+import { htmlSetting } from '@/editor/html'
 import { tokenHighlight } from '@/editor/highlight'
 import { changeThemeColor } from '@/features/themes/customize'
 import { loadSettings, resetSettingsState } from '@/features/settings/store'
@@ -20,6 +24,7 @@ import {
   watchThemesFolder,
 } from '@/features/themes/store'
 import ThemePreview from '@/features/themes/preview/ThemePreview.vue'
+import { keepPressesOut } from '@/features/themes/preview/pressGuard'
 import { PREVIEW_FIND, PREVIEW_MISSING, PREVIEW_NOTE } from '@/features/themes/preview/previewNote'
 import { resetSettings } from '@/lib/settings'
 import { THEME_TOKENS } from '@/lib/themeTokens'
@@ -152,7 +157,8 @@ function rules(): { selector: string; body: string }[] {
  */
 async function classesOfNote(): Promise<Set<string>> {
   const classes = new Set<string>()
-  const state = stateOf(PREVIEW_NOTE, 0)
+  // The switch is part of the state, so the note's HTML is scanned as the editor does.
+  const state = stateOf(PREVIEW_NOTE, 0, htmlSetting)
   for (const item of scanAll(state)) {
     if (item.type === 'mark' || item.type === 'line')
       for (const name of item.class.split(' ')) classes.add(name)
@@ -205,17 +211,123 @@ function tokensOf(classes: ReadonlySet<string>, prefix: string): Set<string> {
 }
 
 describe('every syntax color shows on something in the note (ISC-519)', () => {
-  it('uses all fifteen', { timeout: 20000 }, async () => {
+  it('uses all seventeen', { timeout: 20000 }, async () => {
     // The preview is mounted for its rules: the editor puts them on the page when it starts.
     await mountPreview()
     const classes = await classesOfNote()
     const names = THEME_TOKENS.filter((token) => token.name.startsWith('syntax-')).map(
       (token) => token.name,
     )
-    expect(names).toHaveLength(15)
+    expect(names).toHaveLength(17)
     const used = tokensOf(classes, 'syntax-')
     expect(names.filter((name) => !used.has(name))).toEqual([])
   })
+})
+
+describe('the sample note draws a formula and a diagram (ISC-1012)', () => {
+  // jsdom has no layout, so the editor draws only the first screenful of the note (the first 540 or so
+  // characters). The section of the note that holds the formulas and the diagram is drawn on its own,
+  // from the note's own text, in the same editor.
+  const section = (): string => {
+    const from = PREVIEW_NOTE.indexOf('## How it works')
+    const to = PREVIEW_NOTE.indexOf('## Roadmap')
+    expect(from).toBeGreaterThan(0)
+    expect(to).toBeGreaterThan(from)
+    return PREVIEW_NOTE.slice(from, to)
+  }
+
+  it(
+    'has an inline formula, a display formula and a diagram that are drawn',
+    { timeout: 30000 },
+    async () => {
+      const parent = document.createElement('div')
+      document.body.append(parent)
+      const view = createView(
+        parent,
+        createFollowerState({ doc: Text.of(section().split('\n')), extensions: [] }),
+      )
+      try {
+        await until(
+          () =>
+            parent.querySelectorAll('.katex').length >= 2 &&
+            parent.querySelector('.cm-md-diagram > svg') !== null,
+          20000,
+        )
+        // Both kinds of formula: the one in the sentence and the one on its own line.
+        expect(parent.querySelector('.cm-md-math-block .katex')).not.toBeNull()
+        expect(parent.querySelector('.cm-line .katex')).not.toBeNull()
+        expect(parent.querySelector('.cm-md-diagram > svg')?.textContent).toContain('Disk cache')
+        expect(parent.querySelector('.cm-md-diagram-frame')).not.toBeNull()
+      } finally {
+        view.destroy()
+        parent.remove()
+      }
+    },
+  )
+})
+
+describe('pressing what the sample draws moves nothing (ISC-520, ISC-521, ISC-1012)', () => {
+  it(
+    'leaves the selection and the selected picture as they were when a formula or a diagram is pressed',
+    { timeout: 30000 },
+    async () => {
+      const note = PREVIEW_NOTE.slice(
+        PREVIEW_NOTE.indexOf('## How it works'),
+        PREVIEW_NOTE.indexOf('## Roadmap'),
+      )
+      const parent = document.createElement('div')
+      document.body.append(parent)
+      // The guard the preview puts on its container, as the preview does.
+      const release = keepPressesOut(parent)
+      // The preview's own setting: nothing in it can be edited, and it keeps three ranges as it was given them.
+      // Two ranges in the prose, away from every drawing: a drawing the selection touches shows its source.
+      const prose = note.indexOf('Each tide')
+      const selection = EditorSelection.create(
+        [EditorSelection.range(prose, prose + 4), EditorSelection.cursor(prose + 7)],
+        0,
+      )
+      const view = createView(
+        parent,
+        createFollowerState({
+          doc: Text.of(note.split('\n')),
+          selection,
+          extensions: [
+            EditorState.readOnly.of(true),
+            EditorView.editable.of(false),
+            EditorState.allowMultipleSelections.of(true),
+          ],
+        }),
+      )
+      try {
+        await until(
+          () =>
+            parent.querySelectorAll('.katex').length >= 2 &&
+            parent.querySelector('.cm-md-diagram > svg') !== null,
+          20000,
+        )
+        const before: unknown = view.state.selection.toJSON()
+        const targets = [
+          parent.querySelector('.cm-line .katex'),
+          parent.querySelector('.cm-md-math-block .katex'),
+          parent.querySelector('.cm-md-diagram > svg'),
+        ]
+        for (const target of targets) {
+          expect(target).not.toBeNull()
+          for (const detail of [1, 2]) {
+            target?.dispatchEvent(
+              new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, detail }),
+            )
+          }
+        }
+        expect(view.state.selection.toJSON()).toEqual(before)
+        expect(selectedImageOf(view.state)).toBeNull()
+      } finally {
+        release()
+        view.destroy()
+        parent.remove()
+      }
+    },
+  )
 })
 
 describe('nothing can change the sample note (ISC-520)', () => {

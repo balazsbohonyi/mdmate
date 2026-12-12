@@ -10,6 +10,8 @@ import {
 import { DEFAULT_HEADING_SCALE, settings } from '@/lib/settings'
 import { FrontmatterWidget } from './livePreview/blocks/widgets'
 import { frontmatterEnd } from './livePreview/frontmatter'
+import { SOURCE_MODE_CLASS } from './previewMode'
+import { isReading } from './readingView'
 
 /**
  * The line-number gutter, from `editor.lineNumbers` in settings.json (off by default; P9.1-T16).
@@ -26,7 +28,8 @@ import { frontmatterEnd } from './livePreview/frontmatter'
  *
  * A heading line is taller than body text and its text sits lower (a heading has top padding), so the
  * gutter element of a heading line carries its level (`cm-gutter-hN`) and the theme moves the number
- * down to the middle of the heading's first row (`headingGutterRules`).
+ * down to the middle of the heading's first row (`headingGutterRules`). In source mode a heading line
+ * is as high as any other, so there the number stays where it is.
  */
 
 const views = new Set<EditorView>()
@@ -105,21 +108,25 @@ const widest = (lines: number): string => '9'.repeat(Math.max(2, String(lines).l
 const numberOf = (view: EditorView, pos: number): NumberMarker =>
   new NumberMarker(String(view.state.doc.lineAt(pos).number), headingLevel(view.state, pos))
 
+/** The gutter is drawn while the setting is on, and never in reading view. */
+const shown = (state: EditorState): boolean => settings.editor.lineNumbers && !isReading(state)
+
 const numbers = gutter({
   class: 'cm-lineNumbers',
   lineMarker(view, line) {
-    return settings.editor.lineNumbers ? numberOf(view, line.from) : null
+    return shown(view.state) ? numberOf(view, line.from) : null
   },
   // A block widget (a table, a picture) shows the number of its first source line. The frontmatter
   // pill has none.
   widgetMarker(view, widget, block) {
-    return settings.editor.lineNumbers && !(widget instanceof FrontmatterWidget)
+    return shown(view.state) && !(widget instanceof FrontmatterWidget)
       ? numberOf(view, block.from)
       : null
   },
   // The tree can grow with no edit (a long document parses in steps), and a heading is read from it.
   lineMarkerChange: (update) =>
     syntaxTree(update.startState) !== syntaxTree(update.state) ||
+    isReading(update.startState) !== isReading(update.state) ||
     update.transactions.some((transaction) => transaction.effects.some((e) => e.is(refresh))),
   initialSpacer: (view) => new NumberMarker(widest(view.state.doc.lines)),
   updateSpacer(spacer, update) {
@@ -132,8 +139,8 @@ export const lineNumbers: Extension = [
   numbers,
   highlightActiveLineGutter(),
   // The class the theme keys the gutter's place and its visibility on.
-  EditorView.editorAttributes.of(() =>
-    settings.editor.lineNumbers ? { class: 'cm-lineNumbersOn' } : null,
+  EditorView.editorAttributes.of((view) =>
+    shown(view.state) ? { class: 'cm-lineNumbersOn' } : null,
   ),
   tracker,
 ]
@@ -160,10 +167,11 @@ export function headingGutterRules(): Record<string, Record<string, string>> {
   HEADING_PADDING_TOP.forEach((padding, index) => {
     const scale = `var(--doc-heading-${String(index + 1)}, ${String(DEFAULT_HEADING_SCALE[index])})`
     const text = 'var(--doc-size, 15px)'
-    rules[`&.cm-lineNumbersOn .cm-lineNumbers .cm-gutterElement.cm-gutter-h${String(index + 1)}`] =
-      {
-        paddingTop: `calc(${String(padding)} * ${scale} * ${text} + (${scale} - 1) * var(--doc-line-height, 1.4) * ${text} / 2)`,
-      }
+    const element = `.cm-lineNumbers .cm-gutterElement.cm-gutter-h${String(index + 1)}`
+    rules[`&.cm-lineNumbersOn ${element}`] = {
+      paddingTop: `calc(${String(padding)} * ${scale} * ${text} + (${scale} - 1) * var(--doc-line-height, 1.4) * ${text} / 2)`,
+    }
+    rules[`&.cm-lineNumbersOn.${SOURCE_MODE_CLASS} ${element}`] = { paddingTop: '0' }
   })
   return rules
 }

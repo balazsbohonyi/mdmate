@@ -6,6 +6,8 @@
  * The address still goes through the same allowlist as a Markdown image (`resolveImageAddress`).
  */
 
+import { readTag, type TagRead } from '../../htmlTag'
+
 /** One change to a text: replace `[from, to)` with `insert`. */
 export interface TextEdit {
   readonly from: number
@@ -23,32 +25,8 @@ export interface ImgTag {
   readonly height: number | null
 }
 
-const NAMED: Readonly<Record<string, string>> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-}
-
-/** `&amp;`, `&quot;`, `&#39;` and `&#x27;` become what they stand for; any other `&...;` stays. */
-function decodeEntities(text: string): string {
-  return text.replace(
-    /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]{2,5}));/g,
-    (all, dec, hex, name) => {
-      if (typeof name === 'string') return NAMED[name] ?? all
-      const code =
-        typeof dec === 'string' ? Number.parseInt(dec, 10) : Number.parseInt(String(hex), 16)
-      // Not a character a path or a label can hold (NUL, controls, lone surrogates, out of range).
-      if (code < 32 || code === 127 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff))
-        return all
-      return String.fromCodePoint(code)
-    },
-  )
-}
-
 /** A pixel size written as `300` or `300px`, or null. HTML takes whole numbers only. */
-function pixels(value: string | undefined): number | null {
+export function pixels(value: string | undefined): number | null {
   if (value === undefined) return null
   const match = /^(\d{1,5})(?:px)?$/i.exec(value.trim())
   if (match === null) return null
@@ -56,79 +34,11 @@ function pixels(value: string | undefined): number | null {
   return size >= 1 ? size : null
 }
 
-const NAME = /[^\s"'<>/=`]+/y
-const UNQUOTED = /[^\s"'<>=`]+/y
-
-/** Where one attribute sits in the scanned text. */
-export interface AttributeSpan {
-  /** Lower case. */
-  readonly name: string
-  /** The start of the name. */
-  readonly from: number
-  /** The end of the attribute, after a closing quote. */
-  readonly to: number
-  /** The value's text, inside any quotes, or -1 for an attribute written without a value. */
-  readonly valueFrom: number
-  readonly valueTo: number
-  readonly quoted: boolean
-}
-
-interface TagScan {
-  /** By name (lower case), the first of a repeated one, entities read. */
-  readonly attributes: Map<string, string>
-  /** Every attribute in the order written, repeated ones too. */
-  readonly spans: AttributeSpan[]
-}
-
 /** `text` read as one `<img>` tag on one line, or null when it is anything else. */
-function scanTag(text: string): TagScan | null {
-  if (/[\r\n]/.test(text) || !/^<img(?=[\s/>])/i.test(text) || !text.endsWith('>')) return null
-  const attributes = new Map<string, string>()
-  const spans: AttributeSpan[] = []
-  const end = text.endsWith('/>') ? text.length - 2 : text.length - 1
-  let at = 4
-  while (at < end) {
-    const space = /^\s*/.exec(text.slice(at, end))
-    at += space?.[0].length ?? 0
-    if (at >= end) break
-    NAME.lastIndex = at
-    const name = NAME.exec(text)
-    if (name === null || at + name[0].length > end) return null
-    const from = at
-    at += name[0].length
-    let value = ''
-    let valueFrom = -1
-    let valueTo = -1
-    let quoted = false
-    const afterName = /^\s*=\s*/.exec(text.slice(at, end))
-    if (afterName !== null) {
-      at += afterName[0].length
-      const quote = text[at]
-      if (quote === '"' || quote === "'") {
-        const close = text.indexOf(quote, at + 1)
-        if (close < 0 || close >= end) return null
-        value = text.slice(at + 1, close)
-        quoted = true
-        valueFrom = at + 1
-        valueTo = close
-        at = close + 1
-        // A quoted value must be followed by a gap or the end of the tag.
-        if (at < end && !/\s/.test(text[at] ?? '')) return null
-      } else {
-        UNQUOTED.lastIndex = at
-        const bare = UNQUOTED.exec(text)
-        if (bare === null || at + bare[0].length > end) return null
-        value = bare[0]
-        valueFrom = at
-        valueTo = at + value.length
-        at = valueTo
-      }
-    }
-    const key = name[0].toLowerCase()
-    spans.push({ name: key, from, to: at, valueFrom, valueTo, quoted })
-    if (!attributes.has(key)) attributes.set(key, decodeEntities(value))
-  }
-  return { attributes, spans }
+function scanTag(text: string): TagRead | null {
+  if (text.includes('\n') || text.includes('\r')) return null
+  const tag = readTag(text)
+  return tag === null || tag.closing || tag.name !== 'img' ? null : tag
 }
 
 /**

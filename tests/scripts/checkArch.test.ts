@@ -24,11 +24,14 @@ const pkgFile = (name: string) => `../node_modules/${name}/dist/index.js`
 /**
  * A fake build: `dist/index.html` loading `assets/index.js` (and `preload`ed chunks), each chunk
  * with a source map listing the given source paths, and `imports` saying what each chunk imports
- * statically or with import(). Enough for the bundle half of `languages-lazy` to read.
+ * statically or with import(). Enough for the bundle half of `languages-lazy` and
+ * `math-mermaid-lazy` to read.
  */
 function build(
   chunks: Record<string, { sources: string[]; static?: string[]; lazy?: string[] }>,
   preload: string[] = [],
+  /** A build made without `--sourcemap`: no map files and no `sourceMappingURL` lines. */
+  plain = false,
 ): Files {
   const files: Files = {
     'dist/index.html': `<!doctype html><script type="module" crossorigin src="/assets/index.js"></script>${preload
@@ -40,9 +43,12 @@ function build(
       ...(chunk.static ?? []).map((other) => `import{a as b}from"./${other}.js";`),
       ...(chunk.lazy ?? []).map((other) => `const load=()=>import("./${other}.js");`),
       'export{};',
+      ...(plain ? [] : [`//# sourceMappingURL=${name}.js.map`]),
     ].join('\n')
     files[`dist/assets/${name}.js`] = code
-    files[`dist/assets/${name}.js.map`] = JSON.stringify({ version: 3, sources: chunk.sources })
+    if (!plain) {
+      files[`dist/assets/${name}.js.map`] = JSON.stringify({ version: 3, sources: chunk.sources })
+    }
   }
   return files
 }
@@ -61,6 +67,14 @@ const PYTHON = pkgFile('@codemirror/lang-python')
 const cleanBuild = build({
   index: { sources: MARKDOWN_SOURCES, lazy: ['python'] },
   python: { sources: [PYTHON, pkgFile('@codemirror/language-data')] },
+})
+
+const cleanMathBuild = build({
+  index: { sources: ['src/main.ts', pkgFile('@codemirror/view')], lazy: ['math', 'diagram'] },
+  math: { sources: [pkgFile('katex')] },
+  diagram: {
+    sources: [pkgFile('pele'), pkgFile('dompurify'), '../src/editor/mermaidLanguage.ts'],
+  },
 })
 
 function run(args: string[], files?: Files) {
@@ -505,15 +519,69 @@ const cases: RuleCase[] = [
     },
   },
   {
-    rule: 'no-math-mermaid',
-    clean: { 'package.json': pkg({ dependencies: { vue: '3', 'markdown-it': '14' } }) },
+    rule: 'math-mermaid-lazy',
+    clean: {
+      'src/editor/a.ts':
+        "import { EditorView } from '@codemirror/view'\nimport type { KatexOptions } from 'katex'\nexport type { Renderer } from 'pele'\nexport const loadMath = () => import('katex')\nexport const loadCss = () => import('katex/dist/katex.min.css')\nexport const loadPele = () => import('pele/lazy')\nexport const loadClean = () => import('dompurify')\nexport const loadTokens = () => import('./mermaidLanguage')\nvoid EditorView\n",
+      ...cleanMathBuild,
+    },
     planted: {
-      katex: { 'package.json': pkg({ dependencies: { katex: '0.16' } }) },
-      'mermaid in devDependencies': {
-        'package.json': pkg({ devDependencies: { mermaid: '11' } }),
+      'static katex import': { 'src/editor/a.ts': "import katex from 'katex'\nvoid katex\n" },
+      'static katex stylesheet import': {
+        'src/editor/a.ts': "import 'katex/dist/katex.min.css'\n",
       },
-      'katex plugin': { 'package.json': pkg({ dependencies: { 'rehype-katex': '7' } }) },
-      mathjax: { 'package.json': pkg({ dependencies: { 'mathjax-full': '3' } }) },
+      'static pele import': { 'src/editor/a.ts': "import { mount } from 'pele'\nvoid mount\n" },
+      'static pele entry import': {
+        'src/editor/a.ts': "import { renderAsync } from 'pele/lazy'\nvoid renderAsync\n",
+      },
+      'static dompurify import': {
+        'src/editor/a.ts': "import DOMPurify from 'dompurify'\nvoid DOMPurify\n",
+      },
+      'static Mermaid tokenizer import': {
+        'src/editor/a.ts':
+          "import { mermaidLanguage } from './mermaidLanguage'\nvoid mermaidLanguage\n",
+      },
+      're-export of KaTeX': { 'src/editor/a.ts': "export { default } from 'katex'\n" },
+      'a type modifier inside the braces (kept by verbatimModuleSyntax)': {
+        'src/editor/a.ts': "import { type KatexOptions } from 'katex'\n",
+      },
+      'a multi-line value import after a type import': {
+        'src/editor/a.ts':
+          "import type {\n  KatexOptions,\n} from 'katex'\nimport {\n  mount,\n} from 'pele'\nvoid mount\n",
+      },
+      'katex in the entry chunk': build({
+        index: { sources: ['src/main.ts', pkgFile('katex')] },
+      }),
+      'pele in the entry chunk': build({
+        index: { sources: ['src/main.ts', pkgFile('pele')] },
+      }),
+      'dompurify in the entry chunk': build({
+        index: { sources: ['src/main.ts', pkgFile('dompurify')] },
+      }),
+      'the Mermaid tokenizer in the entry chunk': build({
+        index: { sources: ['src/main.ts', '../src/editor/mermaidLanguage.ts'] },
+      }),
+      'katex in a preloaded chunk': build(
+        { index: { sources: ['src/main.ts'] }, shared: { sources: [pkgFile('katex')] } },
+        ['shared'],
+      ),
+      'pele in a chunk the entry imports statically': build({
+        index: { sources: ['src/main.ts'], static: ['shared'] },
+        shared: { sources: [pkgFile('pele')] },
+      }),
+      'katex at a pnpm store path': build({
+        index: {
+          sources: [
+            'src/main.ts',
+            '../node_modules/.pnpm/katex@0.19.1/node_modules/katex/dist/katex.mjs',
+          ],
+        },
+      }),
+      'dompurify at a Windows path': build({
+        index: {
+          sources: ['src/main.ts', 'D:\\app\\node_modules\\dompurify\\dist\\purify.es.mjs'],
+        },
+      }),
     },
   },
   {
@@ -607,6 +675,15 @@ describe('check-arch command line', () => {
       expect(result.out).toContain('assets/index.js')
     })
 
+    it('checks a build it is given for math and diagram code too', () => {
+      const bad = buildDir(build({ index: { sources: ['src/main.ts', pkgFile('katex')] } }))
+      const failed = run(['math-mermaid-lazy', '--dist', join(bad, 'dist')], empty)
+      expect(failed.status).toBe(1)
+      expect(failed.out).toContain('"katex" is in a chunk the page loads first')
+      const good = buildDir(cleanMathBuild)
+      expect(run(['math-mermaid-lazy', '--dist', join(good, 'dist')], empty).status).toBe(0)
+    })
+
     it('accepts a clean build it is given', () => {
       const dir = buildDir(cleanBuild)
       const result = run(['languages-lazy', '--dist', join(dir, 'dist')], empty)
@@ -619,6 +696,40 @@ describe('check-arch command line', () => {
       const result = run(['languages-lazy', '--dist', join(dir, 'dist')], empty)
       expect(result.status).toBe(1)
       expect(result.out).toContain('no source map')
+    })
+
+    it("skips the bundler's runtime stub, which has no source map and no package code", () => {
+      const files: Files = {
+        ...cleanMathBuild,
+        'dist/assets/runtime.js': 'var e=Object.defineProperty;export{e};',
+        'dist/index.html': `${cleanMathBuild['dist/index.html']}<link rel="modulepreload" crossorigin href="/assets/runtime.js">`,
+      }
+      const dir = buildDir(files)
+      expect(run(['math-mermaid-lazy', '--dist', join(dir, 'dist')], empty).status).toBe(0)
+    })
+
+    const plainBuild = build(
+      {
+        index: { sources: ['src/main.ts'], lazy: ['math'] },
+        math: { sources: [pkgFile('katex')] },
+      },
+      [],
+      true,
+    )
+
+    it('fails on a build made without source maps, rather than passing it unchecked', () => {
+      const dir = buildDir(plainBuild)
+      for (const rule of ['languages-lazy', 'math-mermaid-lazy']) {
+        const result = run([rule, '--dist', join(dir, 'dist')], empty)
+        expect(result.status).toBe(1)
+        expect(result.out).toContain('no source map')
+      }
+    })
+
+    it('says so, and still passes, when the default build was made without source maps', () => {
+      const result = run(['math-mermaid-lazy'], { ...empty, ...plainBuild })
+      expect(result.status).toBe(0)
+      expect(result.out).toContain('build not inspected')
     })
 
     it('fails when the build it is given does not exist', () => {

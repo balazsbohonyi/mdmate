@@ -13,6 +13,7 @@ const read = (path: string): string => readFileSync(join(process.cwd(), path), '
 describe('who opens a file in the active pane (ISC-246)', () => {
   it('a tree click and Quick Open use it', () => {
     // The tree shows a file without taking focus (ISC-255) and still opens it in the active pane.
+    // A drag names the pane it was released on, so `tree/dragOpen.ts` calls `openPath` (P9.2-T41).
     expect(read('src/features/tree/store.ts')).toMatch(/openInActivePane\(path\)/)
     expect(read('src/features/tree/store.ts')).not.toMatch(/\bopenPath\(/)
     expect(read('src/features/palette/PaletteHost.vue')).toMatch(

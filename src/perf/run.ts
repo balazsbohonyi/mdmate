@@ -26,13 +26,17 @@ import { tabSwitch } from './tabSwitch'
 import { probePreview } from './previewProbe'
 import { reveal } from './reveal'
 import { scrollStability } from './scrollStability'
+import { firstDiagram } from './firstDiagram'
+import { scrollStabilityMath } from './scrollStabilityMath'
 import { typing } from './typing'
 import { typingDuringIndexing } from './typingDuringIndexing'
 import { typingDuringScan } from './typingDuringScan'
 import { typingDuringSearch } from './typingDuringSearch'
 import { typingFindLarge } from './typingFindLarge'
 import { typingFindOpen } from './typingFindOpen'
+import { typingLinkedPair } from './typingLinkedPair'
 import { typingOutlineOpen } from './typingOutlineOpen'
+import { typingMathMermaid } from './typingMathMermaid'
 import { typingStatus } from './typingStatus'
 
 /** The size-cutoff scenarios: open and type in a generated document of each size, in MB. */
@@ -64,8 +68,14 @@ const scenarios: Record<string, (ctx: ScenarioContext) => Promise<ScenarioOutput
   'typing-find-open-trusted': (ctx) => typingFindOpen(ctx, 'trusted'),
   'typing-find-3mb': (ctx) => typingFindLarge(ctx, 'dispatch'),
   'find-count': findCount,
+  'typing-math-mermaid': (ctx) => typingMathMermaid(ctx, 'dispatch'),
+  'typing-math-mermaid-trusted': (ctx) => typingMathMermaid(ctx, 'trusted'),
+  'scroll-stability-math-mermaid': scrollStabilityMath,
+  'first-diagram': firstDiagram,
   'typing-status': (ctx) => typingStatus(ctx, 'dispatch'),
   'typing-status-trusted': (ctx) => typingStatus(ctx, 'trusted'),
+  'typing-linked-pair': (ctx) => typingLinkedPair(ctx, 'dispatch'),
+  'typing-linked-pair-trusted': (ctx) => typingLinkedPair(ctx, 'trusted'),
   'typing-outline-open': (ctx) => typingOutlineOpen(ctx, 'dispatch'),
   'typing-outline-open-trusted': (ctx) => typingOutlineOpen(ctx, 'trusted'),
   ...sizedScenarios(),

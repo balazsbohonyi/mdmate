@@ -254,6 +254,131 @@ function codeHeavyDocument({ seed, bytes }) {
 const toCrlf = (text) => text.replace(/\n/g, '\r\n')
 
 /** LF and CRLF in runs, so the file holds both and never loses one to a lucky draw. */
+/** The inline formulas of the math note: every one is valid TeX, in the forms real notes use. */
+const INLINE_MATH = [
+  String.raw`e^{i\pi} + 1 = 0`,
+  String.raw`\sum_{k=1}^{n} k = \frac{n(n+1)}{2}`,
+  String.raw`\frac{a}{b}`,
+  String.raw`a_i + b_j + c_k`,
+  String.raw`x^2 + y^2 = r^2`,
+  String.raw`\sqrt{a^2 + b^2}`,
+  String.raw`\alpha \to \beta`,
+  String.raw`\int_0^1 f(x)\,dx`,
+  String.raw`\lim_{n \to \infty} \frac{1}{n} = 0`,
+  String.raw`\mathbf{v} \cdot \mathbf{w}`,
+]
+
+/** The display formulas: one line, several lines, and a case split. */
+const DISPLAY_MATH = [
+  String.raw`\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}`,
+  String.raw`\begin{aligned}
+\nabla \cdot \mathbf{E} &= \frac{\rho}{\varepsilon_0} \\
+\nabla \times \mathbf{B} &= \mu_0 \mathbf{J} + \mu_0 \varepsilon_0 \frac{\partial \mathbf{E}}{\partial t}
+\end{aligned}`,
+  String.raw`f(x) = \begin{cases} x^2 & x \ge 0 \\ -x & x < 0 \end{cases}`,
+  String.raw`\sum_{k=0}^{\infty} \frac{x^k}{k!} = e^x`,
+  String.raw`\oint_C \mathbf{F} \cdot d\mathbf{r} = \iint_S (\nabla \times \mathbf{F}) \cdot d\mathbf{S}`,
+]
+
+/** The diagram types of tests/fixtures/math-mermaid.md, with a number worked into the labels. */
+const DIAGRAMS = [
+  (n) =>
+    [
+      'flowchart TD',
+      `  A[Start ${String(n)}] --> B{Valid?}`,
+      '  B -->|yes| C[Render]',
+      '  B -->|no| D[Show error]',
+      '  C --> E((Done))',
+      '  D --> E',
+    ].join('\n'),
+  (n) =>
+    [
+      'sequenceDiagram',
+      '  participant U as User',
+      '  participant E as Editor',
+      `  U->>E: types a fence ${String(n)}`,
+      '  E-->>U: draws the diagram',
+    ].join('\n'),
+  (n) =>
+    [
+      'classDiagram',
+      `  class Document${String(n)} {`,
+      '    +string text',
+      '    +save()',
+      '  }',
+      '  Document <|-- Tab',
+    ].join('\n'),
+  (n) =>
+    [
+      'stateDiagram-v2',
+      '  [*] --> Idle',
+      `  Idle --> Editing: focus ${String(n)}`,
+      '  Editing --> Saved: save',
+      '  Saved --> [*]',
+    ].join('\n'),
+  (n) =>
+    [
+      'erDiagram',
+      `  NOTE${String(n)} ||--o{ TAG : has`,
+      '  NOTE {',
+      '    string path',
+      '    string title',
+      '  }',
+    ].join('\n'),
+  (n) =>
+    [
+      'gantt',
+      `  title Plan ${String(n)}`,
+      '  dateFormat YYYY-MM-DD',
+      '  section Math',
+      '  Parser :done, a1, 2026-12-02, 1d',
+      '  Widget :active, a2, after a1, 2d',
+    ].join('\n'),
+  (n) =>
+    ['pie title Bundle ' + String(n), '  "Entry" : 62', '  "Math" : 12', '  "Diagrams" : 26'].join(
+      '\n',
+    ),
+  (n) =>
+    ['mindmap', `  root((note ${String(n)}))`, '    Editor', '      Live preview', '    Tabs'].join(
+      '\n',
+    ),
+]
+
+/**
+ * The note behind the math and Mermaid speed claims (ISC-1008 to ISC-1010): 300 inline formulas in
+ * 100 paragraphs, 40 display blocks and 25 diagrams of the eight types, between plain sections. The
+ * counts are the plan's (D24) and a test holds them.
+ */
+function mathMermaidDocument({ seed }) {
+  const rng = makeRng(seed)
+  const out = ['# Math and diagrams at scale', '']
+  let inline = 0
+  let display = 0
+  let diagrams = 0
+  for (let group = 0; group < 100; group++) {
+    if (group % 10 === 0) out.push(heading(rng, 2), '')
+    // Three formulas in a paragraph of prose, so every paragraph is a long line with math in it.
+    let text = ''
+    for (let i = 0; i < 3; i++) {
+      text += `${sentence(rng, [])} Take $${INLINE_MATH[inline % INLINE_MATH.length]}$ here. `
+      inline++
+    }
+    out.push(text.trim(), '')
+    // 40 display blocks, one for every 2 or 3 paragraphs.
+    if (group % 5 < 2 && display < 40) {
+      const tex = DISPLAY_MATH[display % DISPLAY_MATH.length]
+      out.push(rng.chance(0.5) ? `$$${tex.replace(/\n/g, ' ')}$$` : `$$\n${tex}\n$$`, '')
+      display++
+    }
+    // 25 diagrams, one for every 4 paragraphs.
+    if (group % 4 === 3 && diagrams < 25) {
+      out.push('```mermaid', DIAGRAMS[diagrams % DIAGRAMS.length](diagrams + 1), '```', '')
+      diagrams++
+    }
+  }
+  return out.join('\n')
+}
+
 function mixedEndings(text, seed) {
   const rng = makeRng(seed)
   let crlf = false
@@ -396,6 +521,10 @@ export function generate(out) {
   files.set(
     'generated/tables-heavy-1mb.md',
     Buffer.from(tableHeavyDocument({ seed: 2, bytes: MIB }), 'utf8'),
+  )
+  files.set(
+    'generated/math-mermaid-perf.md',
+    Buffer.from(mathMermaidDocument({ seed: 92 }), 'utf8'),
   )
   files.set(
     'generated/code-heavy-1mb.md',

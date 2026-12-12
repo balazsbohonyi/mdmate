@@ -125,14 +125,26 @@ function importSpecifiers(text) {
   ]
   for (const pattern of patterns) {
     for (const m of text.matchAll(pattern)) {
+      const dynamic = pattern.source.includes('import\\s*\\(')
       found.push({
         spec: m[1] ?? '',
         index: m.index,
-        kind: pattern.source.includes('import\\s*\\(') ? 'dynamic' : 'static',
+        kind: dynamic ? 'dynamic' : isTypeOnly(text, m.index) ? 'type' : 'static',
       })
     }
   }
   return found
+}
+
+/**
+ * Whether the `from '...'` at `index` ends an `import type ...` or `export type ...` declaration.
+ * Those are erased, so they load nothing. `import { type X } from '...'` is not: under
+ * `verbatimModuleSyntax` it stays as a side-effect import.
+ */
+function isTypeOnly(text, index) {
+  const before = text.slice(0, index)
+  const at = Math.max(before.lastIndexOf('import'), before.lastIndexOf('export'))
+  return at !== -1 && /^(?:import|export)\s+type[\s{*]/.test(before.slice(at))
 }
 
 const rules = []
@@ -575,12 +587,21 @@ function eagerChunks(distDir) {
   return [...seen]
 }
 
+/** A language parser the editor must not load up front (beyond the ones Markdown brings), or null. */
+function languageParserIn(source) {
+  const name = packageOfSource(source)
+  return name !== null && LANGUAGE_PARSER.test(name) && !MARKDOWN_OWN_PARSERS.has(name)
+    ? name
+    : null
+}
+
 /**
- * ISC-71, the build half: no language parser (beyond the ones Markdown brings) in the chunks the
- * page loads first. Reads the source maps of those chunks, so the build must have been made with
- * `vite build --sourcemap`. Returns the problems, or a note saying why nothing was inspected.
+ * The build half of a lazy rule (ISC-71, ISC-1007): nothing that `forbidden` names in the chunks
+ * the page loads first. `forbidden(source)` gets each path from those chunks' source maps and
+ * returns what to report it as, or null. The build must have been made with `vite build
+ * --sourcemap`. Returns the problems, or a note saying why nothing was inspected.
  */
-function inspectBundle(distDir, explicit) {
+function inspectBundle(distDir, explicit, forbidden) {
   const missing = (message) => ({
     violations: explicit ? [{ file: distDir, line: 1, message }] : [],
     note: message,
@@ -590,19 +611,27 @@ function inspectBundle(distDir, explicit) {
   const chunks = eagerChunks(distDir)
   if (chunks.length === 0) return missing('index.html loads no script')
   const violations = []
+  const noMap = (chunk) =>
+    missing(
+      `${chunk} has no source map; build with "pnpm exec vite build --sourcemap --outDir <dir>"`,
+    )
+  let mapped = 0
   for (const chunk of chunks) {
     const mapPath = join(distDir, `${chunk}.map`)
     if (!existsSync(mapPath)) {
-      return missing(
-        `${chunk} has no source map; build with "pnpm exec vite build --sourcemap --outDir <dir>"`,
-      )
+      // The bundler's own runtime stub (`rolldown-runtime-*.js`, about 160 bytes) has no map and no
+      // `sourceMappingURL` line, and holds no package code: skip it. A chunk that names a map it
+      // lacks is a broken build. A build where no chunk has a map is a build made without
+      // `--sourcemap`; it is caught after the loop, so it is never passed unchecked.
+      if (/sourceMappingURL=/.test(readFileSync(join(distDir, chunk), 'utf8'))) return noMap(chunk)
+      continue
     }
+    mapped++
     const map = JSON.parse(readFileSync(mapPath, 'utf8'))
     const found = new Set()
     for (const source of map.sources ?? []) {
-      const name = packageOfSource(String(source))
-      if (name !== null && LANGUAGE_PARSER.test(name) && !MARKDOWN_OWN_PARSERS.has(name))
-        found.add(name)
+      const name = forbidden(String(source))
+      if (name !== null) found.add(name)
     }
     for (const name of [...found].sort()) {
       violations.push({
@@ -612,6 +641,7 @@ function inspectBundle(distDir, explicit) {
       })
     }
   }
+  if (mapped === 0) return noMap(chunks[0])
   return { violations, note: '' }
 }
 
@@ -635,7 +665,7 @@ rule(
       }
     }
     const distDir = dist ?? join(root, 'dist')
-    const bundle = inspectBundle(distDir, dist !== undefined)
+    const bundle = inspectBundle(distDir, dist !== undefined, languageParserIn)
     violations.push(...bundle.violations)
     if (bundle.note !== '' && bundle.violations.length === 0) {
       console.log(`note  languages-lazy: build not inspected (${bundle.note})`)
@@ -764,25 +794,49 @@ rule(
   },
 )
 
-// ISC-73
+/**
+ * What Phase 9.2 draws math and diagrams with: KaTeX, Pele (and its `pele/...` entries), DOMPurify
+ * (which cleans Pele's SVG), and our own Mermaid tokenizer. All of it loads with import() when a
+ * document first needs it, so none of it may be imported statically or sit in the chunks the page
+ * loads first.
+ */
+const MATH_MERMAID_SPEC = /^(?:katex|pele|dompurify)(?:\/.+)?$|(?:^|\/)mermaidLanguage(?:\.ts)?$/
+const MATH_MERMAID_PACKAGE = /^(?:katex|pele|dompurify)$/
+const MERMAID_TOKENIZER_SOURCE = /(?:^|\/)src\/editor\/mermaidLanguage\.ts$/
+
+/** Math or diagram code a source-map path points at, or null for anything else. */
+function mathMermaidIn(source) {
+  const path = source.replaceAll('\\', '/')
+  if (MERMAID_TOKENIZER_SOURCE.test(path)) return 'src/editor/mermaidLanguage.ts'
+  const name = packageOfSource(path)
+  return name !== null && MATH_MERMAID_PACKAGE.test(name) ? name : null
+}
+
+// ISC-1007, which replaces ISC-73 (the no-math-mermaid rule: Phase 9.2 took both out of scope)
 rule(
-  'no-math-mermaid',
-  'katex, mermaid and mathjax are absent from the dependencies',
-  ({ root }) => {
-    const pkg = readJson(root, 'package.json')
-    const names = packageDependencyNames(pkg, [
-      'dependencies',
-      'devDependencies',
-      'optionalDependencies',
-      'peerDependencies',
-    ])
-    return names
-      .filter((name) => /(?:^|[/-])(?:katex|mermaid|mathjax|temml)(?:[/-]|$)/.test(name))
-      .map((name) => ({
-        file: 'package.json',
-        line: 1,
-        message: `"${name}" is out of scope for v1`,
-      }))
+  'math-mermaid-lazy',
+  'KaTeX, Pele, DOMPurify and the Mermaid tokenizer are loaded with dynamic import(), never statically, and stay out of the entry bundle',
+  ({ root, dist }) => {
+    const violations = []
+    for (const file of walk(root, 'src', SOURCE_EXTS)) {
+      const text = readText(root, file)
+      for (const { spec, index, kind } of importSpecifiers(text)) {
+        if (kind === 'static' && MATH_MERMAID_SPEC.test(spec)) {
+          violations.push({
+            file,
+            line: lineAt(text, index),
+            message: `static import of "${spec}"; load math and diagram code with import() on first use`,
+          })
+        }
+      }
+    }
+    const distDir = dist ?? join(root, 'dist')
+    const bundle = inspectBundle(distDir, dist !== undefined, mathMermaidIn)
+    violations.push(...bundle.violations)
+    if (bundle.note !== '' && bundle.violations.length === 0) {
+      console.log(`note  math-mermaid-lazy: build not inspected (${bundle.note})`)
+    }
+    return violations
   },
 )
 

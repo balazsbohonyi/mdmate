@@ -146,6 +146,8 @@
   --color-syntax-code: var(--syntax-code);
   --color-syntax-code-background: var(--syntax-code-background);
   --color-syntax-code-border: var(--syntax-code-border);
+  --color-syntax-highlight: var(--syntax-highlight);
+  --color-syntax-highlight-foreground: var(--syntax-highlight-foreground);
   --color-syntax-quote: var(--syntax-quote);
   --color-syntax-marker: var(--syntax-marker);
   --color-syntax-keyword: var(--syntax-keyword);
@@ -156,6 +158,14 @@
   --color-syntax-type: var(--syntax-type);
   --color-syntax-punctuation: var(--syntax-punctuation);
   --color-syntax-invalid: var(--syntax-invalid);
+  --color-diagram-series-1: var(--diagram-series-1);
+  --color-diagram-series-2: var(--diagram-series-2);
+  --color-diagram-series-3: var(--diagram-series-3);
+  --color-diagram-series-4: var(--diagram-series-4);
+  --color-diagram-series-5: var(--diagram-series-5);
+  --color-diagram-series-6: var(--diagram-series-6);
+  --color-diagram-series-7: var(--diagram-series-7);
+  --color-diagram-series-8: var(--diagram-series-8);
 }
 
 @layer base {

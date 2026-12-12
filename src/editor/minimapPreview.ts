@@ -17,14 +17,26 @@ import type { Stretch } from './findScan'
 import { blockField } from './livePreview/blocks/field'
 import { imageSizeOf } from './livePreview/blocks/image'
 import type { Inline, TableModel } from './livePreview/blocks/scan'
+import { MermaidWidget } from './livePreview/blocks/diagramWidget'
+import { HtmlBlockWidget } from './livePreview/blocks/htmlBlock'
+import type { HtmlNode, HtmlPicture } from './livePreview/blocks/htmlModel'
 import {
   FrontmatterWidget,
   ImageWidget,
+  MathBlockWidget,
   shownSize,
   TableWidget,
   type BlockWidget,
 } from './livePreview/blocks/widgets'
 import { classes, scanPreview, type PreviewItem } from './livePreview/scan'
+import {
+  HTML5_PATH,
+  HTML5_VIEWBOX,
+  MERMAID_PATH,
+  MERMAID_VIEWBOX,
+  pictureRects,
+  sigmaRects,
+} from './minimapGlyphs'
 import { rowRuns } from './minimapModel'
 import {
   fitted,
@@ -51,12 +63,44 @@ export const drawsPreview = (state: EditorState): boolean =>
 const LONG = 4000
 /** The part of a line's height a letter's block takes. */
 const GLYPH = 0.55
+/**
+ * The scale a letter's stroke is worked out at, whatever the pane: that of a text column that fills
+ * a pane alone in the window. The stroke is a whole number of pixels, so working it out from the
+ * pane's own scale made a narrower pane (a split) round up to twice the stroke of a wide one while
+ * its text grew a quarter. The rows still sit where the page puts them.
+ */
+const GLYPH_SCALE = 0.12
 /** The padding above and below a block picture, as in its theme. */
 const PICTURE_PADDING = 14
+/** The room above and below a display formula: 0.5em of the 16 px body size (`.cm-md-math-block`, blocks/theme.ts). */
+const MATH_PADDING = 8
+/** The side of the mark in the box of a formula or a diagram, in the page's pixels (it does not scale with the page). */
+const MARK_SIZE = 13
+/** The room a mark leaves around itself in the corner of its box, in the page's pixels, when the box has it to give. */
+const MARK_ROOM = 2
+/** The color of the mark: the dim one of punctuation, so the box reads as a placeholder and not as text. */
+const MARK_TOKEN = 'syntax-marker'
 /** The room above and below a table, as in its theme. */
 const TABLE_PADDING = 8
 /** What stands for a picture inside text whose size is not known, in the page's pixels. */
 const INLINE_BOX = 20
+
+/** Where a picture of an HTML block sits in it, in the page's pixels from the block's top left. */
+export interface FrameRect {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+/** What stands for a picture in the minimap: a widget's, or one of an HTML block's. */
+interface PictureLike {
+  readonly src: string | null
+  /** True for a file on disk. */
+  readonly local: boolean
+  readonly width: number | null
+  readonly height: number | null
+}
 
 export interface PageRead {
   readonly screen: PageScreen
@@ -71,6 +115,8 @@ export interface PageRead {
   readonly lineHeight: number
   /** The lines and blocks the canvas shows, in order. */
   readonly blocks: readonly BlockInfo[]
+  /** The pictures of the HTML blocks that are on the page, by the start of the block, in document order. */
+  readonly frames: ReadonlyMap<number, readonly FrameRect[]>
 }
 
 /**
@@ -91,6 +137,99 @@ function columnWidth(view: EditorView): number {
 
 /** The room a line keeps at its sides, as CodeMirror's base theme has it. */
 const LINE_PADDING = 8
+
+/** Where the pictures sit in each HTML block the editor has drawn. Reads layout: for a measure's read. */
+function htmlFrames(view: EditorView): Map<number, FrameRect[]> {
+  const found = new Map<number, FrameRect[]>()
+  for (const content of view.contentDOM.querySelectorAll<HTMLElement>('.cm-md-html-block')) {
+    // What the editor holds is the block, or the row of the item's gap and the block.
+    const parent = content.parentElement
+    const shell = parent?.classList.contains('cm-md-table-indented') === true ? parent : content
+    let at: number
+    try {
+      at = view.posAtDOM(shell)
+    } catch {
+      continue
+    }
+    const origin = shell.getBoundingClientRect()
+    found.set(
+      at,
+      [...content.querySelectorAll('.cm-md-image-frame')].map((frame) => {
+        const box = frame.getBoundingClientRect()
+        return {
+          left: box.left - origin.left,
+          top: box.top - origin.top,
+          width: box.width,
+          height: box.height,
+        }
+      }),
+    )
+  }
+  return found
+}
+
+/** The most blocks whose picture frames are remembered. */
+const REMEMBERED = 200
+/**
+ * Where the pictures of each HTML block were when the block was last on the page, by the block's text
+ * and indent. The editor drops the DOM of a block that scrolls out of view, and without this its
+ * pictures would leave the minimap while the block keeps its height.
+ */
+const remembered = new Map<string, readonly FrameRect[]>()
+
+/** The frames of the pictures of `widget`: those on the page, else those last seen there. */
+function framesOf(
+  widget: HtmlBlockWidget,
+  onPage: readonly FrameRect[] | undefined,
+): readonly FrameRect[] {
+  const key = `${widget.indent}\u0000${widget.source}`
+  if (
+    onPage !== undefined &&
+    onPage.length > 0 &&
+    onPage.every((f) => f.width > 0 && f.height > 0)
+  ) {
+    // Re-set so the most recently seen is the last to go.
+    remembered.delete(key)
+    remembered.set(key, onPage)
+    if (remembered.size > REMEMBERED) {
+      const oldest = remembered.keys().next().value
+      if (oldest !== undefined) remembered.delete(oldest)
+    }
+    return onPage
+  }
+  return remembered.get(key) ?? []
+}
+
+/** For tests. */
+export function resetRememberedFrames(): void {
+  remembered.clear()
+}
+
+/** The pictures of `nodes`, in the order they are drawn. */
+function picturesOf(nodes: readonly HtmlNode[]): HtmlPicture[] {
+  return nodes.flatMap((node) =>
+    node.type === 'img' ? [node] : node.type === 'el' ? picturesOf(node.children) : [],
+  )
+}
+
+/**
+ * Each block as tall as the way to the next one. Where the editor has not measured the lines, a
+ * line's height is an estimate that need not end at the next line's top (a long paragraph's own
+ * height can be far less than the room the stretch gives it), and the page is painted by spreading
+ * a line's rows over its height, so the difference was an empty strip that went as the lines were
+ * measured. Measured lines meet, and are left as they are.
+ */
+function reachingTheNext(blocks: readonly BlockInfo[]): BlockInfo[] {
+  return blocks.map((block, at) => {
+    const next = blocks[at + 1]
+    const height = next === undefined ? block.height : next.top - block.top
+    if (Math.abs(height - block.height) < 0.01) return block
+    return Object.create(block, {
+      height: { value: height, enumerable: true },
+      bottom: { value: block.top + height, enumerable: true },
+    }) as BlockInfo
+  })
+}
 
 /** What the canvas of `across` by `down` CSS pixels shows. Reads layout: for a measure's read. */
 export function readPage(view: EditorView, across: number, down: number): PageRead {
@@ -119,7 +258,8 @@ export function readPage(view: EditorView, across: number, down: number): PageRe
     column: view.contentDOM.clientWidth,
     charWidth: Math.max(1, view.defaultCharacterWidth),
     lineHeight: Math.max(1, view.defaultLineHeight),
-    blocks,
+    blocks: reachingTheNext(blocks),
+    frames: htmlFrames(view),
   }
 }
 
@@ -129,6 +269,8 @@ export interface Brush {
   /** A faint fill, under what marks a whole row. */
   tint(token: string, y: number, width: number, height: number): void
   picture(image: ImageBitmap, x: number, y: number, width: number, height: number): void
+  /** A filled shape: the SVG path `path`, drawn on a square of `view` units, scaled to `size` pixels at (`x`, `y`). */
+  shape(token: string, path: string, view: number, x: number, y: number, size: number): void
 }
 
 /** The marks of one color, and the stretches of them that reach into a part of the text. */
@@ -201,7 +343,13 @@ function perStretch<T>(
 }
 
 const rangeOf = (item: PreviewItem): readonly [number, number] => {
-  if (item.type === 'swatch' || item.type === 'copy') return [item.at, item.at]
+  if (
+    item.type === 'swatch' ||
+    item.type === 'copy' ||
+    item.type === 'diagramPreview' ||
+    item.type === 'diagramRendered'
+  )
+    return [item.at, item.at]
   if (item.type === 'line' || item.type === 'indent') return [item.from, item.from]
   return [item.from, item.to]
 }
@@ -298,7 +446,9 @@ function partsOf(
 
 /** The letters of a table cell, for the length of its blocks. */
 const plain = (runs: readonly Inline[]): string =>
-  runs.map((run) => ('text' in run ? run.text : plain(run.children))).join('')
+  runs
+    .map((run) => ('text' in run ? run.text : run.type === 'math' ? run.tex : plain(run.children)))
+    .join('')
 
 interface Cells {
   /** The text of each cell, row by row, the head first. */
@@ -333,7 +483,9 @@ export function paintPage(
   const scale = read.scale * ratio
   const column = read.charWidth * scale
   const columns = Math.max(1, Math.floor((read.textWidth - LINE_PADDING) / read.charWidth))
-  const glyph = Math.max(1, Math.round(read.lineHeight * scale * GLYPH))
+  // A column is `unit` device pixels (minimapModel.ts), so the page's scale in device pixels is its columns times `unit`.
+  const unit = Math.max(1, Math.round(ratio))
+  const glyph = Math.max(1, Math.round(read.lineHeight * GLYPH_SCALE * unit * GLYPH))
   const y = (height: number): number => Math.round((height - read.top) * scale)
   const x = (at: number): number => Math.round(at * column)
   const span = (from: number, length: number): [number, number] => [
@@ -342,13 +494,47 @@ export function paintPage(
   ]
   const end = read.top + down / scale
 
+  /** The mark `draw` paints, in the top right corner of the box at (`left`, `top`), unless the box is too small for it. */
+  const mark = (
+    draw: (size: number, at: number, from: number) => void,
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+  ): void => {
+    const size = Math.max(6, Math.round(MARK_SIZE * ratio))
+    const room = Math.round(MARK_ROOM * ratio) * 2
+    if (width < size || height < size) return
+    // The room shrinks with the box, so a mark shows in any box it fits, touching its edges at the least.
+    const margin = Math.min(
+      room / 2,
+      Math.floor((height - size) / 2),
+      Math.floor((width - size) / 2),
+    )
+    draw(size, left + width - size - margin, top + margin)
+  }
+  const sigma = (size: number, at: number, from: number): void => {
+    for (const [dx, dy, w, h] of sigmaRects(size)) brush.fill(MARK_TOKEN, at + dx, from + dy, w, h)
+  }
+  const pictureMark = (size: number, at: number, from: number): void => {
+    for (const [dx, dy, w, h] of pictureRects(size))
+      brush.fill(MARK_TOKEN, at + dx, from + dy, w, h)
+  }
+  const htmlMark = (size: number, at: number, from: number): void => {
+    brush.shape(MARK_TOKEN, HTML5_PATH, HTML5_VIEWBOX, at, from, size)
+  }
+  const logo = (size: number, at: number, from: number): void => {
+    brush.shape(MARK_TOKEN, MERMAID_PATH, MERMAID_VIEWBOX, at, from, size)
+  }
+
   /** A thumbnail of `widget`, or a box where there is none yet. */
   const picture = (
-    widget: ImageWidget,
+    widget: PictureLike,
     left: number,
     top: number,
     maxWidth: number,
     maxHeight: number,
+    behind = 'muted',
   ): void => {
     const src = widget.src
     const known = src === null ? undefined : imageSizeOf(src)
@@ -364,7 +550,11 @@ export function paintPage(
     if (thumbnail === null) {
       const width = Math.min(maxWidth, wanted?.width ?? widget.width ?? maxWidth)
       const height = Math.min(maxHeight, wanted?.height ?? maxHeight)
-      brush.fill('muted', left, y(top), Math.round(width * scale), Math.round(height * scale))
+      const boxWidth = Math.round(width * scale)
+      const boxHeight = Math.round(height * scale)
+      brush.fill(behind, left, y(top), boxWidth, boxHeight)
+      // A picture that cannot be drawn (not loaded, refused, failed) is a box that says it is a picture.
+      mark(pictureMark, left, y(top), boxWidth, boxHeight)
       return
     }
     const natural = known ?? thumbnail
@@ -436,6 +626,45 @@ export function paintPage(
       else if (whole instanceof ImageWidget) {
         const padding = Math.min(PICTURE_PADDING, block.height / 4)
         picture(whole, 0, block.top + padding, read.textWidth, block.height - 2 * padding)
+      } else if (whole instanceof MermaidWidget || whole instanceof MathBlockWidget) {
+        // A formula or a diagram is a box across its column, whatever the page does with it: its glyphs
+        // and lines are too fine for the picture, and its text is not on the page.
+        const padding = Math.min(MATH_PADDING, block.height / 4)
+        const boxLeft = x((whole.item.shift + whole.item.indent).length)
+        const width = Math.max(1, across - boxLeft)
+        const top = y(block.top + padding)
+        const height = Math.max(1, Math.round((block.height - 2 * padding) * scale))
+        brush.fill('muted', boxLeft, top, width, height)
+        mark(whole instanceof MermaidWidget ? logo : sigma, boxLeft, top, width, height)
+      } else if (whole instanceof HtmlBlockWidget) {
+        // An HTML block is a box across its column with the HTML mark: its pictures and text are not
+        // drawn, and an empty stretch would read as a gap in the page.
+        const padding = Math.min(MATH_PADDING, block.height / 4)
+        const boxLeft = x(whole.indent.length)
+        const width = Math.max(1, across - boxLeft)
+        const top = y(block.top + padding)
+        const height = Math.max(1, Math.round((block.height - 2 * padding) * scale))
+        brush.fill('muted', boxLeft, top, width, height)
+        // Each picture of the block where the page has it: its thumbnail, or a box with the picture mark.
+        const frames = framesOf(whole, read.frames.get(block.from))
+        picturesOf(whole.nodes).forEach((found, at) => {
+          const frame = frames[at]
+          if (frame === undefined || frame.width <= 0 || frame.height <= 0) return
+          picture(
+            {
+              src: found.src,
+              local: found.src !== null && !/^https?:/i.test(found.src),
+              width: found.width,
+              height: found.height,
+            },
+            Math.round(frame.left * scale),
+            block.top + frame.top,
+            frame.width,
+            frame.height,
+            'border',
+          )
+        })
+        mark(htmlMark, boxLeft, top, width, height)
       } else if (whole instanceof FrontmatterWidget) {
         const height = Math.max(1, Math.round(read.lineHeight * scale))
         brush.fill('muted', 0, y(block.top + block.height / 4), x(14), height)

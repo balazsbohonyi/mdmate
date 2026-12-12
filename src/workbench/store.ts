@@ -17,8 +17,11 @@ import {
   panesOf,
   pinTab,
   isTabPinned,
+  maximizePane,
+  refloorMaximized,
   setSizes,
   splitPane,
+  toggleMaximizePane,
   unpinTab,
   type Direction,
   type Edge,
@@ -27,6 +30,7 @@ import {
   type SplitId,
   type TabId,
 } from './splitTree'
+import { splitFloor } from './splitMeasure'
 import {
   docIdOf,
   isPanelTab,
@@ -34,6 +38,7 @@ import {
   type SettingsTab,
   type TabInfo,
   type TabRecord,
+  type TabView,
   type ThemePreviewTab,
 } from './tabs'
 
@@ -115,6 +120,38 @@ export function setTabRendered(id: TabId, rendered: boolean): void {
   tabRecordsVersion.value++
 }
 
+/** The view of a tab: live unless it was switched. A tab that is not Markdown is always live. */
+export function tabView(id: TabId): TabView {
+  const record = records.get(id)
+  return record?.kind === 'markdown' ? (record.view ?? 'live') : 'live'
+}
+
+/** Switches a Markdown tab's view. A split of the tab copies it. */
+export function setTabView(id: TabId, view: TabView): void {
+  const record = records.get(id)
+  if (record?.kind !== 'markdown' || tabView(id) === view) return
+  records.set(id, { ...record, view: view === 'live' ? undefined : view })
+  tabRecordsVersion.value++
+}
+
+/** What a tab showed before it went to reading, for the view button to take it back to. */
+export interface BeforeReading {
+  readonly view: Exclude<TabView, 'reading'>
+  /** True when the tab is of a file above the size limit and was plain source until then. */
+  readonly plain: boolean
+}
+
+const beforeReading = new Map<TabId, BeforeReading>()
+
+export function rememberBeforeReading(id: TabId, before: BeforeReading): void {
+  beforeReading.set(id, before)
+}
+
+/** What the tab showed before reading; live and rendered when it never went there from here. */
+export function beforeReadingOf(id: TabId): BeforeReading {
+  return beforeReading.get(id) ?? { view: 'live', plain: false }
+}
+
 /** Notes that the text of a rendered tab is being parsed, or that the parse reached its end. */
 export function setTabParsing(id: TabId, parsing: boolean): void {
   const record = records.get(id)
@@ -125,7 +162,7 @@ export function setTabParsing(id: TabId, parsing: boolean): void {
 
 /**
  * Counts the changes to a tab's record that the layout does not show, so the session knows to write
- * them: the category the Settings tab is on, and whether a large tab is rendered.
+ * them: the category the Settings tab is on, whether a large tab is rendered, and the view of a tab.
  */
 export const tabRecordsVersion = ref(0)
 
@@ -216,6 +253,7 @@ function change(update: (current: Layout) => Layout): void {
   for (const [id, record] of [...records]) {
     if (open.has(id)) continue
     records.delete(id)
+    beforeReading.delete(id)
     for (const listener of closedListeners) listener(id, record)
   }
 }
@@ -226,27 +264,117 @@ function newTabId(record: TabRecord): TabId {
   return id
 }
 
+/**
+ * When the maximize last moved to another pane, in `performance.now()` time. A double-click that
+ * began on a minimized pane moves the maximize with its first click, and the layout shifts under
+ * the pointer before the second, so a toggle this soon after is that second click, not a request.
+ */
+let lastSwitchAt = Number.NEGATIVE_INFINITY
+
+/** How long after a switch a toggle is taken for the end of a double-click, in milliseconds. */
+export const SWITCH_BOUNCE_MS = 600
+
+/**
+ * How long a press on a pane's tab strip waits before the maximize follows it, in milliseconds. The
+ * press is the start of a drag out of the tab, or the first half of a double-click on blank space
+ * or on the tab, and the layout must not shift under the pointer before either has played out.
+ */
+export const FOLLOW_GRACE_MS = 250
+
+let followTimer: ReturnType<typeof setTimeout> | undefined
+
+/** Drops a switch that was waiting for its grace, as another one is now due or none is. */
+export function holdFollow(): void {
+  clearTimeout(followTimer)
+  followTimer = undefined
+}
+
+/** Moves the maximize to the focused pane after `FOLLOW_GRACE_MS`, unless it is held or done sooner. */
+export function followFocusSoon(): void {
+  holdFollow()
+  if (layout.value.maximized === undefined) return
+  followTimer = setTimeout(() => {
+    followTimer = undefined
+    followFocus()
+  }, FOLLOW_GRACE_MS)
+}
+
+/** When the maximize moves to the focused pane: now, after the grace, or not at all. */
+export type Follow = 'now' | 'soon' | 'never'
+
+/** While a pane is maximized, the pane that is focused is the maximized one: the others stay small. */
+function followFocus(): void {
+  holdFollow()
+  const current = layout.value
+  const { maximized } = current
+  if (!maximized || maximized.paneId === current.activePane) return
+  const next = maximizePane(current, current.activePane, splitFloor)
+  if (next === current) return
+  layout.value = next
+  lastSwitchAt = performance.now()
+}
+
+/**
+ * Runs a change that may close a pane and, when the layout was maximized and still has two or more
+ * panes, maximizes again: the same pane if it is still there, else the pane that took the focus.
+ * The sizes come from the ones before the maximize, shared in proportion by the closed pane's space.
+ */
+function changeKeepingMaximize(update: (current: Layout) => Layout): void {
+  const before = layout.value.maximized?.paneId
+  change(update)
+  if (before === undefined) return
+  const after = layout.value
+  if (after.maximized !== undefined || panesOf(after).length < 2) return
+  layout.value = maximizePane(
+    after,
+    findPane(after, before) === undefined ? after.activePane : before,
+    splitFloor,
+  )
+}
+
+/**
+ * Maximizes a pane across every split around it, or puts the sizes back when it is the maximized
+ * one (a double-click on a tab). A lone pane changes nothing.
+ */
+export function toggleMaximize(paneId: PaneId): void {
+  if (performance.now() - lastSwitchAt < SWITCH_BOUNCE_MS) return
+  change((current) => toggleMaximizePane(activatePane(current, paneId), paneId, splitFloor))
+}
+
 /** Opens a new tab showing `record` in a pane (the active one by default). */
 export function openTabFor(record: TabRecord, paneId?: PaneId): TabId {
   const id = newTabId(record)
   change((current) => openTab(current, id, paneId))
+  followFocus()
   return id
 }
 
-export function selectTab(tabId: TabId): void {
+export function selectTab(tabId: TabId, follow: Exclude<Follow, 'never'> = 'now'): void {
   change((current) => activateTab(current, tabId))
+  if (follow === 'soon') followFocusSoon()
+  else followFocus()
 }
 
-export function focusPane(paneId: PaneId): void {
+/**
+ * Gives a pane the focus. `follow` says when a maximize moves here: `'now'`, `'soon'` (after the
+ * grace, for a press on a tab strip) or `'never'`: a press on a button of a pane that is not
+ * maximized must not move the layout before the click on the button is done.
+ */
+export function focusPane(paneId: PaneId, follow: Follow = 'now'): void {
   change((current) => activatePane(current, paneId))
+  if (follow === 'now') followFocus()
+  else if (follow === 'soon') followFocusSoon()
+  // A press that must not move the layout also drops a switch an earlier click had waiting: the
+  // close button or the right-click menu the press began would otherwise shift under the pointer.
+  else holdFollow()
 }
 
 export function closeTabById(tabId: TabId): void {
-  change((current) => closeTab(current, tabId))
+  changeKeepingMaximize((current) => closeTab(current, tabId))
 }
 
 export function closePaneById(paneId: PaneId): void {
-  change((current) => closePane(current, paneId))
+  changeKeepingMaximize((current) => closePane(current, paneId))
 }
 
 /** True while the tab is pinned in its pane. */
@@ -265,15 +393,53 @@ export function unpinTabById(tabId: TabId): void {
 }
 
 export function moveTabTo(tabId: TabId, paneId: PaneId, index?: number): void {
-  change((current) => moveTab(current, tabId, paneId, index))
+  changeKeepingMaximize((current) => moveTab(current, tabId, paneId, index))
+  followFocus()
 }
 
 export function dropTabOnEdge(tabId: TabId, paneId: PaneId, edge: Edge): void {
   change((current) => moveTabToEdge(current, tabId, paneId, edge))
 }
 
+/**
+ * Splits a pane on one of its edges into an empty pane, which becomes the active one, for files
+ * dropped there to open in. `undo` takes the pane away again when nothing could be opened, leaving
+ * the layout exactly as it was. Null when there is no such pane.
+ */
+export function splitPaneAtEdge(
+  paneId: PaneId,
+  edge: Edge,
+): { readonly paneId: PaneId; undo(): void } | null {
+  const before = layout.value
+  if (findPane(before, paneId) === undefined) return null
+  const direction = edge === 'left' || edge === 'right' ? 'row' : 'column'
+  const placement = edge === 'left' || edge === 'top' ? 'before' : 'after'
+  change((state) => splitPane(state, paneId, direction, placement, []))
+  const split = layout.value
+  const made = split.activePane
+  return {
+    paneId: made,
+    undo(): void {
+      // Something else changed the layout meanwhile: only the empty pane goes.
+      if (layout.value === split) change(() => before)
+      else closePaneById(made)
+    },
+  }
+}
+
 export function resizeSplit(splitId: SplitId, sizes: readonly number[]): void {
   change((current) => setSizes(current, splitId, sizes))
+}
+
+/**
+ * Measures the floors of a maximized layout again, for when the window or a split changed size: the
+ * panes beside the maximized one keep 150 px, or a tab strip, and not what that was in percent when
+ * the maximize happened. Does nothing when no pane is maximized or no size would move.
+ */
+export function refloorMaximize(): void {
+  const current = layout.value
+  const next = refloorMaximized(current, splitFloor)
+  if (next !== current) layout.value = next
 }
 
 /**
@@ -288,6 +454,18 @@ export function splitActivePane(direction: Direction, shown?: TabRecord): void {
   const record = shown ?? (active?.activeTab ? records.get(active.activeTab) : undefined)
   const tabs = record === undefined || isPanelTab(record) ? [] : [newTabId(record)]
   change((state) => splitPane(state, state.activePane, direction, 'after', tabs))
+}
+
+/**
+ * Opens a tab on `record` in a new pane to the right of the pane that holds `sourceId`. The new
+ * pane becomes the active one; the source tab is not touched. Always a new pane, never one that is
+ * already there.
+ */
+export function openTabToTheRight(sourceId: TabId, record: TabRecord): TabId {
+  const home = paneOfTab(layout.value, sourceId)
+  const id = newTabId(record)
+  change((state) => splitPane(state, home?.id ?? state.activePane, 'row', 'after', [id]))
+  return id
 }
 
 /**
@@ -311,7 +489,10 @@ export function restoreWorkbench(restored: Layout, tabs: ReadonlyMap<TabId, TabR
 /** Starts over with one empty pane. Tests use it. */
 export function resetWorkbench(): void {
   layout.value = createLayout()
+  holdFollow()
+  lastSwitchAt = Number.NEGATIVE_INFINITY
   records.clear()
+  beforeReading.clear()
   tabCounter = 0
   tabRecordsVersion.value = 0
 }

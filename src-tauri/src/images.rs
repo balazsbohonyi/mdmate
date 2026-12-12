@@ -420,14 +420,37 @@ pub(crate) fn drop_image(
     stamp: &str,
 ) -> Result<DroppedImage, AppError> {
     let dropped = state.drops().lookup(path)?;
-    if kind_of(&dropped) != FileKind::Image {
+    link_picture(state, id, &dropped, stamp)
+}
+
+/// The same for a picture dragged from the sidebar onto the text. No native drop delivered it, so
+/// the path must be one the page may already read: inside a workspace folder, or a file the user
+/// opened.
+pub(crate) fn link_image(
+    state: &AppState,
+    id: u32,
+    path: &str,
+    stamp: &str,
+) -> Result<DroppedImage, AppError> {
+    let file = state.access().check(Path::new(path))?.path;
+    link_picture(state, id, &file, stamp)
+}
+
+/// Links or copies `dropped`, a file the caller has already allowed.
+fn link_picture(
+    state: &AppState,
+    id: u32,
+    dropped: &Path,
+    stamp: &str,
+) -> Result<DroppedImage, AppError> {
+    if kind_of(dropped) != FileKind::Image {
         return Err(AppError::Invalid("not an image".into()));
     }
     let home = document_for_images(state, id)?;
     let folder = home.folder;
     let images = home.images;
     let resolved_folder = std::fs::canonicalize(&folder)?;
-    let resolved_file = std::fs::canonicalize(&dropped)?;
+    let resolved_file = std::fs::canonicalize(dropped)?;
     if !resolved_file.is_file() {
         return Err(AppError::Invalid("not a file".into()));
     }
@@ -954,6 +977,68 @@ mod tests {
         write_png(&file);
         let text = dropped(&state, &file);
         assert!(drop_image(&state, id, &text, STAMP).expect("copies").copied);
+    }
+
+    #[test]
+    fn link_image_links_a_workspace_file_no_drop_delivered_where_it_lies() {
+        let dir = temp();
+        let (state, id) = open_in(dir.path(), "notes/a.md");
+        let picture = dir.path().join("img/p.png");
+        write_png(&picture);
+        let done = link_image(&state, id, &picture.to_string_lossy(), STAMP).expect("links");
+        assert_eq!(
+            done,
+            DroppedImage {
+                link: "../img/p.png".into(),
+                copied: false,
+            }
+        );
+        assert!(
+            !dir.path().join("notes/assets").exists(),
+            "nothing was copied"
+        );
+    }
+
+    #[test]
+    fn link_image_copies_a_readable_file_from_another_root_into_assets() {
+        let dir = temp();
+        let other = temp();
+        let (state, id) = open_in(dir.path(), "a.md");
+        state.access().grant_root(other.path()).expect("granted");
+        let picture = other.path().join("far.png");
+        write_png(&picture);
+        let done = link_image(&state, id, &picture.to_string_lossy(), STAMP).expect("copies");
+        assert_eq!(
+            done,
+            DroppedImage {
+                link: "assets/far.png".into(),
+                copied: true,
+            }
+        );
+    }
+
+    #[test]
+    fn link_image_refuses_a_file_the_page_may_not_read_and_one_that_is_not_an_image() {
+        let dir = temp();
+        let outside = temp();
+        let (state, id) = open_in(dir.path(), "a.md");
+        let secret = outside.path().join("secret.png");
+        write_png(&secret);
+        assert_eq!(
+            link_image(&state, id, &secret.to_string_lossy(), STAMP)
+                .expect_err("outside")
+                .kind(),
+            "not-allowed"
+        );
+        let text = dir.path().join("notes.txt");
+        std::fs::write(&text, b"hi").expect("writes");
+        assert_eq!(
+            link_image(&state, id, &text.to_string_lossy(), STAMP)
+                .expect_err("not an image")
+                .kind(),
+            "invalid"
+        );
+        assert!(!dir.path().join("assets").exists(), "nothing was written");
     }
 
     #[test]

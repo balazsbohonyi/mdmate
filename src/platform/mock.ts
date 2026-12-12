@@ -642,6 +642,68 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
     return roots.some((root) => trimmed(root) === at || trimmed(root).startsWith(`${at}/`))
   }
 
+  /** What both ways of giving a document a picture do once the path is allowed. */
+  function linkPicture(id: number, path: string, stamp: string): { link: string; copied: boolean } {
+    if (mockKindOf(path) !== 'image' || !files.has(path)) {
+      throw hostError('invalid', 'not an image')
+    }
+    // Like Rust: an untitled document copies every picture into its draft folder, and a
+    // document that cannot be edited takes none.
+    const number = draftNumbers.get(id)
+    // The copy keeps the file's own name, cleaned; a file with no usable name is named like
+    // a pasted one. Unlike Rust the extension is the file's own: the mock's files are not
+    // real images, so there are no bytes to read it from.
+    const copyOf = (folder: string, images: string): { link: string; copied: true } => {
+      const dot = nameOf(path).lastIndexOf('.')
+      const own = safeStem(dot > 0 ? nameOf(path).slice(0, dot) : nameOf(path))
+      if (own === '' && !/^\d{8}-\d{6}$/.test(stamp)) {
+        throw hostError('invalid', 'bad image name stamp')
+      }
+      const ext =
+        dot > 0
+          ? nameOf(path)
+              .slice(dot + 1)
+              .toLowerCase()
+          : 'png'
+      const target = `${folder}/${images}`
+      const placed = placeImage(
+        target,
+        own === '' ? `image-${stamp}` : own,
+        ext,
+        files.read(path) ?? '',
+      )
+      if (!placed.reused) copiedImages.push(`${target}/${placed.name}`)
+      return { link: `${images}/${placed.name}`, copied: true }
+    }
+    if (number !== undefined) return copyOf(draftFolder(number), 'assets')
+    const doc = open.get(id)
+    if (doc === undefined) throw hostError('not-open', `no open document ${id}`)
+    if (doc.readOnly !== null) throw hostError('read-only', 'it cannot be edited')
+    const folder = parentOf(doc.path)
+    // The innermost workspace folder that holds the document, or its own folder.
+    const boundary = roots
+      .filter((root) => pathKey(doc.path).startsWith(`${trimmed(root)}/`))
+      .sort((a, b) => b.length - a.length)[0]
+    const limit = trimmed(boundary ?? folder)
+    const key = pathKey(slashes(path))
+    if (key.startsWith(`${limit}/`)) {
+      const from = trimmed(folder).split('/')
+      const to = slashes(path).split('/')
+      let common = 0
+      while (
+        common < from.length &&
+        common < to.length - 1 &&
+        pathKey(from[common] ?? '') === pathKey(to[common] ?? '')
+      )
+        common++
+      const link = [...Array<string>(from.length - common).fill('..'), ...to.slice(common)].join(
+        '/',
+      )
+      return { link, copied: false }
+    }
+    return copyOf(folder, runtime.values.pasteFolder)
+  }
+
   /** A change to `path` would take a workspace folder along, like Rust's `refuse_holder`. */
   function refuseHolder(path: string): void {
     if (takesRoot(path)) throw hostError('invalid', `${path} holds a workspace folder`)
@@ -1118,65 +1180,17 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
         const known = drops.flat().some((dropped) => pathKey(dropped) === pathKey(path))
         if (!known)
           throw hostError('not-allowed', 'access to a path no drop delivered is not allowed')
-        if (mockKindOf(path) !== 'image' || !files.has(path)) {
-          throw hostError('invalid', 'not an image')
-        }
-        // Like Rust: an untitled document copies every picture into its draft folder, and a
-        // document that cannot be edited takes none.
-        const number = draftNumbers.get(id)
-        // The copy keeps the file's own name, cleaned; a file with no usable name is named like
-        // a pasted one. Unlike Rust the extension is the file's own: the mock's files are not
-        // real images, so there are no bytes to read it from.
-        const copyOf = (folder: string, images: string): { link: string; copied: true } => {
-          const dot = nameOf(path).lastIndexOf('.')
-          const own = safeStem(dot > 0 ? nameOf(path).slice(0, dot) : nameOf(path))
-          if (own === '' && !/^\d{8}-\d{6}$/.test(stamp)) {
-            throw hostError('invalid', 'bad image name stamp')
-          }
-          const ext =
-            dot > 0
-              ? nameOf(path)
-                  .slice(dot + 1)
-                  .toLowerCase()
-              : 'png'
-          const target = `${folder}/${images}`
-          const placed = placeImage(
-            target,
-            own === '' ? `image-${stamp}` : own,
-            ext,
-            files.read(path) ?? '',
-          )
-          if (!placed.reused) copiedImages.push(`${target}/${placed.name}`)
-          return { link: `${images}/${placed.name}`, copied: true }
-        }
-        if (number !== undefined) return copyOf(draftFolder(number), 'assets')
-        const doc = open.get(id)
-        if (doc === undefined) throw hostError('not-open', `no open document ${id}`)
-        if (doc.readOnly !== null) throw hostError('read-only', 'it cannot be edited')
-        const folder = parentOf(doc.path)
-        // The innermost workspace folder that holds the document, or its own folder.
-        const boundary = roots
-          .filter((root) => pathKey(doc.path).startsWith(`${trimmed(root)}/`))
-          .sort((a, b) => b.length - a.length)[0]
-        const limit = trimmed(boundary ?? folder)
+        return linkPicture(id, path, stamp)
+      })
+    },
+    linkImage(id, path, stamp) {
+      return attempt(() => {
+        // Like Rust's `access.check`; the mock knows only the workspace folders.
         const key = pathKey(slashes(path))
-        if (key.startsWith(`${limit}/`)) {
-          const from = trimmed(folder).split('/')
-          const to = slashes(path).split('/')
-          let common = 0
-          while (
-            common < from.length &&
-            common < to.length - 1 &&
-            pathKey(from[common] ?? '') === pathKey(to[common] ?? '')
-          )
-            common++
-          const link = [
-            ...Array<string>(from.length - common).fill('..'),
-            ...to.slice(common),
-          ].join('/')
-          return { link, copied: false }
+        if (!roots.some((root) => key.startsWith(`${trimmed(root)}/`))) {
+          throw hostError('not-allowed', `access to ${path} is not allowed`)
         }
-        return copyOf(folder, runtime.values.pasteFolder)
+        return linkPicture(id, path, stamp)
       })
     },
     createFile(parent, name) {

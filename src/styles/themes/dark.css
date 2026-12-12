@@ -61,7 +61,7 @@
   --tab-separator: oklch(0.44 0.014 262);
   --statusbar: oklch(0.18 0.012 262);
   --statusbar-foreground: oklch(0.72 0.014 262);
-  --handle: oklch(0.29 0.013 262);
+  --handle: oklch(0.37 0.013 262);
   --handle-active: var(--primary);
   --scrollbar-thumb: oklch(0.6 0.014 262 / 38%);
   --scrollbar-thumb-hover: oklch(0.7 0.014 262 / 62%);
@@ -86,6 +86,8 @@
   --syntax-code: var(--foreground);
   --syntax-code-background: oklch(0.31 0.015 262);
   --syntax-code-border: oklch(0.42 0.02 262);
+  --syntax-highlight: oklch(0.82 0.16 85);
+  --syntax-highlight-foreground: oklch(0.2 0.03 85);
   --syntax-quote: oklch(0.74 0.03 262);
   --syntax-marker: oklch(0.58 0.025 262);
   --syntax-keyword: oklch(0.78 0.12 310);
@@ -96,4 +98,13 @@
   --syntax-type: oklch(0.8 0.1 195);
   --syntax-punctuation: oklch(0.72 0.02 262);
   --syntax-invalid: oklch(0.72 0.16 25);
+  /* The series of a chart in a diagram (pie, bar, line, mind map branches), in the order Pele uses them. */
+  --diagram-series-1: oklch(0.72 0.12 250);
+  --diagram-series-2: oklch(0.78 0.13 60);
+  --diagram-series-3: oklch(0.75 0.12 150);
+  --diagram-series-4: oklch(0.72 0.14 25);
+  --diagram-series-5: oklch(0.78 0.09 190);
+  --diagram-series-6: oklch(0.84 0.12 95);
+  --diagram-series-7: oklch(0.72 0.11 320);
+  --diagram-series-8: oklch(0.68 0.07 60);
 }

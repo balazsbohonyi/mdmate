@@ -26,13 +26,7 @@ import { resetSettings, settings } from '@/lib/settings'
 import { setHost } from '@/platform'
 import { createMockHost, MOCK_SETTINGS_FILE, type MockHost } from '@/platform/mock'
 import { buildMenuEntries, findMenuItem } from '@/shell/menuEntries'
-import {
-  clearCommands,
-  commandState,
-  getCommand,
-  isCommandEnabled,
-  runCommand,
-} from '@/workbench/commands'
+import { clearCommands, commandState, getCommand, runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { resetDevtools } from '@/workbench/devtools'
 import { resetWorkbench, settingsTabId } from '@/workbench/store'
@@ -98,6 +92,74 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
     expect(menuState(COMMAND_IDS.toggleWordWrap)).toBe(true)
   })
 
+  it('toggles math from the palette, On by default, with no shortcut (ISC-975)', async () => {
+    await start()
+    expect(paletteState(COMMAND_IDS.toggleMath)).toBe(true)
+    expect(getCommand(COMMAND_IDS.toggleMath)?.keybinding).toBeUndefined()
+    expect(await runCommand(COMMAND_IDS.toggleMath)).toBe(true)
+    expect(settings.editor.math).toBe(false)
+    expect(fileObject()).toEqual({ editor: { math: false } })
+    expect(paletteState(COMMAND_IDS.toggleMath)).toBe(false)
+    await runCommand(COMMAND_IDS.toggleMath)
+    expect(settings.editor.math).toBe(true)
+    expect(fileObject()).toEqual({})
+  })
+
+  it('toggles Mermaid from the palette, On by default, with no shortcut (ISC-987)', async () => {
+    await start()
+    expect(paletteState(COMMAND_IDS.toggleMermaid)).toBe(true)
+    expect(getCommand(COMMAND_IDS.toggleMermaid)?.keybinding).toBeUndefined()
+    expect(await runCommand(COMMAND_IDS.toggleMermaid)).toBe(true)
+    expect(settings.editor.mermaid).toBe(false)
+    expect(fileObject()).toEqual({ editor: { mermaid: false } })
+    expect(paletteState(COMMAND_IDS.toggleMermaid)).toBe(false)
+    await runCommand(COMMAND_IDS.toggleMermaid)
+    expect(settings.editor.mermaid).toBe(true)
+    expect(fileObject()).toEqual({})
+  })
+
+  it('toggles the Mermaid live preview from the palette, On by default, with no shortcut (ISC-1005)', async () => {
+    await start()
+    expect(paletteState(COMMAND_IDS.toggleMermaidLivePreview)).toBe(true)
+    expect(getCommand(COMMAND_IDS.toggleMermaidLivePreview)?.keybinding).toBeUndefined()
+    expect(await runCommand(COMMAND_IDS.toggleMermaidLivePreview)).toBe(true)
+    expect(settings.editor.mermaidLivePreview).toBe(false)
+    expect(fileObject()).toEqual({ editor: { mermaidLivePreview: false } })
+    expect(paletteState(COMMAND_IDS.toggleMermaidLivePreview)).toBe(false)
+    await runCommand(COMMAND_IDS.toggleMermaidLivePreview)
+    expect(settings.editor.mermaidLivePreview).toBe(true)
+    expect(fileObject()).toEqual({})
+  })
+
+  it('toggles HTML from the palette, On by default, with no shortcut (ISC-1056)', async () => {
+    await start()
+    expect(paletteState(COMMAND_IDS.toggleHtml)).toBe(true)
+    expect(getCommand(COMMAND_IDS.toggleHtml)?.keybinding).toBeUndefined()
+    expect(await runCommand(COMMAND_IDS.toggleHtml)).toBe(true)
+    expect(settings.editor.html).toBe(false)
+    expect(fileObject()).toEqual({ editor: { html: false } })
+    expect(paletteState(COMMAND_IDS.toggleHtml)).toBe(false)
+    await runCommand(COMMAND_IDS.toggleHtml)
+    expect(settings.editor.html).toBe(true)
+    expect(fileObject()).toEqual({})
+  })
+
+  it('toggles Center Diagrams from the palette, Off by default, with no shortcut (ISC-1037)', async () => {
+    await start()
+    expect(getCommand(COMMAND_IDS.toggleCenterDiagrams)?.title).toBe('Toggle Center Diagrams')
+    expect(getCommand(COMMAND_IDS.toggleCenterDiagrams)?.group).toBe('View')
+    expect(getCommand(COMMAND_IDS.toggleCenterDiagrams)?.keybinding).toBeUndefined()
+    expect(paletteState(COMMAND_IDS.toggleCenterDiagrams)).toBe(false)
+    expect(menuState(COMMAND_IDS.toggleCenterDiagrams)).toBeUndefined()
+    expect(await runCommand(COMMAND_IDS.toggleCenterDiagrams)).toBe(true)
+    expect(settings.editor.centerDiagrams).toBe(true)
+    expect(fileObject()).toEqual({ editor: { centerDiagrams: true } })
+    expect(paletteState(COMMAND_IDS.toggleCenterDiagrams)).toBe(true)
+    await runCommand(COMMAND_IDS.toggleCenterDiagrams)
+    expect(settings.editor.centerDiagrams).toBe(false)
+    expect(fileObject()).toEqual({})
+  })
+
   it('toggles line numbers from the palette, Off by default, with no shortcut (ISC-612)', async () => {
     await start()
     expect(paletteState(COMMAND_IDS.toggleLineNumbers)).toBe(false)
@@ -153,20 +215,18 @@ describe('ISC-370: a toggle shows its state in the palette and the menu', () => 
     vi.restoreAllMocks()
   })
 
-  it('shows developer tools Off at the default, On after the toggle, and F12 follows it', async () => {
+  it('shows developer tools Off at the default, and On after the toggle', async () => {
     await start()
     expect(menuState(COMMAND_IDS.toggleDevtools)).toBe(false)
     expect(paletteState(COMMAND_IDS.toggleDevtools)).toBe(false)
-    expect(isCommandEnabled(COMMAND_IDS.openDevtools)).toBe(false)
 
     await runCommand(COMMAND_IDS.toggleDevtools)
     expect(fileObject()).toEqual({ devtools: true })
     expect(menuState(COMMAND_IDS.toggleDevtools)).toBe(true)
     expect(paletteState(COMMAND_IDS.toggleDevtools)).toBe(true)
-    expect(isCommandEnabled(COMMAND_IDS.openDevtools)).toBe(true)
 
     await runCommand(COMMAND_IDS.toggleDevtools)
-    expect(isCommandEnabled(COMMAND_IDS.openDevtools)).toBe(false)
+    expect(menuState(COMMAND_IDS.toggleDevtools)).toBe(false)
   })
 
   it('follows a hand edit of the file too, since the state reads the live setting', async () => {

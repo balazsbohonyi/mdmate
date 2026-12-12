@@ -1,7 +1,7 @@
 /**
- * Toggle Developer Tools and F12. The window belongs to the web view and can close by its own
- * button, or by F12 pressed inside it, so both commands ask the host whether it is open at the
- * moment they run. Turning the `devtools` setting off closes it in the host, and nothing here or
+ * Toggle Developer Tools, which F12 runs. The window belongs to the web view and can close by its
+ * own button, or by F12 pressed inside it, so the command asks the host whether it is open at the
+ * moment it runs. Turning the `devtools` setting off closes it in the host, and nothing here or
  * there opens it on its own.
  */
 import { ref } from 'vue'
@@ -42,13 +42,8 @@ async function close(): Promise<void> {
   shown.value = false
 }
 
-/** F12: opens the window or closes it, and leaves the setting as it is. */
-export async function openOrCloseDevtools(): Promise<void> {
-  await ((await (await getHost()).devtoolsShown()) ? close() : open())
-}
-
 /**
- * Toggle Developer Tools: the setting and the window together. With unsaved `settings.json` edits
+ * Toggle Developer Tools, also F12: the setting and the window together. With unsaved `settings.json` edits
  * both wait for the answer to the question, and Cancel leaves both as they were.
  */
 export async function toggleDevtools(): Promise<void> {

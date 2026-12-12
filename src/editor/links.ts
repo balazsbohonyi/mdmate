@@ -1,6 +1,8 @@
 import { syntaxTree } from '@codemirror/language'
-import type { EditorState, Extension } from '@codemirror/state'
+import { Facet, type EditorState, type Extension } from '@codemirror/state'
 import { EditorView, ViewPlugin } from '@codemirror/view'
+import { htmlLinkAt } from './livePreview/htmlInline'
+import { isReading } from './readingView'
 
 /** A node of the syntax tree, typed without a direct `@lezer/common` dependency (as in scan.ts). */
 type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>['resolve']>
@@ -78,7 +80,7 @@ function targetOf(state: EditorState, node: SyntaxNode): string | null {
   }
 }
 
-/** The link at `pos`, if any: an inline or reference link, an autolink, or a bare URL. */
+/** The link at `pos`, if any: an inline or reference link, an autolink, a bare URL, or an HTML `<a href>`. */
 export function linkAt(state: EditorState, pos: number): LinkHit | null {
   const tree = syntaxTree(state)
   for (const side of [1, -1] as const) {
@@ -93,7 +95,8 @@ export function linkAt(state: EditorState, pos: number): LinkHit | null {
       return { from: node.from, to: node.to, href }
     }
   }
-  return null
+  // An `<a href>` pair opens as a Markdown link does.
+  return htmlLinkAt(state, pos)
 }
 
 /**
@@ -121,6 +124,11 @@ export function isFollowGesture(event: MouseEvent): boolean {
   return event.button === 0 && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
 }
 
+/** True for a click of the main button with no key held. */
+function isPlainClick(event: MouseEvent): boolean {
+  return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+}
+
 /** True while the keys of the follow gesture are held: Ctrl (Cmd on macOS), and not Alt or Shift. */
 export function followKeysHeld(event: {
   readonly ctrlKey: boolean
@@ -144,6 +152,11 @@ export function followableElement(target: Element | null): boolean {
   return target.closest('.cm-line') !== null && target.closest('.cm-md-link-broken') === null
 }
 
+/** True for a link drawn inside an HTML block (`data-href`), which Ctrl+click follows through `linkFollower`. */
+export function blockLinkElement(target: Element | null): boolean {
+  return target?.closest('.cm-md-html-block [data-href]') != null
+}
+
 /**
  * Shows the pointer cursor over a link while Ctrl (Cmd) is held, the way the click will behave: the
  * same `linkAt` that Ctrl+click asks decides. The class is on only while all three are true: the
@@ -153,7 +166,13 @@ export function followableElement(target: Element | null): boolean {
 function followCursor(): Extension {
   return [
     EditorView.baseTheme({
-      [`&.${FOLLOW_CLASS} .cm-content, &.${FOLLOW_CLASS} .cm-line`]: { cursor: 'pointer' },
+      // Reading view follows a link on a plain click, so the pointer says so with no key held.
+      '&.cm-reading .cm-md-link:not(.cm-md-link-broken), &.cm-reading .cm-md-html-block [data-href]':
+        {
+          cursor: 'pointer',
+        },
+      [`&.${FOLLOW_CLASS} .cm-content, &.${FOLLOW_CLASS} .cm-line, &.${FOLLOW_CLASS} .cm-md-html-block [data-href]`]:
+        { cursor: 'pointer' },
     }),
     ViewPlugin.fromClass(
       class {
@@ -211,7 +230,9 @@ function followCursor(): Extension {
 
         #refresh(): void {
           let on = false
-          if (this.#held && this.#x >= 0 && followableElement(this.#target)) {
+          // A link in an HTML block is a link of the widget: the pointer is over it, no position to ask.
+          if (this.#held && this.#x >= 0 && blockLinkElement(this.#target)) on = true
+          else if (this.#held && this.#x >= 0 && followableElement(this.#target)) {
             const pos = this.#view.posAtCoords({ x: this.#x, y: this.#y })
             on = pos !== null && linkAt(this.#view.state, pos) !== null
           }
@@ -229,6 +250,15 @@ function followCursor(): Extension {
 }
 
 /**
+ * What follows a link the editor was asked to follow, for the block widgets that show links of
+ * their own (an HTML block's `<a>`): they cannot be found by position, so they call this directly.
+ * Null without `linkNavigation`, and then a link is only text.
+ */
+export const linkFollower = Facet.define<(hit: LinkHit) => void, ((hit: LinkHit) => void) | null>({
+  combine: (values) => values[0] ?? null,
+})
+
+/**
  * Follows a link on Ctrl+click: calls `follow` with the target as written and keeps the click
  * from moving the caret. A plain click is left to CodeMirror, which only places the caret. What a
  * target may do is decided by the link guard in Rust, never here. While Ctrl is held over a link
@@ -236,9 +266,22 @@ function followCursor(): Extension {
  */
 export function linkNavigation(follow: (hit: LinkHit) => void): Extension {
   return [
+    linkFollower.of(follow),
     EditorView.domEventHandlers({
       mousedown(event, view) {
         if (!isFollowGesture(event)) return false
+        const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
+        if (pos === null) return false
+        const hit = linkAt(view.state, pos)
+        if (hit === null) return false
+        event.preventDefault()
+        follow(hit)
+        return true
+      },
+      // Reading view follows a link on a plain click, once the press has not made a selection.
+      click(event, view) {
+        if (!isReading(view.state) || !isPlainClick(event)) return false
+        if (!view.state.selection.main.empty) return false
         const pos = view.posAtCoords({ x: event.clientX, y: event.clientY })
         if (pos === null) return false
         const hit = linkAt(view.state, pos)

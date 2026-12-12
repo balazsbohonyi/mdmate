@@ -7,7 +7,7 @@ vi.mock('@/platform', () => ({
 
 import { commandRows } from '@/features/palette/rows'
 import { buildMenuEntries } from '@/shell/menuEntries'
-import { clearCommands, runCommand } from '@/workbench/commands'
+import { clearCommands, getCommand, runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { installKeybindings } from '@/workbench/keyboard'
 import { panesOf } from '@/workbench/splitTree'
@@ -127,20 +127,6 @@ describe('the app menu', () => {
       },
       {
         kind: 'item',
-        id: COMMAND_IDS.findNext,
-        label: 'Find Next',
-        shortcut: 'F3',
-        disabled: true,
-      },
-      {
-        kind: 'item',
-        id: COMMAND_IDS.findPrevious,
-        label: 'Find Previous',
-        shortcut: 'Shift+F3',
-        disabled: true,
-      },
-      {
-        kind: 'item',
         id: COMMAND_IDS.findInFolders,
         label: 'Search in Folders...',
         shortcut: 'Ctrl+Shift+F',
@@ -173,6 +159,14 @@ describe('the app menu', () => {
         id: COMMAND_IDS.toggleRawSource,
         label: 'Toggle Raw Source',
         shortcut: 'Ctrl+E',
+        disabled: false,
+      },
+      {
+        kind: 'item',
+        id: COMMAND_IDS.toggleReadingView,
+        label: 'Toggle Reading View',
+        shortcut: 'Ctrl+R',
+        state: false,
         disabled: false,
       },
       {
@@ -230,6 +224,7 @@ describe('the app menu', () => {
         kind: 'item',
         id: COMMAND_IDS.toggleDevtools,
         label: 'Toggle Developer Tools',
+        shortcut: 'F12',
         state: false,
         disabled: false,
       },
@@ -254,18 +249,18 @@ describe('the app menu', () => {
       '⇧⌘W',
       '⌘F',
       '⌘H',
-      'F3',
-      '⇧F3',
       '⇧⌘F',
       '⌘G',
       '⇧⌘B',
       '⇧⌘L',
       '⌘E',
+      '⌘R',
       '⌘=',
       '⌘-',
       '⌘0',
       '⌘,',
       '⌘T',
+      'F12',
     ])
   })
 
@@ -302,10 +297,9 @@ describe('the app menu', () => {
       COMMAND_IDS.closeAll,
       COMMAND_IDS.find,
       COMMAND_IDS.replace,
-      COMMAND_IDS.findNext,
-      COMMAND_IDS.findPrevious,
       COMMAND_IDS.goToLine,
       COMMAND_IDS.toggleRawSource,
+      COMMAND_IDS.toggleReadingView,
     ])
     openNewTab('a.md')
     // The test tab has no document, so the commands that need one stay off.
@@ -315,10 +309,19 @@ describe('the app menu', () => {
       COMMAND_IDS.revert,
       COMMAND_IDS.find,
       COMMAND_IDS.replace,
-      COMMAND_IDS.findNext,
-      COMMAND_IDS.findPrevious,
       COMMAND_IDS.goToLine,
     ])
+  })
+
+  it('leaves Find Next and Find Previous out of the menu, which they would make too tall; their keys stay (ISC-1040)', () => {
+    openNewTab('a.md')
+    const ids = buildMenuEntries('other').flatMap((entry) =>
+      entry.kind === 'item' ? [entry.id] : [],
+    )
+    expect(ids).not.toContain(COMMAND_IDS.findNext)
+    expect(ids).not.toContain(COMMAND_IDS.findPrevious)
+    expect(getCommand(COMMAND_IDS.findNext)).toBeDefined()
+    expect(getCommand(COMMAND_IDS.findPrevious)).toBeDefined()
   })
 
   it('leaves out a command that is not registered', () => {

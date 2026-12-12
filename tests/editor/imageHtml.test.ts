@@ -18,6 +18,8 @@ import {
 } from '@/editor/livePreview/blocks'
 import { parseImgTag } from '@/editor/livePreview/blocks/imageTag'
 import { shownSize } from '@/editor/livePreview/blocks/widgets'
+import { applySettingsText, resetSettingsState } from '@/features/settings/store'
+import { resetSettings } from '@/lib/settings'
 import { blockStateOf, drawn, mountPreview } from '../helpers/blocks'
 
 const views: EditorView[] = []
@@ -25,6 +27,8 @@ afterEach(() => {
   for (const view of views.splice(0)) view.destroy()
   document.body.replaceChildren()
   resetImageSizes()
+  resetSettings()
+  resetSettingsState()
 })
 
 const context = imageContext.of({
@@ -465,5 +469,29 @@ describe('a tag with spaces around it (P9-T4)', () => {
     const [item] = images(doc)
     expect(item).toMatchObject({ block: true, html: true, width: 9 })
     expect(doc.slice(item?.from, item?.to)).toBe('  <img src="a.png" width="9">  ')
+  })
+})
+
+describe('the HTML setting leaves <img> tags alone (ISC-1061)', () => {
+  const TAG =
+    '<img src="a.png" width="40">\n\ntext\n\n![alt](b.png)\n\nline <img src="c.png"> end\n'
+  const pictures = (view: EditorView): number =>
+    view.contentDOM.querySelectorAll('.cm-md-image-frame').length
+
+  it('draws every <img> tag with the setting off, as with it on', () => {
+    const on = images(TAG).map((item) => item.html)
+    applySettingsText('{"editor": {"html": false}}')
+    expect(images(TAG).map((item) => item.html)).toEqual(on)
+    expect(on).toEqual([true, false, true])
+    expect(pictures(mount(TAG, TAG.length))).toBe(3)
+  })
+
+  it('keeps the pictures of an open view as the setting is switched both ways', () => {
+    const view = mount(TAG, TAG.length)
+    expect(pictures(view)).toBe(3)
+    applySettingsText('{"editor": {"html": false}}')
+    expect(pictures(view)).toBe(3)
+    applySettingsText('{}')
+    expect(pictures(view)).toBe(3)
   })
 })

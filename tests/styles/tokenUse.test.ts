@@ -63,13 +63,14 @@ describe('every theme token is used (ISC-499)', () => {
     expect(classes).toContain('data-[state=drag]:bg-handle-active')
   })
 
-  it('has the sidebar edge at --handle at rest and --handle-active when hovered, focused or pressed (ISC-505)', () => {
+  it('has the sidebar edge line at --handle at rest and --handle-active when hovered, focused or pressed (ISC-505, P9.2-T49)', () => {
+    // The line is a pseudo-element, so the grab box stays 4 px while the line is 1 px at rest.
     const frame = readFileSync(resolve(root, 'src/shell/SidebarFrame.vue'), 'utf8')
     const classes = /data-sidebar-handle\s+class="([^"]*)"/.exec(frame)?.[1]?.split(/\s+/) ?? []
-    expect(classes).toContain('bg-handle')
-    expect(classes).toContain('hover:bg-handle-active')
-    expect(classes).toContain('focus-visible:bg-handle-active')
-    expect(classes).toContain('active:bg-handle-active')
+    expect(classes).toContain('before:bg-handle')
+    expect(classes).toContain('hover:before:bg-handle-active')
+    expect(classes).toContain('focus-visible:before:bg-handle-active')
+    expect(classes).toContain('active:before:bg-handle-active')
     expect(classes.some((name) => name.includes('bg-ring'))).toBe(false)
   })
 

@@ -98,7 +98,7 @@ async function open(path: string, raw = false): Promise<PaneEditor> {
   const parent = document.createElement('div')
   document.body.append(parent)
   pane = new PaneEditor(parent)
-  pane.setRaw(raw)
+  pane.setView(raw ? 'source' : 'live')
   pane.show(followerOfTab(tab)!)
   await flush()
   return pane

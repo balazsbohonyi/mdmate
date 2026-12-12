@@ -11,6 +11,9 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState, SelectionRange } from '@codemirror/state'
 import { languageName } from '../codeLanguages'
 import { boxLines } from './box'
+import { htmlEnabled } from '../html'
+import { readTag } from '../htmlTag'
+import { mathEnabled } from '../math'
 import { frontmatterEnd } from './frontmatter'
 import {
   columnsOf,
@@ -23,8 +26,13 @@ import {
   quotePrefix,
   type ItemShift,
 } from './listLayout'
+import { diagramPanel } from './blocks/diagramPanel'
+import { drawsAsDiagram } from './blocks/scan'
+import { livePreviewEnabled, mermaidEnabled } from '../mermaid'
+import { isReading, revealRanges } from '../readingView'
 import { codeCopy } from './codeCopy'
 import { hexColor } from './swatch'
+import { pairsOf, type HtmlPair, type HtmlStyle } from './htmlInline'
 
 /** A node of the syntax tree. `@lezer/common` is not a direct dependency, so the type comes from here. */
 type SyntaxNode = ReturnType<ReturnType<typeof syntaxTree>['resolve']>
@@ -42,6 +50,8 @@ export interface MarkItem {
   readonly from: number
   readonly to: number
   readonly class: string
+  /** The hover hint of the stretch, such as the `title` of an HTML `<abbr>`. */
+  readonly hint?: string
 }
 
 /** Styles the whole line that starts at `from`. */
@@ -82,6 +92,18 @@ export interface CopyItem {
   readonly at: number
 }
 
+/** The preview button of a Mermaid source, drawn at the start of its opening fence, before the copy button. */
+export interface DiagramPreviewItem {
+  readonly type: 'diagramPreview'
+  readonly at: number
+}
+
+/** The show-rendered button of a Mermaid source, drawn at the start of its opening fence, before the preview button. */
+export interface DiagramRenderedItem {
+  readonly type: 'diagramRendered'
+  readonly at: number
+}
+
 /** The invisible second copy of a list item's indentation, drawn before one of its lines. */
 export interface IndentItem {
   readonly type: 'indent'
@@ -90,8 +112,35 @@ export interface IndentItem {
   readonly text: string
 }
 
+/** `$…$` drawn as a formula. Shown only while no selection touches it. */
+export interface MathItem {
+  readonly type: 'math'
+  readonly from: number
+  readonly to: number
+  /** The formula, without its two dollars. */
+  readonly tex: string
+}
+
+/** `<br>` drawn as a line break. Shown only while no selection touches the tag. */
+export interface BreakItem {
+  readonly type: 'break'
+  readonly from: number
+  readonly to: number
+}
+
 export type PreviewItem =
-  HideItem | MarkItem | LineItem | CheckboxItem | BulletItem | SwatchItem | CopyItem | IndentItem
+  | HideItem
+  | BreakItem
+  | MarkItem
+  | LineItem
+  | CheckboxItem
+  | BulletItem
+  | SwatchItem
+  | CopyItem
+  | DiagramRenderedItem
+  | DiagramPreviewItem
+  | IndentItem
+  | MathItem
 
 /** The class names the layer puts on the page. The theme and the tests both read them from here. */
 export const classes = {
@@ -118,7 +167,38 @@ export const classes = {
   boxLead: 'cm-md-box-lead',
   /** The line a copy button is placed on when its block has no container to hold it. */
   copyHost: 'cm-md-copy-host',
+  /** The looks of the inline HTML pairs that have none of Markdown's (`<mark>`, `<kbd>`, `<sub>` …). */
+  htmlMark: 'cm-md-html-mark',
+  htmlKbd: 'cm-md-html-kbd',
+  htmlSub: 'cm-md-html-sub',
+  htmlSup: 'cm-md-html-sup',
+  htmlUnderline: 'cm-md-html-u',
+  htmlSmall: 'cm-md-html-small',
+  htmlAbbr: 'cm-md-html-abbr',
+  htmlQuote: 'cm-md-html-q',
+  /** An HTML comment: still there, and dim. */
+  htmlComment: 'cm-md-html-comment',
+  /** The source of an HTML tag in a line: code, the inline code size. */
+  htmlSource: 'cm-md-html-source',
+  /** A line of HTML source (a block, a comment on its own lines): code, the code block size. */
+  htmlSourceLine: 'cm-md-html-source-line',
 } as const
+
+/** The class of a pair by its look. `code` goes through `codeMarks`, and `plain` has no class. */
+const HTML_CLASS: Readonly<Record<Exclude<HtmlStyle, 'code' | 'plain'>, string>> = {
+  strong: classes.strong,
+  emphasis: classes.emphasis,
+  strike: classes.strike,
+  underline: classes.htmlUnderline,
+  kbd: classes.htmlKbd,
+  mark: classes.htmlMark,
+  sub: classes.htmlSub,
+  sup: classes.htmlSup,
+  small: classes.htmlSmall,
+  abbr: classes.htmlAbbr,
+  quote: classes.htmlQuote,
+  link: classes.link,
+}
 
 /** Nodes that carry their own address, so a URL inside them is not a bare URL. */
 const addressed = new Set(['Link', 'Image', 'Autolink', 'LinkReference'])
@@ -193,6 +273,62 @@ function swatchOf(items: PreviewItem[], state: EditorState, span: SyntaxNode): v
   if (color !== null) items.push({ type: 'swatch', at: span.from, color })
 }
 
+/** True for `<br>`, `<br/>` and `<br />` in any case; a closing `</br>` is not a break. */
+function isBreak(text: string): boolean {
+  const tag = /^<br[\s/>]/i.test(text) ? readTag(text) : null
+  return tag !== null && tag.name === 'br' && !tag.closing
+}
+
+/**
+ * One inline HTML pair: its look over the text between the tags, and the tags hidden unless a
+ * selection touches the pair, edges included (the rule of `**bold**`). A pair with nothing between
+ * its tags is left as source, so there is always something for the caret to land on.
+ */
+/** The code look of the source of an HTML tag that shows as text. */
+const sourceMark = (from: number, to: number): MarkItem => ({
+  type: 'mark',
+  from,
+  to,
+  class: classes.htmlSource,
+})
+
+/** The longest hint a title may give: the text of a title is free, and a hint is one small box. */
+const HINT_MAX = 300
+
+/** The hover hint a pair's `title` gives, for the mark over its text. */
+function hintOf(pair: HtmlPair): { hint: string } | undefined {
+  const title = (pair.attributes.get('title') ?? '').trim()
+  return title === '' ? undefined : { hint: title.slice(0, HINT_MAX) }
+}
+
+function htmlPair(
+  state: EditorState,
+  items: PreviewItem[],
+  pair: HtmlPair,
+  selection: readonly SelectionRange[],
+): void {
+  if (pair.open.to >= pair.close.from) {
+    items.push(sourceMark(pair.open.from, pair.open.to), sourceMark(pair.close.from, pair.close.to))
+    return
+  }
+  if (pair.style === 'code') codeMarks(items, selection, pair.open.to, pair.close.from)
+  else if (pair.style !== 'plain')
+    items.push({
+      type: 'mark',
+      from: pair.open.to,
+      to: pair.close.from,
+      class: HTML_CLASS[pair.style],
+      ...hintOf(pair),
+    })
+  if (touched(selection, pair.open.from, pair.close.to)) {
+    // The tags show, so they read as code.
+    items.push(sourceMark(pair.open.from, pair.open.to), sourceMark(pair.close.from, pair.close.to))
+    return
+  }
+  hideLines(state, items, pair.open.from, pair.open.to)
+  hideLines(state, items, pair.close.from, pair.close.to)
+}
+
 /** The first number in `[from, limit)` after a run of spaces and tabs that starts at `from`. */
 function skipBlanks(state: EditorState, from: number, limit: number): number {
   const text = state.doc.sliceString(from, limit)
@@ -237,9 +373,23 @@ function fencedCode(
     if (child.name === 'CodeMark') marks.push(child)
     else if (child.name === 'CodeInfo') info = child
   }
-  const shown = touched(state.selection.ranges, node.from, node.to)
-  if (state.facet(codeCopy) !== null) items.push({ type: 'copy', at: node.from })
+  const shown = touched(revealRanges(state), node.from, node.to)
   const word = info === null ? '' : (/\S+/.exec(doc.sliceString(info.from, info.to))?.[0] ?? '')
+  // The show-rendered button comes first of the three, so it sits left of the preview button.
+  if (word === 'mermaid' && drawsAsDiagram(state, node) && !isReading(state))
+    items.push({ type: 'diagramRendered', at: node.from })
+  // The preview button of a Mermaid source comes next, so it sits left of the copy button.
+  // Only while diagrams are drawn and the live preview is on: it is the setting that says the panel opens on a
+  // diagram's source and follows the caret, and with it off the expand control of the drawn diagram is the way in.
+  if (
+    word === 'mermaid' &&
+    !isReading(state) &&
+    state.facet(diagramPanel) !== null &&
+    mermaidEnabled(state) &&
+    livePreviewEnabled(state)
+  )
+    items.push({ type: 'diagramPreview', at: node.from })
+  if (state.facet(codeCopy) !== null) items.push({ type: 'copy', at: node.from })
   const label = shown || word === '' ? undefined : (languageName(word) ?? word)
   items.push(...boxLines(doc, node.from, node.to, visible, { kind: 'code', label }))
   if (shown) return
@@ -323,7 +473,7 @@ export function scanPreview(
   ranges: readonly { readonly from: number; readonly to: number }[],
 ): PreviewItem[] {
   const items: PreviewItem[] = []
-  const selection = state.selection.ranges
+  const selection = revealRanges(state)
   const doc = state.doc
   const tree = syntaxTree(state)
   // The parser sees a rule and a paragraph there; the frontmatter pill owns that range.
@@ -339,6 +489,10 @@ export function scanPreview(
   const gaps = new Set<number>()
   /** Starts of the code lines of containers in list items, which are placed by the container. */
   const boxed = new Set<number>()
+  /** The pairs of each parent of HTML tags, by where the parent sits, read once per scan. */
+  const htmlPairs = new Map<string, HtmlPair[]>()
+  /** Starts of the opening tags whose pair is already in `items`, since two ranges may meet it. */
+  const htmlDrawn = new Set<number>()
 
   for (const { from, to } of ranges) {
     if (frontmatter !== null && plain) {
@@ -504,6 +658,81 @@ export function scanPreview(
             return false
           }
           fencedCode(state, items, node.node, { from, to })
+          return false
+        }
+
+        if (name === 'HTMLBlock' || name === 'CommentBlock') {
+          // HTML is code: the lines of its source, where the page shows them, are in the code look.
+          const last = Math.min(doc.lineAt(node.to).number, doc.lineAt(to).number)
+          for (
+            let n = Math.max(doc.lineAt(node.from).number, doc.lineAt(from).number);
+            n <= last;
+            n++
+          )
+            items.push({ type: 'line', from: doc.line(n).from, class: classes.htmlSourceLine })
+          if (name === 'HTMLBlock') return false
+        }
+
+        if (name === 'Comment' || name === 'CommentBlock') {
+          // Dim, never hidden: text that cannot be seen is easy to lose.
+          if (htmlEnabled(state))
+            items.push({
+              type: 'mark',
+              from: node.from,
+              to: node.to,
+              class: classes.htmlComment,
+            })
+          return false
+        }
+
+        if (name === 'HTMLTag') {
+          // A pair is drawn when the first of its tags is met, whichever that is, so a pair cut by the
+          // edge of the viewport still looks the same on both sides of it.
+          const parent = node.node.parent
+          if (parent === null) return false
+          // `<br>` is a break, not a pair: drawn on its own unless a selection touches it.
+          if (
+            htmlEnabled(state) &&
+            !touched(selection, node.from, node.to) &&
+            isBreak(doc.sliceString(node.from, node.to))
+          ) {
+            // At the end of its line the line already breaks, so a second break would be a gap: the
+            // tag is hidden instead, and the next line follows (the usual `text<br>` README line).
+            if (/^[ \t]*$/.test(doc.sliceString(node.to, doc.lineAt(node.to).to)))
+              hideLines(state, items, node.from, node.to)
+            else items.push({ type: 'break', from: node.from, to: node.to })
+            return false
+          }
+          const key = `${parent.name}:${String(parent.from)}-${String(parent.to)}`
+          let pairs = htmlPairs.get(key)
+          if (pairs === undefined) {
+            pairs = pairsOf(state, parent)
+            htmlPairs.set(key, pairs)
+          }
+          let paired = false
+          for (const pair of pairs) {
+            const here =
+              (node.from === pair.open.from && node.to === pair.open.to) ||
+              (node.from === pair.close.from && node.to === pair.close.to)
+            if (here) paired = true
+            if (!here || htmlDrawn.has(pair.open.from)) continue
+            htmlDrawn.add(pair.open.from)
+            htmlPair(state, items, pair, selection)
+          }
+          // A tag with no pair stays in the text: it is code, in the size of inline code.
+          if (!paired) items.push(sourceMark(node.from, node.to))
+          return false
+        }
+
+        if (name === 'InlineMath') {
+          // The two dollars and the formula stay in the text; a selection that touches them shows it.
+          if (mathEnabled(state) && !touched(selection, node.from, node.to))
+            items.push({
+              type: 'math',
+              from: node.from,
+              to: node.to,
+              tex: doc.sliceString(node.from + 1, node.to - 1),
+            })
           return false
         }
 

@@ -19,13 +19,16 @@ import { createMockHost, type MockHost } from '@/platform/mock'
 import { runCommand } from '@/workbench/commands'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import PaneView from '@/workbench/PaneView.vue'
-import { isRaw, resetRawModes } from '@/workbench/rawMode'
-import { panesOf } from '@/workbench/splitTree'
+import { isReading } from '@/editor/readingView'
+import { openOtherView, partnerOf } from '@/workbench/tabLinks'
+import { isRawTab, showTabView, toggleReading } from '@/workbench/viewMode'
+import { allTabs, panesOf } from '@/workbench/splitTree'
 import {
   closeTabById,
   isTabRendered,
   resetWorkbench,
   selectTab,
+  tabView,
   workbenchLayout,
 } from '@/workbench/store'
 
@@ -118,7 +121,6 @@ beforeEach(() => {
   }
   resetWorkbench()
   resetDocuments()
-  resetRawModes()
   resetSession()
   removeCommands = registerDefaultCommands()
   partial = 0
@@ -145,7 +147,6 @@ afterEach(() => {
   app = undefined
   removeCommands()
   vi.restoreAllMocks()
-  resetRawModes()
   resetWorkbench()
   resetDocuments()
   setHost(undefined)
@@ -271,7 +272,7 @@ describe('ISC-878: the command during a render', () => {
 })
 
 describe('ISC-879: the command changes that tab only', () => {
-  it('leaves the pane mode, the other tabs and another tab of the same file alone', async () => {
+  it('leaves its own view, the other tabs and another tab of the same file alone', async () => {
     const large = await openLarge()
     const small = await openPath('/n/small.md')
     selectTab(large)
@@ -279,13 +280,13 @@ describe('ISC-879: the command changes that tab only', () => {
     await until(() => plain(viewOf(1)))
     await toggle()
     await until(() => rendered(viewOf(1)))
-    for (const pane of panesOf(workbenchLayout.value)) expect(isRaw(pane.id)).toBe(false)
+    for (const tab of allTabs(workbenchLayout.value)) expect(isRawTab(tab)).toBe(false)
     expect(plain(viewOf(0))).toBe(true)
     expect(previewShown(followerOfTab(small)?.state ?? viewOf(0).state)).toBe(true)
   })
 })
 
-describe('ISC-880: a pane in raw mode', () => {
+describe('ISC-880: a tab in source view', () => {
   it('shows a rendered tab above the limit in live preview, and stays raw for the rest', async () => {
     const large = await openLarge()
     const small = await openPath('/n/small.md')
@@ -299,7 +300,68 @@ describe('ISC-880: a pane in raw mode', () => {
     selectTab(small)
     await until(() => viewOf().state.doc.length === SMALL.length)
     expect(previewShown(viewOf().state)).toBe(false)
-    expect(isRaw(workbenchLayout.value.activePane)).toBe(true)
+    expect(isRawTab(small)).toBe(true)
+    expect(isRawTab(large)).toBe(false)
+  })
+})
+
+describe('ISC-1116: reading view of a tab above the limit', () => {
+  it('parses the whole text, then draws it in reading view; Toggle Raw Markdown then draws source, and live', async () => {
+    const tab = await openLarge()
+    showTabView(tab, 'reading')
+    expect(isTabRendered(tab)).toBe(true)
+    await until(() => rendered(viewOf()) && isReading(viewOf().state))
+    expect(partial).toBe(0)
+    expect(viewOf().state.readOnly).toBe(true)
+
+    await toggle()
+    await until(() => plain(viewOf()))
+    expect(tabView(tab)).toBe('live')
+    expect(isReading(viewOf().state)).toBe(false)
+    await toggle()
+    await until(() => rendered(viewOf()))
+    expect(isReading(viewOf().state)).toBe(false)
+    expect(partial).toBe(0)
+  })
+})
+
+describe('ISC-1119: the view button on a tab above the limit', () => {
+  it('goes back to the plain source the tab was, as the toggle does', async () => {
+    const tab = await openLarge()
+    expect(toggleReading(tab)).toBe('reading')
+    await until(() => rendered(viewOf()) && isReading(viewOf().state))
+
+    expect(toggleReading(tab)).toBe('live')
+    expect(isTabRendered(tab)).toBe(false)
+    await until(() => plain(viewOf()))
+    expect(isReading(viewOf().state)).toBe(false)
+  })
+
+  it('goes back to the rendered tab it was, when it was rendered before', async () => {
+    const tab = await openLarge()
+    await toggle()
+    await until(() => rendered(viewOf()))
+    expect(toggleReading(tab)).toBe('reading')
+    await until(() => isReading(viewOf().state))
+    expect(toggleReading(tab)).toBe('live')
+    expect(isTabRendered(tab)).toBe(true)
+    await until(() => rendered(viewOf()) && !isReading(viewOf().state))
+    expect(partial).toBe(0)
+  })
+})
+
+describe('ISC-1122: Ctrl+click on the view button of a tab above the limit', () => {
+  it('renders the new tab behind the bar and shows it in reading; the first tab stays plain source', async () => {
+    const tab = await openLarge()
+    const opened = openOtherView(tab)
+    if (opened === undefined) throw new Error('nothing opened')
+    expect(partnerOf(tab)).toBe(opened)
+    expect(tabView(opened)).toBe('reading')
+    expect(isTabRendered(opened)).toBe(true)
+    await until(() => rendered(viewOf(1)) && isReading(viewOf(1).state))
+    expect(partial).toBe(0)
+    expect(isTabRendered(tab)).toBe(false)
+    expect(plain(viewOf(0))).toBe(true)
   })
 })
 
@@ -359,7 +421,6 @@ async function restart(): Promise<void> {
   resetSession()
   resetWorkbench()
   resetDocuments()
-  resetRawModes()
   await restoreSession()
   mountPanes()
 }
@@ -399,6 +460,34 @@ describe('ISC-884: a restart with a rendered tab above the limit', () => {
     host.files.write('/n/large.md', SMALL)
     await restart()
     expect(isTabRendered(tab)).toBe(false)
+  })
+})
+
+describe('ISC-1133, ISC-1134: reading view of a tab above the limit, and a restart', () => {
+  it('comes back in reading view, rendered to the end, and its link comes back too', async () => {
+    const tab = await openLarge()
+    const opened = openOtherView(tab)
+    if (opened === undefined) throw new Error('nothing opened')
+    await until(() => rendered(viewOf(1)) && isReading(viewOf(1).state))
+    await flushSession()
+    await restart()
+    expect(tabView(opened)).toBe('reading')
+    expect(isTabRendered(opened)).toBe(true)
+    expect(partnerOf(tab)).toBe(opened)
+    await until(() => rendered(viewOf(1)) && isReading(viewOf(1).state))
+    expect(partial).toBe(0)
+  })
+
+  it('writes no reading view while the render is still being parsed, so the tab comes back as it was', async () => {
+    const tab = await openLarge({ '/n/large.md': HUGE })
+    showTabView(tab, 'reading')
+    await until(() => followerOfTab(tab)?.state.facet(language) != null)
+    await flushSession()
+    const saved = onDisk().tabs.find((entry) => entry.id === tab) as { view?: unknown } | undefined
+    expect(saved?.view).toBeUndefined()
+    await restart()
+    expect(tabView(tab)).toBe('live')
+    await until(() => plain(viewOf()))
   })
 })
 

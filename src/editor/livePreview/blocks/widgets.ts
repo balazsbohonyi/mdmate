@@ -8,8 +8,44 @@ import {
 } from './image'
 import { cancelDrag, createHandle } from './imageHandle'
 import { selectImage } from './imageSelect'
+import { createMath } from '../mathWidget'
 import { createSwatch, hexColor } from '../swatch'
-import type { BlockItem, ImageItem, Inline, TableItem, TableModel } from './scan'
+import type {
+  BlockItem,
+  ImageItem,
+  Inline,
+  ItemMarker,
+  MathBlockItem,
+  TableItem,
+  TableModel,
+} from './scan'
+
+/**
+ * Fills `gap`, the invisible stand-in for the blanks typed before a block in a list item. Where the
+ * item's marker is known, the stand-in is the marker itself (in the weight the page draws it in, and
+ * a bullet as the en dash it is drawn as) and the spaces after it, so the block starts where the
+ * item's text does in any font: blanks are narrower than a marker in a proportional one.
+ */
+export function fillIndent(
+  gap: HTMLElement,
+  shift: string,
+  typed: string,
+  marker: ItemMarker | null,
+): void {
+  if (marker === null) {
+    gap.textContent = shift + typed
+    return
+  }
+  const stand = document.createElement('span')
+  stand.className = 'cm-md-indent-marker'
+  stand.textContent = /^[-*+]$/.test(marker.text) ? '\u2013' : marker.text
+  const reach = marker.column + marker.text.length + marker.after
+  gap.replaceChildren(
+    document.createTextNode(shift + typed.slice(0, marker.column)),
+    stand,
+    document.createTextNode(' '.repeat(marker.after) + typed.slice(reach)),
+  )
+}
 
 /** Common ground of the block widgets: what kind of block this is, for the field and the tests. */
 export abstract class BlockWidget extends WidgetType {
@@ -49,10 +85,19 @@ export const HEADER_EXTRA = 2.5
 export const LIST_GAP_EXTRA = 17
 
 /** Builds `runs` into `parent` as DOM nodes: text nodes and elements only, never markup strings. */
-function appendRuns(parent: HTMLElement, runs: readonly Inline[]): void {
+function appendRuns(parent: HTMLElement, runs: readonly Inline[], view: EditorView): void {
   for (const run of runs) {
     if (run.type === 'text') {
       parent.append(document.createTextNode(run.text))
+    } else if (run.type === 'math') {
+      // The table takes the press: a cell is one place to put the caret.
+      parent.append(
+        createMath(
+          view,
+          { tex: run.tex, display: false, source: '$' + run.tex + '$', inside: null },
+          () => parent,
+        ),
+      )
     } else if (run.type === 'code') {
       // A hex colour gets the same square as in body text, before the code (swatch.ts).
       const color = hexColor(run.text)
@@ -71,7 +116,7 @@ function appendRuns(parent: HTMLElement, runs: readonly Inline[]): void {
               : 'span',
       )
       if (run.type === 'link') element.className = 'cm-md-link'
-      appendRuns(element, run.children)
+      appendRuns(element, run.children, view)
       parent.append(element)
     }
   }
@@ -91,6 +136,8 @@ export class TableWidget extends BlockWidget {
    * the second copy of the item's indentation (listLayout.ts), then what is typed before the table.
    */
   readonly indent: string
+  /** What the gap is drawn from (`fillIndent`): the second copy of the indentation, what is typed, the marker. */
+  readonly #gap: { shift: string; typed: string; marker: ItemMarker | null }
   /** True when a list ends with this table and other content follows directly. */
   readonly listEnd: boolean
 
@@ -99,6 +146,7 @@ export class TableWidget extends BlockWidget {
     this.model = item.model
     this.source = item.source
     this.indent = item.shift + item.indent
+    this.#gap = { shift: item.shift, typed: item.indent, marker: item.marker }
     this.listEnd = item.listEnd
   }
 
@@ -108,6 +156,7 @@ export class TableWidget extends BlockWidget {
       other instanceof TableWidget &&
       other.source === this.source &&
       other.indent === this.indent &&
+      JSON.stringify(other.#gap.marker) === JSON.stringify(this.#gap.marker) &&
       other.listEnd === this.listEnd
     )
   }
@@ -130,7 +179,7 @@ export class TableWidget extends BlockWidget {
         const align = this.model.align[column]
         if (align) element.style.textAlign = align
         element.dataset.offset = String(cell.offset)
-        appendRuns(element, cell.runs)
+        appendRuns(element, cell.runs, view)
         tr.append(element)
       })
       return tr
@@ -151,7 +200,7 @@ export class TableWidget extends BlockWidget {
       shell.className = 'cm-md-table-indented'
       const gap = document.createElement('span')
       gap.className = 'cm-md-table-indent'
-      gap.textContent = this.indent
+      fillIndent(gap, this.#gap.shift, this.#gap.typed, this.#gap.marker)
       shell.append(gap, wrap)
     }
     // On what the editor holds: the table's own room below gives way to one line of body text.
@@ -229,6 +278,71 @@ export class TableWidget extends BlockWidget {
     wrapOf.delete(dom)
     filling.get(wrap)?.()
     filling.delete(wrap)
+  }
+}
+
+/** The height of a display formula with the room around it, in px, before it is drawn. */
+const MATH_HEIGHT = 56
+/** The height a further line of TeX adds to that guess, in px. */
+const MATH_LINE = 28
+
+/**
+ * A display formula: a centred block that gives way to its source when a selection touches it. In
+ * a list item it is drawn after the item's own indentation, as a table is, and in a block quote
+ * with the quote's bar and colour, since the lines that held them are replaced.
+ */
+export class MathBlockWidget extends BlockWidget {
+  readonly kind = 'math'
+  readonly item: MathBlockItem
+
+  constructor(item: MathBlockItem) {
+    super()
+    this.item = item
+  }
+
+  override eq(other: WidgetType): boolean {
+    return (
+      other instanceof MathBlockWidget &&
+      other.item.source === this.item.source &&
+      other.item.indent === this.item.indent &&
+      other.item.shift === this.item.shift &&
+      JSON.stringify(other.item.marker) === JSON.stringify(this.item.marker) &&
+      other.item.quotes === this.item.quotes &&
+      other.item.listEnd === this.item.listEnd
+    )
+  }
+
+  override get estimatedHeight(): number {
+    const lines = this.item.tex.split('\n').length
+    return MATH_HEIGHT + (lines - 1) * MATH_LINE + (this.item.listEnd ? LIST_GAP_EXTRA : 0)
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const shell = document.createElement('div')
+    shell.className = 'cm-md-math-block'
+    if (this.item.quotes > 0) shell.classList.add('cm-md-math-quoted')
+    if (this.item.listEnd) shell.classList.add('cm-md-list-end')
+    const indent = this.item.shift + this.item.indent
+    if (indent !== '') {
+      // The invisible stand-in for the typed whitespace, so the formula lines up under the item's text.
+      const gap = document.createElement('span')
+      gap.className = 'cm-md-table-indent'
+      fillIndent(gap, this.item.shift, this.item.indent, this.item.marker)
+      shell.append(gap)
+    }
+    shell.append(
+      createMath(
+        view,
+        {
+          tex: this.item.tex,
+          display: true,
+          source: this.item.source,
+          inside: this.item.inside,
+        },
+        () => shell,
+      ),
+    )
+    return shell
   }
 }
 
@@ -341,7 +455,7 @@ function firstVisibleLine(view: EditorView): { line: HTMLElement; top: number } 
  * Several images can load in one frame, and the first one to grow can push lines into view that
  * were hidden, so the line is picked here, before any of them has changed.
  */
-function lineItWouldMove(view: EditorView, element: HTMLElement): HTMLElement | undefined {
+export function lineItWouldMove(view: EditorView, element: HTMLElement): HTMLElement | undefined {
   const box = element.getBoundingClientRect()
   if (box.bottom <= view.scrollDOM.getBoundingClientRect().top + ANCHOR_PROBE_PX) return undefined
   const first = firstVisibleLine(view)
@@ -352,7 +466,7 @@ function lineItWouldMove(view: EditorView, element: HTMLElement): HTMLElement | 
  * Runs `change`, then scrolls so `line` is exactly where it was just before. The position is read
  * now, not earlier, so it leaves out whatever other images already did in this same cycle.
  */
-function keepLine(view: EditorView, line: HTMLElement, change: () => void): void {
+export function keepLine(view: EditorView, line: HTMLElement, change: () => void): void {
   const top = line.getBoundingClientRect().top
   change()
   if (!line.isConnected) return

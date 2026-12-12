@@ -108,6 +108,17 @@ function indexingMetrics(run: RunData): Record<string, number> {
   }
 }
 
+/** The typing numbers, then what shows the math and the diagrams were on the page while the keys landed. */
+function mathTypingMetrics(run: RunData): Record<string, number> {
+  const { report } = run
+  return {
+    ...typingMetrics(run),
+    'inline formulas drawn in view': v(report, 'formulasDrawn'),
+    'display blocks drawn in view': v(report, 'displayBlocksDrawn'),
+    'diagrams drawn in view': v(report, 'diagramsDrawn'),
+  }
+}
+
 /** The typing numbers, then what shows a folder search was running and drawing while the keys landed. */
 function searchMetrics(run: RunData): Record<string, number> {
   const { report } = run
@@ -148,6 +159,20 @@ function outlineMetrics(run: RunData): Record<string, number> {
     'session journal writes during the keys': v(report, 'journalWritesDuringKeys'),
     'outline scans finished during the keys': v(report, 'outlineScansDuringKeys'),
     'most heading rows drawn at once': v(report, 'headingRowsDrawnMax'),
+  }
+}
+
+/** The typing numbers, then what shows the partner was there and received the keys. */
+function pairMetrics(run: RunData): Record<string, number> {
+  const { report } = run
+  return {
+    ...typingMetrics(run),
+    'linked partner present (1 = yes)': v(report, 'linked'),
+    'keys that reached the document': v(report, 'keysTyped'),
+    'characters in the partner afterwards': v(report, 'partnerChars'),
+    'scrolls of the editing page heard by the link': v(report, 'scrollsHeard'),
+    'of them left alone, the top line being the same': v(report, 'scrollsSkipped'),
+    'moves made of the partner': v(report, 'movesMade'),
   }
 }
 
@@ -476,6 +501,21 @@ const SPECS: Record<string, Spec> = {
     trusted: true,
     metrics: typingMetrics,
   },
+  'typing-linked-pair': {
+    claim: 'ISC-1135',
+    page: 'typing-linked-pair',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    metrics: pairMetrics,
+  },
+  'typing-linked-pair-trusted': {
+    claim: 'ISC-1135',
+    page: 'typing-linked-pair-trusted',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    trusted: true,
+    metrics: pairMetrics,
+  },
   'typing-outline-open': {
     claim: 'ISC-144',
     page: 'typing-outline-open',
@@ -490,6 +530,47 @@ const SPECS: Record<string, Spec> = {
     targetMs: 16,
     trusted: true,
     metrics: outlineMetrics,
+  },
+  'typing-math-mermaid': {
+    claim: 'ISC-1008',
+    page: 'typing-math-mermaid',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    metrics: mathTypingMetrics,
+  },
+  'typing-math-mermaid-trusted': {
+    claim: 'ISC-1008',
+    page: 'typing-math-mermaid-trusted',
+    headlineName: 'work per key, p95',
+    targetMs: 16,
+    trusted: true,
+    metrics: mathTypingMetrics,
+  },
+  'scroll-stability-math-mermaid': {
+    claim: 'ISC-1009',
+    page: 'scroll-stability-math-mermaid',
+    headlineName: '',
+    targetMs: 0,
+    check: true,
+    timeoutMs: 10 * 60_000,
+    metrics: () => ({}),
+  },
+  'first-diagram': {
+    claim: 'ISC-1010',
+    page: 'first-diagram',
+    headlineName: 'first diagram, engines loaded',
+    targetMs: 150,
+    metrics({ report }) {
+      const t = (name: string) => v(report, name)
+      return {
+        'first diagram, engines loaded': t('firstDrawMs'),
+        'engines load (Pele and DOMPurify)': t('enginesMs'),
+        'cold: load plus first diagram': t('coldMs'),
+        'first diagram to frame': t('firstDrawToFrameMs'),
+        'the same diagram again': t('warmDrawMs'),
+        'slowest first draw of the other types': t('slowestTypeMs'),
+      }
+    },
   },
   'typing-1mb-trusted': {
     claim: 'ISC-7',
@@ -1078,7 +1159,11 @@ async function main(): Promise<void> {
   const { chosen, runs, warmups, skipBuild, freshProfile, corrupt, withSession, params } =
     parseArgs(process.argv.slice(2))
 
-  if (!existsSync(join(ROOT, 'tests', 'fixtures', 'generated', 'realistic-1mb.md'))) {
+  const generated = join(ROOT, 'tests', 'fixtures', 'generated')
+  if (
+    !existsSync(join(generated, 'realistic-1mb.md')) ||
+    !existsSync(join(generated, 'math-mermaid-perf.md'))
+  ) {
     console.log('perf: generating fixtures...')
     spawnSync(process.execPath, [join(ROOT, 'scripts', 'fixtures.mjs')], { stdio: 'inherit' })
   }

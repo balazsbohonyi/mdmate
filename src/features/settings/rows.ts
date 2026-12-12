@@ -266,6 +266,67 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     control: { kind: 'extensions' },
   },
   {
+    key: 'editor.math',
+    category: 'editor',
+    group: 'Math, Mermaid & HTML',
+    label: 'Math',
+    description:
+      'Draw $…$ and $$…$$ as formulas while the caret is elsewhere. The source comes back when the caret touches it.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.mermaid',
+    category: 'editor',
+    group: 'Math, Mermaid & HTML',
+    label: 'Mermaid diagrams',
+    description:
+      'Draw a ```mermaid code block as a diagram while the caret is elsewhere. The source comes back when the caret touches it.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.mermaidLivePreview',
+    category: 'editor',
+    group: 'Math, Mermaid & HTML',
+    label: 'Mermaid live preview',
+    description:
+      'Open the diagram in a floating panel when the caret enters the source of a ```mermaid code block, follow the caret from diagram to diagram, and redraw as you type. Shows the Preview button on the source. Closing the panel does not turn this off, and the Expand button of a drawn diagram opens the panel whatever this is.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.centerDiagrams',
+    category: 'editor',
+    group: 'Math, Mermaid & HTML',
+    label: 'Center diagrams',
+    description:
+      'Draw a Mermaid diagram in the middle of the text column, as a formula is, instead of at its left edge.',
+    control: { kind: 'switch' },
+  },
+  {
+    key: 'editor.diagramFont',
+    category: 'editor',
+    group: 'Math, Mermaid & HTML',
+    label: 'Diagram font',
+    description:
+      'The font a drawn diagram’s text is set in: the code font, the body font, or the system monospace (what the System font preset sets its body in).',
+    control: {
+      kind: 'choice',
+      options: [
+        { value: 'code', label: 'Code font' },
+        { value: 'body', label: 'Body font' },
+        { value: 'system', label: 'System' },
+      ],
+    },
+  },
+  {
+    key: 'editor.html',
+    category: 'editor',
+    group: 'Math, Mermaid & HTML',
+    label: 'HTML',
+    description:
+      'Draw HTML in a document while the caret is elsewhere: <mark>, <kbd>, <sub>, <sup>, <br> and the like in a line, and blocks such as <div align="center"> with a picture or a heading. What GitHub does not show is not shown either (no style, class or script). Off, this HTML is plain source; a single <img> tag is drawn either way. The source comes back when the caret touches it.',
+    control: { kind: 'switch' },
+  },
+  {
     key: 'recent.files',
     category: 'files',
     label: 'Recent files',
@@ -337,7 +398,7 @@ export const SETTING_ROWS: readonly SettingRowSpec[] = [
     category: 'advanced',
     label: 'Developer tools',
     description:
-      'Allow the web inspector: F12 opens and closes it, and turning this off closes it. Off by default.',
+      'Allow the web inspector. Toggle Developer Tools (F12) turns this on and opens it, or closes it and turns this off; turning this off from here closes it too. Off by default.',
     control: { kind: 'switch' },
   },
 ]

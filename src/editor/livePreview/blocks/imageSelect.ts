@@ -1,6 +1,7 @@
 /**
- * Selecting an image (P9-T4). A click on a drawn image does not move the caret: it sets a flag that
- * says which image is selected. A selected image stays drawn (with an outline and, once loaded, a
+ * Selecting an image (P9-T4), and a diagram, which uses the same model (P9.2-T6). A click on a drawn
+ * image does not move the caret: it sets a flag that says which image is selected. A selected image
+ * stays drawn (with an outline and, once loaded, a
  * resize handle) even though a block is normally drawn only while no selection touches it, and
  * the keys act on it:
  *
@@ -17,6 +18,7 @@ import { isolateHistory } from '@codemirror/commands'
 import { syntaxTree } from '@codemirror/language'
 import { Prec, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
+import { isReading } from '../../readingView'
 import { resizeEdits, type ResizeTarget, type TextEdit } from './imageEdit'
 
 /** The source range of the selected image. */
@@ -31,6 +33,8 @@ export const selectImage = StateEffect.define<SelectedImage | null>()
 export const selectedImage = StateField.define<SelectedImage | null>({
   create: () => null,
   update(value, tr) {
+    // Reading view has no selected image: nothing there can be resized or deleted.
+    if (isReading(tr.state)) return null
     for (const effect of tr.effects) if (effect.is(selectImage)) return effect.value
     if (value === null) return null
     if (tr.docChanged) return null
@@ -69,7 +73,7 @@ function onSelected(act: (view: EditorView, image: SelectedImage) => void) {
 }
 
 /** Puts the caret at `pos`, which touches the image and so shows its source. */
-function reveal(view: EditorView, pos: number): void {
+export function reveal(view: EditorView, pos: number): void {
   view.dispatch({ selection: { anchor: pos }, effects: selectImage.of(null), scrollIntoView: true })
 }
 

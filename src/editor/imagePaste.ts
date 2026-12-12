@@ -18,6 +18,8 @@ export interface ImageSink {
   save(bytes: ArrayBuffer): Promise<string>
   /** Handles a dropped file (a path a native drop delivered) and resolves to the path to write. */
   drop(path: string): Promise<string>
+  /** The same for a file dragged from the sidebar. Without it such a file is not linked. */
+  link?(path: string): Promise<string>
   /** Tells the user about something that did not work (`error`) or was refused (`warning`). */
   notify(message: string, level: NoticeLevel): void
 }
@@ -144,17 +146,20 @@ export function dropPosition(view: EditorView, point: { x: number; y: number }):
 /**
  * Handles pictures dropped at `at` (a position in the text): each path goes to the sink, which
  * links the file where it lies or copies it in, and one link per picture goes in at the drop point
- * as a single edit. Failures and refusals go to the sink's notice. Returns false when the view
+ * as a single edit. `from` says where the files came from: a native drop, or the sidebar. Failures and refusals go to the sink's notice. Returns false when the view
  * takes no images, so the caller can do what it always did with the drop.
  */
 export async function insertDropped(
   view: EditorView,
   paths: readonly string[],
   at: number,
+  from: 'drop' | 'sidebar' = 'drop',
 ): Promise<boolean> {
   const sink = view.state.facet(imageSink)
   // A view that cannot be edited takes no link; the caller opens the picture in a tab instead.
   if (sink === null || view.state.readOnly) return false
+  const take = from === 'drop' ? sink.drop.bind(sink) : sink.link?.bind(sink)
+  if (take === undefined) return false
   const refusal = sink.refusal()
   if (refusal !== null) {
     sink.notify(refusal, 'warning')
@@ -163,7 +168,7 @@ export async function insertDropped(
   const links: string[] = []
   for (const path of paths) {
     try {
-      links.push(await sink.drop(path))
+      links.push(await take(path))
     } catch (error) {
       // Every file that fails gets a message of its own, starting with its name.
       const level = levelOf(error)

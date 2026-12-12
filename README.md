@@ -18,6 +18,7 @@ I'm building it first for myself, as the Markdown tool I'd open every day. If it
 - Writing without switching between a source pane and a preview pane.
 - Working with many files at once: tabs, splits, the same file in two panes.
 - Renaming and moving files without breaking the links between them.
+- Math (`$…$`, `$$…$$`, KaTeX) and Mermaid diagrams drawn in place, with a floating preview while you edit a diagram. Both load only when a note has one, and both can be switched off.
 
 ## Principles
 
@@ -44,7 +45,7 @@ Windows 11 comes first. The code is kept portable, but macOS and Linux builds ar
 
 ## Scope
 
-mdmate stays small on purpose. It has no math or diagram rendering, wiki links, multi-cursor, spellcheck, plugins, sync, export, accounts or telemetry. Those are different products.
+mdmate stays small on purpose. It has no wiki links, multi-cursor, spellcheck, plugins, sync, export, accounts or telemetry. Those are different products.
 
 ## Documentation
 

@@ -34,9 +34,9 @@ To keep suggestions strictly aligned with `mdmate`'s philosophy, the ideas below
 
 ### 2. Navigation & Keyboard Flow
 
-#### 2.1 `Go to Heading...` in Quick Open (`Ctrl+P` then `@`, or `Ctrl+R`) *(Sublime Text / Zed)*
+#### 2.1 `Go to Heading...` in Quick Open (`Ctrl+P` then `@`; `Ctrl+R` is taken by Toggle Reading View since P9.2-T39) *(Sublime Text / Zed)*
 * **Problem:** Phase 7 (`P7-T3`) adds a persistent Outline sidebar panel backed by a Rust heading scanner. However, Sublime Text users rely heavily on `Ctrl+R` (or `@` in `Ctrl+P`) to fuzzy-jump to a heading in the current file without keeping a sidebar open.
-* **Suggestion:** Add a `headings` mode to `PaletteHost.vue` (`src/features/palette/`) triggered by `Ctrl+R` (or typing `@` at the start of `Ctrl+P`), scored by `src/lib/fuzzy.ts` and jumping via `Follower.reveal`.
+* **Suggestion:** Add a `headings` mode to `PaletteHost.vue` (`src/features/palette/`) triggered by typing `@` at the start of `Ctrl+P`, scored by `src/lib/fuzzy.ts` and jumping via `Follower.reveal`.
 * **Why it fits:** Near-zero new code—it combines the lazy palette from `P6-T7` with the Rust heading scanner from `P7-T3`.
 
 #### 2.2 Standard Markdown Link & Anchor Autocomplete (`[text](` and `#`) *(Obsidian / Marksman LSP)*
@@ -96,7 +96,7 @@ To keep suggestions strictly aligned with `mdmate`'s philosophy, the ideas below
 | **Status Bar Metadata** (`Ln/Col`, Words, EOL, Encoding) | Usability & Trust | `src/shell/StatusBar.vue`, `src/documents/meta.ts` | Low |
 | **Fenced Code "Copy" Button** | Reading / DX | `src/editor/livePreview/box.ts`, `src/editor/livePreview/scan.ts` | Low |
 | **Toggle Task Shortcut** (`Mod+L` / `Mod+Enter`) | Editing Speed | `src/editor/format.ts`, `src/workbench/defaultCommands.ts` | Low |
-| **`Go to Heading` in Palette** (`Ctrl+R` / `@`) | Navigation Speed | `src/features/palette/PaletteHost.vue` + Phase 7 outline scan | Low |
+| **`Go to Heading` in Palette** (`@` in `Ctrl+P`) | Navigation Speed | `src/features/palette/PaletteHost.vue` + Phase 7 outline scan | Low |
 | **GitHub Callouts** (`> [!NOTE]`) | Reading Polish | `src/editor/livePreview/scan.ts`, theme tokens | Low–Med |
 | **Table `Tab` / `Shift+Tab` Cell Jump** | Editing Ergonomics | `src/editor/` keymap (when inside `Table` node) | Low–Med |
 | **Editor Right-Click Context Menu** | Usability (`ISC-251` follow-up) | `src/workbench/` / shadcn `ContextMenu` | Med |
@@ -249,4 +249,12 @@ Filtered through an advisor review and checked against the code and against comp
 | D | **Move a section to another file with every inbound `#anchor` and link rewritten.** | An extension of idea 10. I did not search for competitors. |
 | E | **Quick Open ranks by link proximity**, so files the current doc links to or from come first. | Cheap with the scanner. I did not search for competitors. |
 | F | **Orphan report:** files nobody links to. | One line on top of the scanner. I did not search for competitors. |
+
+## Part 4: Left out of Phase 9.2 (Mermaid and math)
+
+Ideas raised while planning Phase 9.2 on 2026-12-02 and kept out of it (see `ai-docs/phases/phase-09.2/decisions.md`).
+
+- **The diagram preview in its own OS window.** The panel could then sit on a second monitor. It needs a second web view, a capability file, IPC for the source and the theme, and care that it never takes focus from the editor; Out of Scope in `ISA.md` also keeps one window.
+- **Math inside diagram labels.** Pele accepts a math resolver for labels. KaTeX gives HTML or MathML, not SVG, and MathML would need DOMPurify's MathML profile (unverified).
+- **Chemistry with mhchem (`\ce{…}`).** A KaTeX extension, loaded only when a formula uses it.
 

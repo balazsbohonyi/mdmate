@@ -10,6 +10,7 @@ import {
 } from '@/lib/fontPresets'
 import type { Settings } from '@/lib/settings'
 import { settings } from '@/lib/settings'
+import { redrawDiagrams } from './mermaid'
 
 export { cssFamilyList }
 
@@ -64,6 +65,17 @@ export const FONT_VARIABLES = {
    * reads the same root properties and the views are asked to measure again together.
    */
   tableStripe: '--doc-table-stripe',
+  /**
+   * Where a drawn diagram sits in its row: `center` when `editor.centerDiagrams` is on, else `flex-start`.
+   * Changing it draws the diagrams again, like a change of font, so each one fits its box to the new place.
+   */
+  diagramAlign: '--doc-diagram-align',
+  /**
+   * The font stack a drawn diagram's text is set in (`editor.diagramFont`): the code stack, the body
+   * stack, or the System preset's body stack. Changing it draws the diagrams again, since Pele measures
+   * its labels with the font.
+   */
+  diagramFont: '--doc-diagram-font',
   headingScale: (level: number): string => `--doc-heading-${String(level)}`,
 } as const
 
@@ -107,6 +119,13 @@ export function documentFontVariables(
     [FONT_VARIABLES.lineHeight]: String(effective.lineHeight),
     [FONT_VARIABLES.codeLineHeight]: String(effective.codeLineHeight),
     [FONT_VARIABLES.tableStripe]: editor.stripedTables ? 'var(--table-stripe)' : 'transparent',
+    [FONT_VARIABLES.diagramAlign]: editor.centerDiagrams ? 'center' : 'flex-start',
+    [FONT_VARIABLES.diagramFont]:
+      editor.diagramFont === 'body'
+        ? familyStack('body', fonts.body, preset)
+        : editor.diagramFont === 'system'
+          ? FONT_PRESETS.system.body.stack
+          : familyStack('code', fonts.code, preset),
   }
   effective.headingScale.forEach((multiplier, index) => {
     variables[FONT_VARIABLES.headingScale(index + 1)] = String(multiplier)
@@ -146,6 +165,12 @@ export const documentFonts = [tracker]
 /** Asks every open view to measure its text again: a new font changes every width and height. */
 export function refreshDocumentFonts(): void {
   for (const view of views) view.requestMeasure()
+  // Diagrams measured their labels with the old fonts. They are drawn again once the new ones are in:
+  // the page asks for a font when text first uses it, in the frame after the properties changed.
+  const fonts =
+    typeof document === 'undefined' ? undefined : (document as { fonts?: FontFaceSet }).fonts
+  if (fonts === undefined) redrawDiagrams()
+  else requestAnimationFrame(() => void fonts.ready.then(redrawDiagrams, redrawDiagrams))
 }
 
 /** What was last set, so a change of another setting does not make every view measure again. */

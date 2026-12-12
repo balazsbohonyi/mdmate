@@ -4,7 +4,9 @@
 import { EditorView } from '@codemirror/view'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { followerOfTab, openInActivePane, resetDocuments } from '@/documents/store'
+import type { Extension } from '@codemirror/state'
 import { createState, createView } from '@/editor/create'
+import { readingEffect, readingSlot } from '@/editor/readingView'
 import { findEffect, findNext, EMPTY_FIND } from '@/editor/find'
 import { jumpSpec } from '@/editor/goToLine'
 import { headingSource, refreshStickyHeadings, ROW_FALLBACK } from '@/editor/stickyHeadings'
@@ -72,10 +74,13 @@ const source = (view: () => EditorView) =>
     async () => (await host.outlineScan({ id: 1, text: view().state.doc.toString() })).headings,
   )
 
-async function mount(text = DOC, preview = true): Promise<EditorView> {
+async function mount(text = DOC, preview = true, extra: Extension = []): Promise<EditorView> {
   const parent = document.createElement('div')
   document.body.append(parent)
-  const view: EditorView = createView(parent, createState(text, [source(() => view)], { preview }))
+  const view: EditorView = createView(
+    parent,
+    createState(text, [source(() => view), extra], { preview }),
+  )
   views.push(view)
   place(view)
   await flush()
@@ -231,7 +236,8 @@ describe('a click on a row (ISC-764)', () => {
       )[index]!
       row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
       expect(view.state.selection.main.head, heading).toBe(lineStart(view, heading))
-      expect(margin(view), heading).toBe(index * ROW)
+      // As many rows as there are headings over it, and at least two while there is any (T37).
+      expect(margin(view), heading).toBe(index === 0 ? 0 : Math.max(index, 2) * ROW)
     }
   })
 })
@@ -261,6 +267,84 @@ describe('the caret and jumps stay below the stack (ISC-765)', () => {
     })
     findNext(view)
     expect(margin(view)).toBe(2 * ROW)
+  })
+})
+
+/** The body of the style rules CodeMirror injected for a selector, with the spacing taken out. */
+function cssBody(selector: string): string {
+  const text: string[] = []
+  for (const style of document.querySelectorAll('style')) text.push(style.textContent ?? '')
+  for (const sheet of document.adoptedStyleSheets)
+    for (const rule of sheet.cssRules) text.push(rule.cssText)
+  const found: string[] = []
+  for (const match of text.join('\n').matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if ((match[1] ?? '').replace(/\s+/g, ' ').trim().endsWith(selector))
+      found.push((match[2] ?? '').replace(/\s+/g, ''))
+  }
+  return found.join(';')
+}
+
+const stackOf = (view: EditorView): HTMLElement => {
+  const found = view.dom.querySelector<HTMLElement>('.cm-md-sticky')
+  if (found === null) throw new Error('no stack')
+  return found
+}
+
+describe('the rows have the heading color (P9.2-T37, ISC-1146)', () => {
+  it('take the color a heading has in the document, so one setting colors both', async () => {
+    await mount()
+    const row = cssBody('.cm-md-sticky-row')
+    expect(row).toContain('color:var(--syntax-heading)')
+    expect(row).not.toContain('color:var(--foreground)')
+    expect(cssBody('.cm-md-h')).toContain('color:var(--syntax-heading)')
+  })
+})
+
+describe('the area is two rows tall from one heading (P9.2-T37, ISC-1147)', () => {
+  it('has no height of its own with no heading, and two rows with one or two headings', async () => {
+    const view = await mount()
+    expect(stackOf(view).style.minHeight).toBe('')
+    await under(view, 'body 12 of  One', 1)
+    expect(rows(view)).toEqual(['# One'])
+    expect(stackOf(view).style.minHeight).toBe(`${String(2 * ROW)}px`)
+    await under(view, 'body 12 of  Two', 2)
+    expect(rows(view)).toEqual(['# One', '## Two'])
+    expect(stackOf(view).style.minHeight).toBe(`${String(2 * ROW)}px`)
+    // Back above the first heading: no stack, no minimum.
+    await scrollTo(view, 0)
+    expect(rows(view)).toEqual([])
+    expect(stackOf(view).style.minHeight).toBe('')
+  })
+
+  it('counts the minimum in the room above the caret, so a jump lands under what is drawn', async () => {
+    const view = await mount()
+    view.dispatch({ selection: { anchor: lineStart(view, 'body 3 of  One') } })
+    // One heading stands over the line; the area is two rows tall.
+    expect(margin(view)).toBe(2 * ROW)
+    view.dispatch({ selection: { anchor: lineStart(view, 'body 3 of  Three') } })
+    expect(margin(view)).toBe(3 * ROW)
+    view.dispatch({ selection: { anchor: 0 } })
+    expect(margin(view)).toBe(0)
+  })
+})
+
+describe('reading view (ISC-1110)', () => {
+  const turn = (view: EditorView, on: boolean): void => {
+    const effect = readingEffect(view.state, on)
+    if (effect === null) throw new Error('no reading slot')
+    view.dispatch({ effects: effect })
+  }
+
+  it('draws no stack and keeps no room above the caret for one, and the other views draw it', async () => {
+    const view = await mount(DOC, true, readingSlot())
+    await under(view, 'body 12 of  Two', 2)
+    expect(rows(view)).toEqual(['# One', '## Two'])
+    turn(view, true)
+    await flush()
+    expect([rows(view), margin(view)]).toEqual([[], 0])
+    turn(view, false)
+    await flush()
+    expect(rows(view)).toEqual(['# One', '## Two'])
   })
 })
 

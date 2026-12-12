@@ -2,7 +2,7 @@ This file provides guidance to AI coding agents working in this repository.
 
 ## Project
 
-**Status: Phases 0 to 9, including 7.1 and 9.1 (polish), are done. Phase 10 (ship) is next. See `ai-docs/tasks.md` for what is done.**
+**Status: Phases 0 to 9, including 7.1, 9.1 (polish) and 9.2 (Mermaid, math, reading view and linked tabs), are done. Phase 10 (ship) is next. See `ai-docs/tasks.md` for what is done.**
 
 mdmate is a fast desktop Markdown editor with Obsidian-style inline editing and a SublimeText look and feel. It ships for Windows first, and is built so macOS and Linux need only new platform implementations.
 
@@ -27,6 +27,10 @@ Read the matching standard before writing or reviewing code:
 
 A task is complete when `pnpm check` and `pnpm check:rust` exit 0.
 
+## Shell & Scripting (Windows)
+- Never pass multi-line scripts (node, python, sed) inline through bash heredocs or PowerShell. Write them to a temp file first, then run the file. Bash halves backslashes and PowerShell strips quotes.
+- For commit messages, write the message to a file and use `git commit -F <file>`. Do not use inline `-m` with quotes or apostrophes.
+- Prefer the Edit tool over sed or python for source edits.
 ## Working on a task
 
 Tasks use `P{phase}-T{task}` IDs. Phases run in order.

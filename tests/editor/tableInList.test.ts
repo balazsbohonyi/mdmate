@@ -110,7 +110,9 @@ describe('the page (P9.1-T11)', () => {
     expect(shell).not.toBeNull()
     const [gap, wrap] = [...(shell?.children ?? [])]
     expect(gap?.className).toBe('cm-md-table-indent')
-    expect(gap?.textContent).toBe('  ')
+    // The marker and the space after it, as the item's own line draws them (a dash is an en dash).
+    expect(gap?.textContent).toBe('– ')
+    expect(gap?.querySelector('.cm-md-indent-marker')?.textContent).toBe('–')
     expect(wrap?.className).toBe('cm-md-table-wrap')
     expect(wrap?.querySelector('table.cm-md-table')).not.toBeNull()
     // None of the source shows.

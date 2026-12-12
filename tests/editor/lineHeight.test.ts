@@ -127,6 +127,7 @@ describe('ISC-626: the body, lists, quotes, tables and every heading take the bo
         '.cm-lineNumbersOn .cm-gutters',
         '.cm-lineNumbersOn.cm-source-mode .cm-gutters',
         '.cm-md-box-code',
+        '.cm-line.cm-md-html-source-line',
         '.cm-md-box-first[data-box-label]::after',
         '.cm-md-box-only[data-box-label]::after',
       ].sort(),
@@ -177,6 +178,7 @@ describe('ISC-627: code blocks and source mode take the code line height and not
     expect(readers).toEqual(
       [
         '.cm-lineNumbersOn.cm-source-mode .cm-gutters',
+        '.cm-line.cm-md-html-source-line',
         '.cm-md-box-code',
         '.cm-source-mode .cm-content',
       ].sort(),

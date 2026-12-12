@@ -19,6 +19,15 @@ export type LinksOnRename = 'ask' | 'update' | 'never'
 /** The values, for checking what comes from outside the page. */
 export const LINKS_ON_RENAME: readonly LinksOnRename[] = ['ask', 'update', 'never']
 
+/**
+ * The font a drawn diagram's text is set in (`editor.diagramFont`): the document's `code` font, its
+ * `body` font, or `system`, the plain monospace the System preset sets its body in.
+ */
+export type DiagramFont = 'code' | 'body' | 'system'
+
+/** The values, for checking what comes from outside the page. */
+export const DIAGRAM_FONTS: readonly DiagramFont[] = ['code', 'body', 'system']
+
 /** How the theme color editor writes and shows a color. */
 export type ColorFormat = 'hex' | 'oklch'
 
@@ -143,6 +152,18 @@ export interface Settings {
     lineNumbers: boolean
     /** Whether every second body row of a table is drawn in the stripe colour. */
     stripedTables: boolean
+    /** Whether `$…$` and `$$…$$` are drawn as formulas while no selection touches them. */
+    math: boolean
+    /** Whether a `mermaid` fence is drawn as a diagram while no selection touches it. */
+    mermaid: boolean
+    /** Whether the preview panel follows the caret into the source of a Mermaid diagram. */
+    mermaidLivePreview: boolean
+    /** Whether a drawn diagram is centered in the text column, as a formula is, rather than at its left edge. */
+    centerDiagrams: boolean
+    /** Whether HTML in a document (`<mark>`, `<div align="center">`) is drawn while no selection touches it. A single `<img>` tag is drawn whatever this says. */
+    html: boolean
+    /** The font a drawn diagram's text is set in: the code font, the body font, or the system monospace. */
+    diagramFont: DiagramFont
     /** Whether the headings over the top visible line stay stacked at the top of an editor. */
     stickyHeadings: boolean
     /** Whether each editor shows the file in small beside the text. */
@@ -209,6 +230,12 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     wordWrap: true,
     lineNumbers: false,
     stripedTables: true,
+    math: true,
+    mermaid: true,
+    mermaidLivePreview: true,
+    centerDiagrams: false,
+    html: true,
+    diagramFont: 'code',
     stickyHeadings: true,
     minimap: true,
     // 1024 px of text is about 114 to 124 characters of the built-in monospace body font at the

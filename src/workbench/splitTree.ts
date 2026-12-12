@@ -9,7 +9,9 @@
  * - every tab is in exactly one pane, and a pane's active tab is one of its tabs (null when empty);
  * - the pinned tabs of a pane are its first tabs, and `pinned` counts them (it never exceeds the
  *   number of tabs, and a pane with none pinned leaves it out);
- * - ids are unique, and the active pane exists.
+ * - ids are unique, and the active pane exists;
+ * - a maximized pane (`maximized`) exists, and what is saved for it names splits that exist, with
+ *   one valid size per child. A layout that is not maximized leaves the field out.
  */
 
 export type TabId = string
@@ -43,14 +45,30 @@ export interface SplitBranch {
 
 export type SplitNode = PaneNode | SplitBranch
 
+/**
+ * A pane that was given all the room it can have. The sizes in the tree are the ones on screen;
+ * `saved` holds the sizes the splits on the way to the pane had before, to put back on restore.
+ */
+export interface MaximizedState {
+  readonly paneId: PaneId
+  readonly saved: Readonly<Record<SplitId, readonly number[]>>
+}
+
 export interface Layout {
   readonly root: SplitNode
   readonly activePane: PaneId
   /** The next number to use in a pane or split id, so new ids are deterministic. */
   readonly nextId: number
+  /** Left out while no pane is maximized, so a layout written before maximizing reads the same. */
+  readonly maximized?: MaximizedState
 }
 
 const SIZE_TOLERANCE = 1e-6
+
+/** The most of a split that the panes next to a maximized pane may take together, in percent. */
+export const MAX_MINIMIZED_SHARE = 50
+/** The least a minimized pane is given, in percent, whatever the floor says. */
+const MIN_MINIMIZED_SHARE = 0.5
 
 // ---- reading -----------------------------------------------------------------------------
 
@@ -124,33 +142,32 @@ function updatePane(node: SplitNode, id: PaneId, update: (pane: PaneNode) => Pan
   return changed ? { ...node, children } : node
 }
 
-/** Takes a pane out of the tree. Its space goes to the previous sibling, or the next if it was first. */
+/**
+ * Takes a pane out of the tree. Its space is shared by the panes left in its split, each keeping
+ * its share relative to the others (three equal panes become two equal halves, and a 20 / 30 / 50
+ * split that loses its middle becomes 28.6 / 71.4).
+ */
 function removePane(node: SplitNode, id: PaneId): SplitNode | null {
   if (node.kind === 'pane') return node.id === id ? null : node
   const children: SplitNode[] = []
   const sizes: number[] = []
-  let carry = 0
   let changed = false
   node.children.forEach((child, index) => {
-    const size = node.sizes[index] ?? 0
     const next = removePane(child, id)
     if (next === null) {
       changed = true
-      const last = sizes.length - 1
-      if (last >= 0) sizes[last] = (sizes[last] ?? 0) + size
-      else carry += size
     } else {
       if (next !== child) changed = true
       children.push(next)
-      sizes.push(size + carry)
-      carry = 0
+      sizes.push(node.sizes[index] ?? 0)
     }
   })
   if (!changed) return node
   if (children.length === 0) return null
   const only = children[0]
   if (children.length === 1 && only) return only
-  return { ...node, children, sizes }
+  const total = sizes.reduce((sum, size) => sum + size, 0)
+  return { ...node, children, sizes: sizes.map((size) => (size / total) * 100) }
 }
 
 /** Merges a split into its parent when both run the same way, so the tree never nests a row in a row. */
@@ -174,7 +191,12 @@ function normalize(node: SplitNode): SplitNode {
   return { ...node, children, sizes }
 }
 
-/** Puts `added` next to the pane `targetId`, joining its row or column when the direction matches. */
+/**
+ * Puts `added` next to the pane `targetId`, joining its row or column when the direction matches.
+ * Joining a row or column of N panes gives the new pane 1/(N+1) of it and shrinks the others
+ * together, keeping their shares relative to each other (equal halves become equal thirds, and a
+ * 20 / 80 split becomes 13.3 / 53.3 / 33.3). A pane that is alone in its direction splits 50 / 50.
+ */
 function insertBeside(
   node: SplitNode,
   targetId: PaneId,
@@ -191,12 +213,14 @@ function insertBeside(
   const index = node.children.findIndex((child) => child.kind === 'pane' && child.id === targetId)
   const target = node.children[index]
   if (index >= 0 && target && node.direction === direction) {
-    const half = (node.sizes[index] ?? 0) / 2
-    const pair = placement === 'before' ? [added, target] : [target, added]
+    const count = node.children.length
+    const share = 100 / (count + 1)
+    const kept = node.sizes.map((size) => (size * count) / (count + 1))
+    const at = placement === 'before' ? index : index + 1
     return {
       ...node,
-      children: [...node.children.slice(0, index), ...pair, ...node.children.slice(index + 1)],
-      sizes: [...node.sizes.slice(0, index), half, half, ...node.sizes.slice(index + 1)],
+      children: [...node.children.slice(0, at), added, ...node.children.slice(at)],
+      sizes: [...kept.slice(0, at), share, ...kept.slice(at)],
     }
   }
   return {
@@ -212,16 +236,22 @@ function neighbourTab(tabs: readonly TabId[], closed: TabId): TabId | null {
   return tabs[index + 1] ?? tabs[index - 1] ?? null
 }
 
+/**
+ * Closes a pane. A maximized layout is put back to its saved sizes first, so the pane's space is
+ * shared by the panes left in proportion to what they had before the maximize, and the result is
+ * not maximized (the store maximizes again when it should).
+ */
 function withoutPane(layout: Layout, paneId: PaneId): Layout {
-  const order = leaves(layout.root)
+  const base = restoreMaximized(layout)
+  const order = leaves(base.root)
   const index = order.findIndex((pane) => pane.id === paneId)
   const fallback = order[index - 1] ?? order[index + 1]
-  const root = removePane(layout.root, paneId)
+  const root = removePane(base.root, paneId)
   if (!fallback || root === null) return layout
   return {
-    ...layout,
+    ...base,
     root: normalize(root),
-    activePane: layout.activePane === paneId ? fallback.id : layout.activePane,
+    activePane: base.activePane === paneId ? fallback.id : base.activePane,
   }
 }
 
@@ -254,6 +284,7 @@ export function activateTab(layout: Layout, tabId: TabId): Layout {
 }
 
 export function activatePane(layout: Layout, paneId: PaneId): Layout {
+  if (layout.activePane === paneId) return layout
   return findPane(layout, paneId) ? { ...layout, activePane: paneId } : layout
 }
 
@@ -393,6 +424,8 @@ export function moveTabToEdge(
   if (!from || !target) return layout
   if (from.id === target.id && from.tabs.length === 1) return layout
 
+  // A new split starts from the sizes the panes had before a maximize, and is not maximized.
+  const base = restoreMaximized(layout)
   const remaining = from.tabs.filter((tab) => tab !== tabId)
   const direction: Direction = edge === 'left' || edge === 'right' ? 'row' : 'column'
   const placement: Placement = edge === 'left' || edge === 'top' ? 'before' : 'after'
@@ -400,7 +433,7 @@ export function moveTabToEdge(
   const splitId = `s${layout.nextId + 1}`
 
   const wasPinned = from.tabs.indexOf(tabId) < pinnedCount(from)
-  const emptied = updatePane(layout.root, from.id, (pane) =>
+  const emptied = updatePane(base.root, from.id, (pane) =>
     withTabs(
       pane,
       remaining,
@@ -423,8 +456,10 @@ export function moveTabToEdge(
 // ---- splits ------------------------------------------------------------------------------
 
 /**
- * Splits a pane. The new pane goes after (right or below) or before the target and takes half its
- * space. It holds `tabs` when given, and is empty otherwise. It becomes the active pane.
+ * Splits a pane. The new pane goes after (right or below) or before the target. A pane alone in
+ * its direction shares its space 50 / 50, and a new pane joining a row or column takes an equal
+ * share of it, with the old panes shrinking in proportion (see `insertBeside`). The new pane holds
+ * `tabs` when given, and is empty otherwise. It becomes the active pane.
  */
 export function splitPane(
   layout: Layout,
@@ -439,7 +474,7 @@ export function splitPane(
   const id = `p${layout.nextId}`
   return {
     root: insertBeside(
-      layout.root,
+      restoreMaximized(layout).root,
       paneId,
       emptyPane(id, tabs),
       direction,
@@ -453,7 +488,9 @@ export function splitPane(
 
 /**
  * Sets the sizes of a split's children from percentages. They are scaled to sum to 100. Sizes of
- * the wrong count, or any that are not above zero, change nothing.
+ * the wrong count, or any that are not above zero, change nothing, and neither do sizes the split
+ * has already. A resize by hand ends a maximize: the sizes stay as they are on screen, with the
+ * new ones for this split, and the saved ones are forgotten.
  */
 export function setSizes(layout: Layout, splitId: SplitId, sizes: readonly number[]): Layout {
   const total = sizes.reduce((sum, size) => sum + size, 0)
@@ -462,7 +499,11 @@ export function setSizes(layout: Layout, splitId: SplitId, sizes: readonly numbe
   const apply = (node: SplitNode): SplitNode => {
     if (node.kind === 'pane') return node
     if (node.id === splitId) {
-      return node.children.length === scaled.length ? { ...node, sizes: scaled } : node
+      if (node.children.length !== scaled.length) return node
+      const same = scaled.every(
+        (size, at) => Math.abs(size - (node.sizes[at] ?? 0)) < SIZE_TOLERANCE,
+      )
+      return same ? node : { ...node, sizes: scaled }
     }
     let changed = false
     const children = node.children.map((child) => {
@@ -473,7 +514,109 @@ export function setSizes(layout: Layout, splitId: SplitId, sizes: readonly numbe
     return changed ? { ...node, children } : node
   }
   const root = apply(layout.root)
-  return root === layout.root ? layout : { ...layout, root }
+  if (root === layout.root) return layout
+  return { root, activePane: layout.activePane, nextId: layout.nextId }
+}
+
+// ---- maximizing --------------------------------------------------------------------------
+
+/** True when this pane is the maximized one. */
+export function isMaximized(layout: Layout, paneId: PaneId): boolean {
+  return layout.maximized?.paneId === paneId
+}
+
+function holds(node: SplitNode, paneId: PaneId): boolean {
+  return node.kind === 'pane' ? node.id === paneId : node.children.some((c) => holds(c, paneId))
+}
+
+/**
+ * Gives a pane all the room it can have: in every split on the way to it, the child that holds the
+ * pane takes what the others leave, and each of the others shrinks to `floorOf(split)` percent (or
+ * less, when together they would pass `MAX_MINIMIZED_SHARE`). Splits that are inside a shrunk
+ * sibling keep their sizes, so restoring puts everything back. A layout that is already maximized
+ * goes back to its saved sizes first, so moving the maximize to another pane keeps the sizes from
+ * before the first one. A single pane, or one that does not exist, changes nothing.
+ */
+export function maximizePane(
+  layout: Layout,
+  paneId: PaneId,
+  floorOf: (split: SplitBranch) => number,
+): Layout {
+  const base = restoreMaximized(layout)
+  if (!holds(base.root, paneId) || base.root.kind === 'pane') return layout
+  const saved: Record<SplitId, readonly number[]> = {}
+  const grow = (node: SplitNode): SplitNode => {
+    if (node.kind === 'pane') return node
+    const at = node.children.findIndex((child) => holds(child, paneId))
+    if (at < 0) return node
+    const others = node.children.length - 1
+    const asked = floorOf(node)
+    const floor = Math.min(
+      Math.max(Number.isFinite(asked) ? asked : MIN_MINIMIZED_SHARE, MIN_MINIMIZED_SHARE),
+      MAX_MINIMIZED_SHARE / others,
+    )
+    saved[node.id] = node.sizes
+    return {
+      ...node,
+      children: node.children.map((child, index) => (index === at ? grow(child) : child)),
+      sizes: node.sizes.map((_, index) => (index === at ? 100 - floor * others : floor)),
+    }
+  }
+  return { ...base, root: grow(base.root), maximized: { paneId, saved } }
+}
+
+/**
+ * Puts back the sizes a maximize saved and leaves maximized mode. A layout that is not maximized
+ * is returned as it is. A saved entry for a split that is gone, or with the wrong count, is skipped.
+ */
+export function restoreMaximized(layout: Layout): Layout {
+  const { maximized } = layout
+  if (!maximized) return layout
+  const put = (node: SplitNode): SplitNode => {
+    if (node.kind === 'pane') return node
+    const sizes = maximized.saved[node.id]
+    return {
+      ...node,
+      children: node.children.map(put),
+      sizes: sizes?.length === node.children.length ? sizes : node.sizes,
+    }
+  }
+  return { root: put(layout.root), activePane: layout.activePane, nextId: layout.nextId }
+}
+
+/** True when two trees of the same shape hold sizes that differ by less than a hundredth. */
+function sameShares(a: SplitNode, b: SplitNode): boolean {
+  if (a.kind === 'pane' || b.kind === 'pane') return a.kind === b.kind
+  if (a.children.length !== b.children.length) return false
+  if (a.sizes.some((size, at) => Math.abs(size - (b.sizes[at] ?? Number.NaN)) >= 0.01)) return false
+  return a.children.every((child, at) => {
+    const other = b.children[at]
+    return other !== undefined && sameShares(child, other)
+  })
+}
+
+/**
+ * Maximizes the same pane again with the floors as `floorOf` gives them now, for when the room has
+ * changed since (a window resize, a sidebar toggled, a restart in a window of another size). The
+ * sizes to restore are kept as they are. Returns the layout itself when it is not maximized, or when
+ * no size would move.
+ */
+export function refloorMaximized(layout: Layout, floorOf: (split: SplitBranch) => number): Layout {
+  const { maximized } = layout
+  if (!maximized) return layout
+  const next = maximizePane(layout, maximized.paneId, floorOf)
+  return next === layout || sameShares(next.root, layout.root) ? layout : next
+}
+
+/** Maximizes a pane, or puts everything back when it is the one that is maximized. */
+export function toggleMaximizePane(
+  layout: Layout,
+  paneId: PaneId,
+  floorOf: (split: SplitBranch) => number,
+): Layout {
+  return isMaximized(layout, paneId)
+    ? restoreMaximized(layout)
+    : maximizePane(layout, paneId, floorOf)
 }
 
 // ---- checking and saving -----------------------------------------------------------------
@@ -535,7 +678,41 @@ export function validateLayout(layout: Layout): string[] {
   if (!Number.isInteger(layout.nextId) || layout.nextId < 1) {
     problems.push('nextId is not a positive integer')
   }
+  const { maximized } = layout
+  if (maximized) {
+    if (!leaves(layout.root).some((pane) => pane.id === maximized.paneId)) {
+      problems.push(`maximized pane ${maximized.paneId} does not exist`)
+    }
+    const splits = splitsById(layout.root)
+    for (const [id, sizes] of Object.entries(maximized.saved)) {
+      const split = splits.get(id)
+      if (!split) problems.push(`maximize saved sizes for ${id}, which is not a split`)
+      else if (!validSizes(sizes, split.children.length)) {
+        problems.push(`maximize saved sizes for split ${id} are not one valid size per child`)
+      }
+    }
+  }
   return problems
+}
+
+function splitsById(
+  node: SplitNode,
+  into = new Map<SplitId, SplitBranch>(),
+): Map<SplitId, SplitBranch> {
+  if (node.kind === 'split') {
+    into.set(node.id, node)
+    node.children.forEach((child) => splitsById(child, into))
+  }
+  return into
+}
+
+/** True for `count` sizes that are each above zero and add up to 100. */
+function validSizes(sizes: readonly number[], count: number): boolean {
+  return (
+    sizes.length === count &&
+    sizes.every((size) => Number.isFinite(size) && size > 0) &&
+    Math.abs(sizes.reduce((sum, size) => sum + size, 0) - 100) <= SIZE_TOLERANCE
+  )
 }
 
 export function serialize(layout: Layout): string {
@@ -606,6 +783,20 @@ function readNode(value: unknown, where: string): SplitNode {
   throw new ParseFailure(`${where}: "kind" must be "pane" or "split"`)
 }
 
+/** The saved maximize if it names a pane and splits of this layout with valid sizes, else undefined. */
+function readMaximized(value: unknown, layout: Layout): MaximizedState | undefined {
+  if (!isRecord(value) || typeof value.paneId !== 'string' || !isRecord(value.saved)) return
+  if (!leaves(layout.root).some((pane) => pane.id === value.paneId)) return
+  const splits = splitsById(layout.root)
+  const saved: Record<SplitId, readonly number[]> = {}
+  for (const [id, sizes] of Object.entries(value.saved)) {
+    const split = splits.get(id)
+    if (!split || !isNumberList(sizes) || !validSizes(sizes, split.children.length)) return
+    saved[id] = sizes
+  }
+  return Object.keys(saved).length === 0 ? undefined : { paneId: value.paneId, saved }
+}
+
 /** Reads saved text back into a layout, or says why it cannot. Saved data is untrusted until it passes. */
 export function deserialize(text: string): ParseResult {
   try {
@@ -620,7 +811,10 @@ export function deserialize(text: string): ParseResult {
     }
     const [problem] = validateLayout(layout)
     if (problem) throw new ParseFailure(`layout: ${problem}`)
-    return { ok: true, layout }
+    // Like the pinned count, a maximize that cannot be read costs the layout nothing: the sizes in
+    // the tree are valid on their own, so the panes just open as they were left, not maximized.
+    const maximized = readMaximized(value.maximized, layout)
+    return { ok: true, layout: maximized ? { ...layout, maximized } : layout }
   } catch (error) {
     if (error instanceof ParseFailure) return { ok: false, error: error.message }
     if (error instanceof SyntaxError) return { ok: false, error: `layout: ${error.message}` }

@@ -81,6 +81,14 @@ export function isMarkdownName(name: string): boolean {
   return dot > 0 && MARKDOWN.has(name.slice(dot + 1).toLowerCase())
 }
 
+/** Extensions of pictures. Rust's `fs::kind::IMAGES` keeps the same list. */
+const IMAGES = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif'])
+
+export function isImageName(name: string): boolean {
+  const dot = name.lastIndexOf('.')
+  return dot > 0 && IMAGES.has(name.slice(dot + 1).toLowerCase())
+}
+
 /** The last part of a path. */
 export function baseName(path: string): string {
   const trimmed = path.replace(/[\\/]+$/, '')

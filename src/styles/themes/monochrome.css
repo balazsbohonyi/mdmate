@@ -57,7 +57,7 @@
   --tab-separator: oklch(0.44 0 0);
   --statusbar: oklch(0.18 0 0);
   --statusbar-foreground: oklch(0.72 0 0);
-  --handle: oklch(0.29 0 0);
+  --handle: oklch(0.37 0 0);
   --handle-active: var(--primary);
   --scrollbar-thumb: oklch(0.6 0 0 / 38%);
   --scrollbar-thumb-hover: oklch(0.7 0 0 / 62%);
@@ -80,6 +80,8 @@
   --syntax-code: var(--foreground);
   --syntax-code-background: oklch(0.31 0 0);
   --syntax-code-border: oklch(0.42 0 0);
+  --syntax-highlight: oklch(0.9 0 0);
+  --syntax-highlight-foreground: oklch(0.2 0 0);
   --syntax-quote: oklch(0.72 0 0);
   --syntax-marker: oklch(0.55 0 0);
   --syntax-keyword: oklch(0.97 0 0);
@@ -90,6 +92,15 @@
   --syntax-type: oklch(0.8 0 0);
   --syntax-punctuation: oklch(0.64 0 0);
   --syntax-invalid: oklch(0.72 0.16 25);
+  /* The series of a chart in a diagram (pie, bar, line, mind map branches), in the order Pele uses them. */
+  --diagram-series-1: oklch(0.97 0 0);
+  --diagram-series-2: oklch(0.75 0 0);
+  --diagram-series-3: oklch(0.86 0 0);
+  --diagram-series-4: oklch(0.64 0 0);
+  --diagram-series-5: oklch(0.915 0 0);
+  --diagram-series-6: oklch(0.695 0 0);
+  --diagram-series-7: oklch(0.805 0 0);
+  --diagram-series-8: oklch(0.585 0 0);
 }
 
 /* The file-type icons of the sidebar carry their own colors. Pictures in documents keep theirs. */

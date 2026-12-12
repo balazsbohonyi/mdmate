@@ -83,6 +83,13 @@ describe('the sample note has one of everything the editor draws (ISC-518)', () 
     expect(boxes).toContain('[ ]')
   })
 
+  it('has a formula in a sentence, a formula on its own lines and a diagram (ISC-1012)', () => {
+    expect(PREVIEW_NOTE).toMatch(/\$[^$\n]+\$/)
+    expect(PREVIEW_NOTE).toMatch(/^\$\$\n[^$]+\n\$\$$/m)
+    const infos = (tree.get('CodeInfo') ?? []).map((info) => info.trim().toLowerCase())
+    expect(infos).toContain('mermaid')
+  })
+
   it('has a table with a header and rows', () => {
     expect(count('Table')).toBe(1)
     expect(count('TableHeader')).toBe(1)

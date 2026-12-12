@@ -35,24 +35,18 @@ import { zoomBy, zoomTo } from '@/features/settings/zoom'
 import { showOutline } from '@/features/outline/store'
 import { showSearch } from '@/features/search/store'
 import { focusTree, openFolderDialog } from '@/features/tree/store'
-import { settings } from '@/lib/settings'
 import { ZOOM_DEFAULT } from '@/lib/zoom'
 import { getHost } from '@/platform'
+import { toggleMenu } from '@/shell/menuState'
 import { reportError } from '@/shell/toasts'
 import { registerCommand, removeCommand } from './commands'
 import { canFind, openFind, stepFind } from './find'
 import { findPane } from './splitTree'
-import {
-  isTabRendered,
-  openSettingsTab,
-  setTabRendered,
-  splitActivePane,
-  workbenchLayout,
-} from './store'
-import { toggleRaw } from './rawMode'
+import { openSettingsTab, splitActivePane, tabRecord, tabView, workbenchLayout } from './store'
+import { toggleRaw, toggleReading, toggleRenderedTab } from './viewMode'
 import { showSidebar, toggleSidebar } from './sidebar'
 import { canCycleTabs, cycleTabs, stepTabs } from './tabCycle'
-import { devtoolsShown, openOrCloseDevtools, toggleDevtools } from './devtools'
+import { devtoolsShown, toggleDevtools } from './devtools'
 import { activeTabId, findTabReferences, renameTab, tabMenuState, tabPath } from './tabMenu'
 
 export const COMMAND_IDS = {
@@ -84,10 +78,16 @@ export const COMMAND_IDS = {
   toggleSidebar: 'view.toggleSidebar',
   focusSidebar: 'view.focusSidebar',
   toggleRawSource: 'view.toggleRawSource',
+  toggleReadingView: 'view.toggleReadingView',
   toggleWordWrap: 'view.toggleWordWrap',
   toggleLineNumbers: 'view.toggleLineNumbers',
   toggleStickyHeadings: 'view.toggleStickyHeadings',
   toggleMinimap: 'view.toggleMinimap',
+  toggleMath: 'view.toggleMath',
+  toggleMermaid: 'view.toggleMermaid',
+  toggleMermaidLivePreview: 'view.toggleMermaidLivePreview',
+  toggleCenterDiagrams: 'view.toggleCenterDiagrams',
+  toggleHtml: 'view.toggleHtml',
   toggleContentWidth: 'view.toggleContentWidth',
   switchTheme: 'view.switchTheme',
   zoomIn: 'view.zoomIn',
@@ -103,8 +103,8 @@ export const COMMAND_IDS = {
   strikethrough: 'format.strikethrough',
   headingUp: 'format.headingUp',
   headingDown: 'format.headingDown',
-  openDevtools: 'tools.openDevtools',
   toggleDevtools: 'tools.toggleDevtools',
+  openMenu: 'app.openMenu',
   openSettings: 'tools.openSettings',
   openSettingsFile: 'tools.openSettingsFile',
   openKeybindingsFile: 'tools.openKeybindingsFile',
@@ -263,6 +263,14 @@ export function registerDefaultCommands(): () => void {
       },
     }),
     registerCommand({
+      id: COMMAND_IDS.openMenu,
+      group: 'App',
+      title: 'Open Menu',
+      keybinding: 'Mod+.',
+      // The title bar's menu, with the keys it holds: Arrow keys move, Enter picks, Escape closes.
+      run: toggleMenu,
+    }),
+    registerCommand({
       id: COMMAND_IDS.openSettings,
       group: 'App',
       title: 'Open Settings',
@@ -306,19 +314,11 @@ export function registerDefaultCommands(): () => void {
       },
     }),
     registerCommand({
-      id: COMMAND_IDS.openDevtools,
-      group: 'App',
-      title: 'Open or Close Developer Tools',
-      keybinding: 'F12',
-      // Off until the `devtools` setting turns it on; Rust refuses to open them too while it is off.
-      enabled: () => settings.devtools,
-      run: openOrCloseDevtools,
-    }),
-    registerCommand({
       id: COMMAND_IDS.toggleDevtools,
       group: 'App',
       title: 'Toggle Developer Tools',
-      // On while the window is open. It moves the setting that lets F12 open it along with it.
+      keybinding: 'F12',
+      // On while the window is open. It moves the `devtools` setting, which lets the window open, along with it.
       state: devtoolsShown,
       run: toggleDevtools,
     }),
@@ -347,6 +347,51 @@ export function registerDefaultCommands(): () => void {
       state: () => isToggleOn('editor.minimap'),
       run: async () => {
         await flipSetting('editor.minimap')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleMath,
+      group: 'View',
+      title: 'Toggle Math',
+      state: () => isToggleOn('editor.math'),
+      run: async () => {
+        await flipSetting('editor.math')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleMermaid,
+      group: 'View',
+      title: 'Toggle Mermaid',
+      state: () => isToggleOn('editor.mermaid'),
+      run: async () => {
+        await flipSetting('editor.mermaid')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleMermaidLivePreview,
+      group: 'View',
+      title: 'Toggle Mermaid Live Preview',
+      state: () => isToggleOn('editor.mermaidLivePreview'),
+      run: async () => {
+        await flipSetting('editor.mermaidLivePreview')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleCenterDiagrams,
+      group: 'View',
+      title: 'Toggle Center Diagrams',
+      state: () => isToggleOn('editor.centerDiagrams'),
+      run: async () => {
+        await flipSetting('editor.centerDiagrams')
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleHtml,
+      group: 'View',
+      title: 'Toggle HTML',
+      state: () => isToggleOn('editor.html'),
+      run: async () => {
+        await flipSetting('editor.html')
       },
     }),
     registerCommand({
@@ -601,16 +646,40 @@ export function registerDefaultCommands(): () => void {
       group: 'View',
       title: 'Toggle Raw Source',
       keybinding: 'Mod+E',
-      // The mode belongs to the active pane, so it needs a tab to look at.
-      enabled: () => activeTab() !== null,
+      // The view belongs to the active tab, and only a Markdown tab has one.
+      enabled: () => {
+        const tab = activeTab()
+        return tab !== null && tabRecord(tab)?.kind === 'markdown'
+      },
       // On a file above the size limit it is the tab that turns: source or, on request, rendered.
       run: () => {
         const tab = activeTab()
         if (tab !== null && documentOfTab(tab)?.renderable === true) {
-          setTabRendered(tab, !isTabRendered(tab))
-        } else {
-          toggleRaw(workbenchLayout.value.activePane)
+          toggleRenderedTab(tab)
+        } else if (tab !== null) {
+          toggleRaw(tab)
         }
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.toggleReadingView,
+      group: 'View',
+      title: 'Toggle Reading View',
+      // Ctrl+R was the browser's reload; the web view's own keys are off (P9.1-T2) and a bound key
+      // is taken from the page even where the command is disabled.
+      keybinding: 'Mod+R',
+      // The view belongs to the active tab, and only a Markdown tab has one.
+      enabled: () => {
+        const tab = activeTab()
+        return tab !== null && tabRecord(tab)?.kind === 'markdown'
+      },
+      state: () => {
+        const tab = activeTab()
+        return tab !== null && tabView(tab) === 'reading'
+      },
+      run: () => {
+        const tab = activeTab()
+        if (tab !== null) toggleReading(tab)
       },
     }),
     registerCommand({

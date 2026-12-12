@@ -104,18 +104,39 @@ export const THEME_TOKEN_USAGE: Readonly<Record<string, string>> = {
   'table-stripe':
     'The fill of every second body row of a table in a document. The Striped table rows setting turns it off.',
   'sticky-background':
-    'The fill of the sticky headings, the rows that stay at the top of a document while you scroll. A step off the page color.',
+    'The fill of the sticky headings, the rows that stay at the top of a document while you scroll. A step off the page color. The rows are written in the heading color, so it has to read on this fill.',
   'minimap-shade':
     'The patch on the minimap over the part of the file on screen, shown while you point at the minimap, drag it or turn the wheel. Keep it translucent, so the text under it shows.',
   'checkbox-background':
     'The inside of an unchecked task checkbox in a document. A checked one is filled with the primary color.',
 
+  'diagram-series-1':
+    'The first color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-2':
+    'The second color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-3':
+    'The third color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-4':
+    'The fourth color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-5':
+    'The fifth color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-6':
+    'The sixth color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-7':
+    'The seventh color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+  'diagram-series-8':
+    'The eighth color of a chart in a Mermaid diagram: a pie slice, a bar, a line or a mind map branch. The eight are used in order, so keep neighbours apart.',
+
   // Syntax
-  'syntax-heading': 'Markdown headings in the editor.',
+  'syntax-heading':
+    'Markdown headings in the editor, and the rows of the sticky headings at the top of it.',
   'syntax-link': 'Links in the editor.',
   'syntax-code': 'The text of inline code.',
   'syntax-code-background': 'The background behind inline code and code blocks.',
   'syntax-code-border': 'The thin outline around inline code and code blocks.',
+  'syntax-highlight':
+    'The fill behind text marked with the HTML <mark> tag, like a highlighter pen.',
+  'syntax-highlight-foreground': 'The text of the HTML <mark> tag, on the highlight fill.',
   'syntax-quote': 'Block quotes.',
   'syntax-marker':
     'Markdown marks such as the # of a heading, list bullets and the > of a quote, which stay dim.',

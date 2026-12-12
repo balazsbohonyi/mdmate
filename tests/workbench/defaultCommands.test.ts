@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const close = vi.fn(() => Promise.resolve())
@@ -12,17 +13,22 @@ import {
   runCommand,
   shortcutLabel,
 } from '@/workbench/commands'
+import { menuOpen, openedByButton, wasOpenedByKey } from '@/shell/menuState'
 import { COMMAND_IDS, registerDefaultCommands } from '@/workbench/defaultCommands'
 import { installKeybindings } from '@/workbench/keyboard'
-import { isRaw, resetRawModes } from '@/workbench/rawMode'
+import { isRawTab } from '@/workbench/viewMode'
 import { sidebarVisible } from '@/workbench/sidebar'
 import { findPane, panesOf, type Layout } from '@/workbench/splitTree'
 import {
+  moveTabTo,
+  openSettingsTab,
   resetWorkbench,
   selectTab,
+  setTabView,
   settingsTabId,
   tabRecord,
   tabTitle,
+  tabView,
   workbenchLayout,
 } from '@/workbench/store'
 import { openNewTab } from '../helpers/tabs'
@@ -79,7 +85,6 @@ afterEach(() => {
   removeCommands()
   clearCommands()
   resetWorkbench()
-  resetRawModes()
 })
 
 describe('the default commands', () => {
@@ -98,7 +103,8 @@ describe('the default commands', () => {
       [COMMAND_IDS.revert]: undefined,
       [COMMAND_IDS.rename]: 'F2',
       [COMMAND_IDS.findReferences]: 'Shift+F12',
-      [COMMAND_IDS.openDevtools]: 'F12',
+      [COMMAND_IDS.toggleDevtools]: 'F12',
+      [COMMAND_IDS.openMenu]: 'Ctrl+.',
       [COMMAND_IDS.openSettings]: 'Ctrl+,',
       [COMMAND_IDS.openSettingsFile]: undefined,
       [COMMAND_IDS.openKeybindingsFile]: 'Ctrl+Shift+K',
@@ -120,6 +126,7 @@ describe('the default commands', () => {
       [COMMAND_IDS.showOutline]: 'Ctrl+Shift+L',
       [COMMAND_IDS.focusSidebar]: 'Ctrl+Shift+E',
       [COMMAND_IDS.toggleRawSource]: 'Ctrl+E',
+      [COMMAND_IDS.toggleReadingView]: 'Ctrl+R',
       [COMMAND_IDS.toggleContentWidth]: 'Alt+Shift+W',
       [COMMAND_IDS.zoomIn]: 'Ctrl+=',
       [COMMAND_IDS.zoomOut]: 'Ctrl+-',
@@ -142,10 +149,10 @@ describe('the default commands', () => {
   it('can be registered a second time before the first is removed, as hot reload does', () => {
     const removeOld = removeCommands
     removeCommands = registerDefaultCommands()
-    expect(listCommands()).toHaveLength(53)
+    expect(listCommands()).toHaveLength(59)
     // The old shell unmounts after the new one has mounted, and removes what it registered.
     removeOld()
-    expect(listCommands()).toHaveLength(53)
+    expect(listCommands()).toHaveLength(59)
     expect(shortcutLabel(COMMAND_IDS.toggleSidebar, 'other')).toBe('Ctrl+Shift+B')
   })
 
@@ -153,7 +160,7 @@ describe('the default commands', () => {
     removeCommands()
     expect(listCommands()).toEqual([])
     removeCommands = registerDefaultCommands()
-    expect(listCommands()).toHaveLength(53)
+    expect(listCommands()).toHaveLength(59)
   })
 })
 
@@ -183,13 +190,49 @@ describe('open settings', () => {
   it('ignores a comma without Ctrl, and Ctrl with another key', async () => {
     for (const init of [
       { key: ',', code: 'Comma' },
-      { key: '.', code: 'Period', ctrlKey: true },
+      { key: ';', code: 'Semicolon', ctrlKey: true },
     ]) {
       const event = keydown(init)
       await settle()
       expect(event.defaultPrevented).toBe(false)
       expect(settingsTabId()).toBeUndefined()
     }
+  })
+})
+
+describe('open menu', () => {
+  it('opens the app menu from Ctrl+. and closes it from the same key, from the command too (ISC-1041)', async () => {
+    menuOpen.value = false
+    const event = keydown({ key: '.', code: 'Period', ctrlKey: true })
+    await settle()
+    expect(event.defaultPrevented).toBe(true)
+    expect(menuOpen.value).toBe(true)
+    keydown({ key: '.', code: 'Period', ctrlKey: true })
+    await settle()
+    expect(menuOpen.value).toBe(false)
+    await runCommand(COMMAND_IDS.openMenu)
+    expect(menuOpen.value).toBe(true)
+    menuOpen.value = false
+  })
+
+  it('remembers the shortcut opened the menu, so closing it gives the focus back to the editor (ISC-1041)', async () => {
+    menuOpen.value = false
+    await runCommand(COMMAND_IDS.openMenu)
+    expect(wasOpenedByKey()).toBe(true)
+    // The key that closes it again does not take that back.
+    await runCommand(COMMAND_IDS.openMenu)
+    expect(menuOpen.value).toBe(false)
+    expect(wasOpenedByKey()).toBe(true)
+    openedByButton()
+    expect(wasOpenedByKey()).toBe(false)
+    menuOpen.value = false
+  })
+
+  it('is on the key no other default command has (ISC-1041)', () => {
+    const holders = listCommands().filter(
+      (command) => shortcutLabel(command.id, 'other') === 'Ctrl+.',
+    )
+    expect(holders.map((command) => command.id)).toEqual([COMMAND_IDS.openMenu])
   })
 })
 
@@ -286,25 +329,78 @@ describe('toggle sidebar', () => {
 })
 
 describe('toggle raw source', () => {
-  it('switches the active pane only, from its shortcut', async () => {
-    openNewTab('a.md')
-    const left = workbenchLayout.value.activePane
-    await runCommand(COMMAND_IDS.splitRight)
-    const right = workbenchLayout.value.activePane
-    expect(right).not.toBe(left)
+  const press = async (): Promise<void> => {
+    keydown(keys.toggleRawSource)
+    await settle()
+  }
 
-    keydown(keys.toggleRawSource)
-    await settle()
-    expect([isRaw(left), isRaw(right)]).toEqual([false, true])
-    keydown(keys.toggleRawSource)
-    await settle()
-    expect([isRaw(left), isRaw(right)]).toEqual([false, false])
+  it('switches the active tab only, from its shortcut (ISC-1105)', async () => {
+    const a = openNewTab('a.md')
+    const b = openNewTab('b.md')
+    await press()
+    expect([isRawTab(a), isRawTab(b)]).toEqual([false, true])
+    await press()
+    expect([isRawTab(a), isRawTab(b)]).toEqual([false, false])
+  })
+
+  it('leaves a tab of the same document in another pane alone (ISC-1105)', async () => {
+    openNewTab('a.md')
+    await runCommand(COMMAND_IDS.splitRight)
+    const [left = '', right = ''] = panesOf(workbenchLayout.value).map(
+      (pane) => pane.activeTab ?? '',
+    )
+    expect(left).not.toBe(right)
+    await press()
+    expect([isRawTab(left), isRawTab(right)]).toEqual([false, true])
+    selectTab(left)
+    await press()
+    expect([isRawTab(left), isRawTab(right)]).toEqual([true, true])
+    await press()
+    expect([isRawTab(left), isRawTab(right)]).toEqual([false, true])
+  })
+
+  it('opens a new tab in live, whatever the others show (ISC-1104)', async () => {
+    const a = openNewTab('a.md')
+    await press()
+    const b = openNewTab('b.md')
+    expect(tabView(b)).toBe('live')
+    expect(tabView(a)).toBe('source')
+  })
+
+  it('goes from reading to source and from source to live, never to reading (ISC-1106)', async () => {
+    const a = openNewTab('a.md')
+    setTabView(a, 'reading')
+    await press()
+    expect(tabView(a)).toBe('source')
+    await press()
+    expect(tabView(a)).toBe('live')
+    await press()
+    expect(tabView(a)).toBe('source')
+  })
+
+  it('keeps the view of a tab that moves to another pane or place (ISC-1107)', async () => {
+    const a = openNewTab('a.md')
+    const b = openNewTab('b.md')
+    await press()
+    setTabView(a, 'reading')
+    await runCommand(COMMAND_IDS.splitRight)
+    const target = workbenchLayout.value.activePane
+    moveTabTo(b, target, 0)
+    moveTabTo(a, target, 1)
+    expect(findPane(workbenchLayout.value, target)?.tabs.slice(0, 2)).toEqual([b, a])
+    expect([tabView(a), tabView(b)]).toEqual(['reading', 'source'])
+    moveTabTo(a, target, 0)
+    expect([tabView(a), tabView(b)]).toEqual(['reading', 'source'])
   })
 
   it('is disabled with no tab, and its key does nothing', async () => {
     expect(getCommand(COMMAND_IDS.toggleRawSource)?.enabled?.()).toBe(false)
     await expect(runCommand(COMMAND_IDS.toggleRawSource)).resolves.toBe(false)
-    expect(isRaw(workbenchLayout.value.activePane)).toBe(false)
+  })
+
+  it('is disabled on a tab that is not Markdown', () => {
+    openSettingsTab()
+    expect(getCommand(COMMAND_IDS.toggleRawSource)?.enabled?.()).toBe(false)
   })
 })
 
@@ -372,10 +468,16 @@ describe('ISC-412: every command is in one of the six groups', () => {
         'focusSidebar',
         'showOutline',
         'toggleRawSource',
+        'toggleReadingView',
         'toggleWordWrap',
         'toggleLineNumbers',
         'toggleStickyHeadings',
         'toggleMinimap',
+        'toggleMath',
+        'toggleMermaid',
+        'toggleMermaidLivePreview',
+        'toggleCenterDiagrams',
+        'toggleHtml',
         'toggleContentWidth',
         'switchTheme',
         'commandPalette',
@@ -397,18 +499,18 @@ describe('ISC-412: every command is in one of the six groups', () => {
         'goToLine',
       ),
       App: ids(
+        'openMenu',
         'openSettings',
         'openSettingsFile',
         'openKeybindingsFile',
-        'openDevtools',
         'toggleDevtools',
         'exit',
       ),
     })
     expect(Object.values(byGroup).map((list) => list.length)).toEqual(
-      expect.arrayContaining([10, 5, 7, 14, 11, 6]),
+      expect.arrayContaining([10, 5, 7, 20, 11, 7]),
     )
-    expect(listCommands()).toHaveLength(53)
+    expect(listCommands()).toHaveLength(59)
   })
 
   it('has a group for every id the table names, so none is left out of the page', () => {

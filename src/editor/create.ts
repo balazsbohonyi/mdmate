@@ -21,6 +21,7 @@ import { textDrag } from './textDrag'
 import { smartPaste } from './paste'
 import { livePreview } from './livePreview'
 import { previewSlot, SOURCE_MODE_CLASS, sourceModeAttr } from './previewMode'
+import { readingSlot } from './readingView'
 import { parseBeforeJumps } from './parsed'
 import { markdownSupport } from './markdownSupport'
 import { BUILT_IN_BODY_FAMILY, BUILT_IN_CODE_FAMILY, documentFonts } from './documentFonts'
@@ -252,6 +253,8 @@ const followerBase: Extension = [
   stickyHeadings,
   // The height stays while the scrollbar is pressed, so the thumb follows the pointer.
   scrollHold(),
+  // Reading view, off until the tab is switched to it (P9.2-T29).
+  readingSlot(),
 ]
 
 /** The parser and all that needs it, which a tab above the size limit gets only on request. */

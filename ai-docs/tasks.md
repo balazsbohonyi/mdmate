@@ -200,6 +200,63 @@ Phase 9.1 collects the small fixes and rough edges found in daily use, between t
 - [x] P9.1-T75: Measure a throwaway preview minimap against the 1 ms bar (after T74) — no claim closes
 - [x] P9.1-T76: Preview minimap in live preview (after T75) — closes ISC-924 to ISC-926, ISC-929, ISC-946 to ISC-959 (owner request)
 
+## Phase 9.2: Mermaid and math ([plan](phases/phase-09.2/plan.md))
+
+Phase 9.2 draws math (KaTeX) and Mermaid diagrams (Pele) in live preview, with zoom in place and a floating preview panel, before the release work (owner's decision, 2026-12-02, which takes both out of Out of Scope). T1 is a go/no-go spike for Pele. The answers behind the plan are in [decisions](phases/phase-09.2/decisions.md).
+
+- [x] P9.2-T1: Spike: Pele against mermaid.js — no claim closes
+- [x] P9.2-T2: Lazy-bundle guard (after T1) — closes ISC-1007
+- [x] P9.2-T3: Math parser (after T2) — closes ISC-960 to ISC-966
+- [x] P9.2-T4: Math rendering (after T3) — closes ISC-967 to ISC-977
+- [x] P9.2-T5: Mermaid widget (after T4) — closes ISC-978 to ISC-987
+- [x] P9.2-T6: Diagram selection and resize (after T5) — closes ISC-988 to ISC-992
+- [x] P9.2-T7: Mermaid source highlighting (after T6) — closes ISC-993
+- [x] P9.2-T8: Pan and zoom in place (after T7) — closes ISC-994 to ISC-997
+- [x] P9.2-T9: Floating preview panel (after T8) — closes ISC-998 to ISC-1006
+- [x] P9.2-T10: Speed, other surfaces and docs (after T9) — closes ISC-1008 to ISC-1013
+- [x] P9.2-T11: Diagrams drawn like images (after T10) — closes ISC-1016 to ISC-1026
+- [x] P9.2-T12: Minimap diagram boxes and muted marks, centring setting, gallery fixture (after T11) — closes ISC-1027 to ISC-1033 (owner request)
+- [x] P9.2-T13: Full-width minimap boxes with corner marks, diagram font setting, Math & Mermaid group, shorter menu, Ctrl+. (after T12) — closes ISC-1034 to ISC-1042
+- [x] P9.2-T14: Taking `width=N` out of a diagram's fence resets its zoom and pan (after T13) — closes ISC-1043; ISC-1044 is the owner's
+- [x] P9.2-T15: The preview panel follows the edits of its own diagram with the live preview off (after T14) — closes ISC-1045; ISC-1046 is the owner's
+- [x] P9.2-T16: The preview panel has two sizes, the whole window and its own, with a maximize button (after T15) — closes ISC-1047; ISC-1048 is the owner's
+- [x] P9.2-T17: The live preview setting is changed only from the settings; the preview button shows with it on; closing the panel only closes it (after T16) — closes ISC-1049; ISC-1050 is the owner's
+- [x] P9.2-T18: With the live preview off the show-rendered button moves next to the copy button (after T17) — closes ISC-1051; ISC-1052 is the owner's
+- [x] P9.2-T19: The centring test reads the theme source with LF, so the Windows CI passes (after T18) — closes ISC-1053
+- [x] P9.2-T20: Fit the diagram to the preview panel when it is maximized (up to 3 times its natural size) and when it is restored — closes ISC-1054; ISC-1055 is the owner's
+- [x] P9.2-T21: HTML in Markdown, step 1: the `editor.html` setting, the shared tag reader and the allowlist — closes ISC-1056 to ISC-1059; ISC-1060 is the owner's
+- [x] P9.2-T22: Inline HTML pairs (`mark kbd sub sup u ins del s strike small abbr q cite dfn samp var tt b i em strong code span a time bdo`), highlight tokens — closes ISC-1061 to ISC-1067; ISC-1068 is closed on the owner's check
+- [x] P9.2-T23: HTML comments dimmed; `<br>` spike and its result — closes ISC-1069 to ISC-1072; ISC-1073 is closed on the owner's check
+- [x] P9.2-T24: HTML block widget (`div p h1-h6 center img picture hr figure`, `align`, images through the image rules, links) — closes ISC-1074 to ISC-1079; ISC-1080 is closed on the owner's check
+- [x] P9.2-T25: `<details>/<summary>` in one block, list-item containers, heights and caret edge cases, the Riftle README header as a fixture — closes ISC-1081 to ISC-1084; ISC-1085 is closed on the owner's check
+- [x] P9.2-T26: Documents (architecture, decisions, ISA vision) for HTML, and the owner's three rounds of finishing touches — closes ISC-1086 to ISC-1092 and ISC-1094 to ISC-1097; ISC-1093 and ISC-1098 are closed on the owner's checks
+
+Reading view and developer tools (owner request, 2026-12-05; plan: [T27 to T33](phases/phase-09.2/plan.md), answers in [decisions](phases/phase-09.2/decisions.md)):
+
+- [x] P9.2-T27: One developer tools command: Toggle Developer Tools with F12, "Open or Close" removed — closes ISC-249, ISC-1099 to ISC-1102; ISC-1103 was the owner's, closed 2026-12-06
+- [x] P9.2-T28: A view per tab (live, source, reading) in place of the per-pane raw mode; Ctrl+E acts on the tab (after T27) — closes ISC-1104 to ISC-1107
+- [x] P9.2-T29: Reading view in the editor: read-only, no revealed syntax, no line numbers or sticky headings, locked blocks, a diagram's expand and panel kept, large files (after T28) — closes ISC-1108 to ISC-1116 and ISC-1137
+- [x] P9.2-T30: The view button, its hint and Toggle Reading View (after T29) — closes ISC-1117 to ISC-1120; ISC-1121 was the owner's, closed 2026-12-06
+- [x] P9.2-T31: Ctrl+click opens the other view to the right, linked tabs and the link icon (after T30) — closes ISC-1122 to ISC-1128
+- [x] P9.2-T32: Linked tabs scroll together by document line (after T31) — closes ISC-1130 and ISC-1131; ISC-1129 and ISC-1132 closed on the owner's review 2026-12-06
+- [x] P9.2-T33: Views and links in the session, typing speed with a pair open, documents (after T32) — closes ISC-1133 and ISC-1134; ISC-1135 and ISC-1136 closed on the owner's review 2026-12-06 (typing with a pair measured 16.5 ms against 16, accepted)
+- [x] P9.2-T34: The preview minimap's rows keep one thickness alone in the window and in a split pane (owner request) — closes ISC-1138 and ISC-1140 (the empty strip at the top after a jump, owner report); ISC-1139 and ISC-1141 closed on the owner's review 2026-12-06
+- [x] P9.2-T35: The Find bar keeps its columns in a reading pane, so Find is no longer the wide column (owner request) — closes ISC-1142; ISC-1143 is the owner's
+- [x] P9.2-T36: A more noticeable Reading button: 25% larger, a filled circle in the tab strip colour, half over the minimap's edge (owner request, after T35) — closes ISC-1144; ISC-1145 is the owner's
+- [x] P9.2-T37: Sticky headings in the heading colour and at least two rows tall (owner request, after T36) — closes ISC-1146 and ISC-1147; ISC-1148 is the owner's
+- [x] P9.2-T38: A quieter minimap: its marks drawn at a lower alpha (owner request, after T37) — closes ISC-1149; ISC-1150 is the owner's
+- [x] P9.2-T39: Ctrl+R toggles the reading view (owner request, after T38) — closes ISC-1151; ISC-1152 is the owner's
+- [x] P9.2-T40: A wider grab area for the line between split panes (owner request, after T39) — closes ISC-1153; ISC-1154 is the owner's
+- [x] P9.2-T41: Drag one or more files from the sidebar onto a pane or a tab strip to open them (owner request, after T40) — closes ISC-1155 to ISC-1160; ISC-1161 is the owner's
+- [x] P9.2-T42: A sidebar image dropped on document text inserts a link, as an Explorer drop does (depends on T41) — closes ISC-1162 to ISC-1164; ISC-1165 is the owner's
+- [x] P9.2-T43: A click on a tab in a scrolled strip selects that tab (owner finding, after T42) — closes ISC-1166; ISC-1167 is the owner's
+- [x] P9.2-T44: Line numbers of headings sit on their lines in source mode (owner finding, after T43) — closes ISC-1168; ISC-1169 is the owner's
+- [x] P9.2-T45: Proportional pane sizing on split and close (owner request, VS Code split parity) — closes ISC-1170, ISC-1171; ISC-1172 is the owner's
+- [x] P9.2-T46: Double-click tab to maximize and restore panes, with accordion switching and session restore (depends on T45) — closes ISC-1173 to ISC-1176; ISC-1177 is the owner's
+- [x] P9.2-T47: Double-click blank tab-strip space to open a new untitled tab (after T46) — closes ISC-1178; ISC-1179 is the owner's
+- [x] P9.2-T48: A more visible line between split panes, in every theme (owner request, after T47) — closes ISC-1184; ISC-1185 is the owner's
+- [x] P9.2-T49: The sidebar edge is a 1 px line at rest and a 4 px band on hover, focus or drag, like the pane handle (owner request, after T48) — closes ISC-1186 and ISC-1187
+
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 
 - [ ] P10-T1: Single instance and launch arguments — closes ISC-161, ISC-162, ISC-163

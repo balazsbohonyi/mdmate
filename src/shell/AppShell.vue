@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onUnmounted, watch } from 'vue'
 import { refreshRecent } from '@/documents/recent'
 import { activeDocument, refreshMissing } from '@/documents/store'
 import { Toaster } from '@/components/ui/sonner'
+import DiagramPanel from '@/features/diagramPanel/DiagramPanel.vue'
 import { paletteMode } from '@/features/palette/state'
 import DeleteDialog from '@/features/tree/DeleteDialog.vue'
 import DeleteProgressDialog from '@/features/tree/DeleteProgressDialog.vue'
@@ -79,6 +80,7 @@ function menuOpened(): void {
       :key="paletteMode"
       :mode="paletteMode"
     />
+    <DiagramPanel />
     <DeleteDialog />
     <DeleteProgressDialog />
     <Toaster

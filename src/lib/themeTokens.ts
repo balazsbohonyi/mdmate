@@ -90,6 +90,14 @@ const NAMES: Readonly<Record<ThemeGroup, readonly string[]>> = {
     'sticky-background',
     'minimap-shade',
     'checkbox-background',
+    'diagram-series-1',
+    'diagram-series-2',
+    'diagram-series-3',
+    'diagram-series-4',
+    'diagram-series-5',
+    'diagram-series-6',
+    'diagram-series-7',
+    'diagram-series-8',
   ],
   syntax: [
     'syntax-heading',
@@ -97,6 +105,8 @@ const NAMES: Readonly<Record<ThemeGroup, readonly string[]>> = {
     'syntax-code',
     'syntax-code-background',
     'syntax-code-border',
+    'syntax-highlight',
+    'syntax-highlight-foreground',
     'syntax-quote',
     'syntax-marker',
     'syntax-keyword',
@@ -177,13 +187,16 @@ export const CONTRAST_PAIRS: readonly (readonly [string, string, number])[] = [
   ['gutter-foreground', 'gutter', 4.5],
   // The text of a striped table row sits on the stripe.
   ['foreground', 'table-stripe', 4.5],
-  // The sticky headings are text on their own fill.
-  ['foreground', 'sticky-background', 4.5],
+  // The sticky headings are heading-colored text on their own fill, and on the accent under a pointer.
+  ['syntax-heading', 'sticky-background', 4.5],
+  ['syntax-heading', 'accent', 4.5],
   // The outline of an open task box on its own fill: a graphic, so 3 is enough.
   ['muted-foreground', 'checkbox-background', 3],
   ['syntax-heading', 'background', 4.5],
   ['syntax-link', 'background', 4.5],
   ['syntax-code', 'syntax-code-background', 4.5],
+  // The text of a <mark> on the highlighter's fill.
+  ['syntax-highlight-foreground', 'syntax-highlight', 4.5],
   ['syntax-quote', 'background', 4.5],
   ['syntax-keyword', 'background', 4.5],
   ['syntax-string', 'background', 4.5],
@@ -194,4 +207,13 @@ export const CONTRAST_PAIRS: readonly (readonly [string, string, number])[] = [
   ['syntax-invalid', 'background', 4.5],
   ['syntax-marker', 'background', 3],
   ['syntax-comment', 'background', 3],
+  // A chart slice or bar is a graphic, so 3 is enough.
+  ['diagram-series-1', 'background', 3],
+  ['diagram-series-2', 'background', 3],
+  ['diagram-series-3', 'background', 3],
+  ['diagram-series-4', 'background', 3],
+  ['diagram-series-5', 'background', 3],
+  ['diagram-series-6', 'background', 3],
+  ['diagram-series-7', 'background', 3],
+  ['diagram-series-8', 'background', 3],
 ]

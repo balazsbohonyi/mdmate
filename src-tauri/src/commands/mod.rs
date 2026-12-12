@@ -881,6 +881,28 @@ pub(crate) async fn image_paste(
     .map_err(|error| AppError::Task(error.to_string()))?
 }
 
+/// A picture dragged from the sidebar onto the text of the open document `id`: `path` must be a file
+/// the page may already read. Answers as `image_drop` does.
+#[tauri::command]
+pub(crate) async fn image_link(
+    app: tauri::AppHandle,
+    state: State<'_, Arc<AppState>>,
+    id: u32,
+    path: String,
+    stamp: String,
+) -> Result<crate::images::DroppedImage, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let linked = crate::images::link_image(&state, id, &path, &stamp)?;
+        if let Some(number) = state.documents().untitled_number(id) {
+            grant_draft(&app, &state, number);
+        }
+        Ok(linked)
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
 /// A picture dropped onto the text of the open document `id`: `path` must be one a native drop
 /// delivered. Answers with the link to write, and whether the file was copied into `assets` (a file
 /// outside the document's workspace folder) or is linked where it lies.

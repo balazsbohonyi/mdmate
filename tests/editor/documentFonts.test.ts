@@ -213,7 +213,7 @@ describe('ISC-563 & ISC-717: inline code scales optically with its surroundings 
     }
   })
 
-  it('reads --doc-code-ratio only in code blocks, source mode and the line-number gutter', () => {
+  it('reads --doc-code-ratio only in code blocks, source mode, the line-number gutter, lines of HTML source and the note of a picture that did not load', () => {
     const users = [
       'create.ts',
       'livePreview/theme.ts',
@@ -222,7 +222,12 @@ describe('ISC-563 & ISC-717: inline code scales optically with its surroundings 
     ].filter((file) =>
       readFileSync(join('src/editor', file), 'utf8').includes(FONT_VARIABLES.codeRatio),
     )
-    expect(users).toEqual(['create.ts', 'livePreview/box.ts'])
+    expect(users).toEqual([
+      'create.ts',
+      'livePreview/theme.ts',
+      'livePreview/blocks/theme.ts',
+      'livePreview/box.ts',
+    ])
   })
 })
 
