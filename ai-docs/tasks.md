@@ -255,7 +255,7 @@ Reading view and developer tools (owner request, 2026-12-05; plan: [T27 to T33](
 - [x] P9.2-T46: Double-click tab to maximize and restore panes, with accordion switching and session restore (depends on T45) — closes ISC-1173 to ISC-1176; ISC-1177 is the owner's
 - [x] P9.2-T47: Double-click blank tab-strip space to open a new untitled tab (after T46) — closes ISC-1178; ISC-1179 is the owner's
 - [x] P9.2-T48: A more visible line between split panes, in every theme (owner request, after T47) — closes ISC-1184; ISC-1185 is the owner's
-- [x] P9.2-T49: The sidebar edge is a 1 px line at rest and a 4 px band on hover, focus or drag, like the pane handle (owner request, after T48) — closes ISC-1186; ISC-1187 is the owner's
+- [x] P9.2-T49: The sidebar edge is a 1 px line at rest and a 4 px band on hover, focus or drag, like the pane handle (owner request, after T48) — closes ISC-1186 and ISC-1187
 
 ## Phase 10: Ship ([plan](phases/phase-10/plan.md))
 

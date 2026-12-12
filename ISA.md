@@ -3,7 +3,7 @@ task: "Build mdmate, a fast inline Markdown editor"
 slug: 20261107-mdmate
 project: mdmate
 phase: climbing
-progress: 1166/1179
+progress: 1167/1179
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-10T21:50:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1390,7 +1390,7 @@ Why: a dense keyboard-driven layout you can rearrange freely is what separates t
 - [x] ISC-1184: At rest, the line between two split panes contrasts with the page by a ratio of 1.5 to 1.7 in each built-in theme (dark, light, sepia and monochrome); it was 1.15 to 1.29.
 - [x] ISC-1185: The owner finds the line between split panes easier to see, and still quiet, in all four themes in the real window.
 - [x] ISC-1186: The sidebar edge is a 1 px line at rest and a 4 px band while the pointer is on it, it has the keyboard focus or it is pressed, and its grab box is 4 px wide in every state.
-- [ ] ISC-1187: The owner finds the sidebar edge quiet, clear of the sidebar's scrollbar, and easy to grab, in the real window.
+- [x] ISC-1187: The owner finds the sidebar edge quiet, clear of the sidebar's scrollbar, and easy to grab, in the real window.
 
 ### F2 · Reliable documents
 Why: nobody trusts an editor twice after it loses their words, so no action here may lose work.
@@ -2853,6 +2853,7 @@ Why: a note can be read as a page, not only edited, and the same note can be edi
 - 2026-12-02 (P9.2-T2): **Conjectured:** the build half of `languages-lazy` (ISC-71) inspected the chunks the page loads first. **Refuted by:** running `node scripts/check-arch.mjs languages-lazy --dist <a real --sourcemap build>` failed on the bundler's runtime stub (`rolldown-runtime-*.js`: 158 bytes, no map, no `sourceMappingURL` line), and the plain run only printed "build not inspected", so no real build had ever been scanned. **Learned:** a rule that passes with a note when its input is missing proves nothing until it has been run on a real input. **Criterion now:** the scan skips a chunk with no map and no `sourceMappingURL` line, fails one that names a map it lacks, and fails a build in which no chunk has a map; `math-mermaid-lazy` (ISC-1007) shares the scan, and both pass on a real build (tests/scripts/checkArch.test.ts).
 
 ## Verification
+- ISC-1187 (2026-12-12, P9.2-T49): the owner looked at the sidebar edge and its scrollbar in the real window, in all four themes, and said it looks great.
 - ISC-1186 (2026-12-12, P9.2-T49): `tests/shell/sidebarEdge.test.ts` (new: the box is `w-1` and `-right-0.5` with no colour of its own; the pseudo-element is `w-px` in `before:bg-handle` at rest and `before:w-1` in `before:bg-handle-active` on hover, focus-visible and active) and `tests/styles/tokenUse.test.ts` (ISC-505, now on the pseudo-element classes). Dev server on port 1430: the box measured 237 to 241 px (4 px) at rest and on hover; the line was 1 px at 2 px into the box, on the sidebar border, and the band 4 px in `--primary` on hover.
 - ISC-1185 (2026-12-12, P9.2-T48): the owner looked at the new lines in the real window and said "it looks good".
 - ISC-1184 (2026-12-11, P9.2-T48): `tests/styles/handleContrast.test.ts` (new; the four themes failed on the old values, 1.15, 1.29, 1.15 and 1.28, and pass on the new ones: dark and monochrome `oklch(0.37 …)`, light `oklch(0.83 0.008 85)`, sepia `#d1c3a2`, each 1.5 to 1.7 against `--background`). Dev server on port 1430, two split panes in each theme: the computed handle colour was the new one, and the line and the sidebar edge were seen in dark, light, sepia and monochrome.
