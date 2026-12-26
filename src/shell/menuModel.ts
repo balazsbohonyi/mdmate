@@ -148,6 +148,8 @@ export const MENU_LAYOUT: readonly MenuLayout[] = [
       COMMAND_IDS.pastePlain,
       SEP,
       COMMAND_IDS.selectAll,
+      SEP,
+      COMMAND_IDS.renameHeading,
     ],
   },
   {

@@ -150,6 +150,8 @@ describe('ISC-1356: the eight menus', () => {
       'Paste as Plain Text',
       '-',
       'Select All',
+      '-',
+      'Rename Heading...',
     ])
     expect(shape(menu(bar, 'Find').items)).toEqual([
       'Find...',

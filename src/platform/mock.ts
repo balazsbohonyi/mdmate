@@ -1,5 +1,5 @@
 import { Text } from '@codemirror/state'
-import { findAnchor } from '@/editor/headingSlug'
+import { findAnchor, headingAnchors } from '@/editor/headingSlug'
 import type { Endings } from '@/lib/endings'
 import { splitColonLine } from '@/lib/lineSuffix'
 import { freeName, nameProblem } from '@/lib/fileNames'
@@ -17,6 +17,12 @@ import type {
 } from './host'
 import { IDLE_INDEX, type IndexStatus } from './indexStatus'
 import type { WindowGeometry } from './windowGeometry'
+import type {
+  HeadingRenamePlan,
+  HeadingRenameReport,
+  OpenHeadingEdit,
+  Utf16Edit,
+} from './headingRename'
 import type { LinkInfo, LinkProblem } from './links'
 import { NO_GIT, type FileBranch, type GitReport } from './git'
 import type {
@@ -1675,6 +1681,202 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
           a.column - b.column,
       )
       return { references, files: withLinks.size, scanned, skipped: [], truncated: false }
+    },
+    planHeadingRename(id, line, buffers): Promise<HeadingRenamePlan> {
+      const doc = open.get(id)
+      const activeText =
+        buffers.find((b) => b.id === id)?.text ??
+        (doc === undefined ? '' : (files.read(doc.path) ?? ''))
+      const activeDoc = Text.of(activeText.split(/\r\n|\r|\n/))
+      const anchors = headingAnchors(activeDoc)
+      const hit = anchors.find((a) => activeDoc.lineAt(a.from).number === line)
+      const oldSlug = hit?.slug ?? ''
+      if (oldSlug === '') {
+        return Promise.resolve({ oldSlug: '', sameFileLinks: 0, otherFileLinks: 0, otherFiles: 0 })
+      }
+      const targetKey = doc !== undefined && doc.path !== '' ? pathKey(doc.path) : null
+      const scanMatches = (text: string, filePath: string | null, isSame: boolean): Utf16Edit[] => {
+        const edits: Utf16Edit[] = []
+        const re = /\]\(([^)\s]+)\)|\[[^\]]+\]:\s*(\S+)/g
+        let inFence = false
+        const lines = text.split('\n')
+        let offset = 0
+        for (const ln of lines) {
+          if (/^\s*(?:```|~~~)/.test(ln)) {
+            inFence = !inFence
+            offset += ln.length + 1
+            continue
+          }
+          if (!inFence) {
+            re.lastIndex = 0
+            for (const m of ln.matchAll(re)) {
+              const raw = (m[1] ?? m[2] ?? '').replace(/^<(.*)>$/, '$1')
+              const hash = raw.indexOf('#')
+              if (hash < 0) continue
+              const relPath = raw.slice(0, hash)
+              const frag = raw.slice(hash + 1)
+              const bare = frag.replace(/^user-content-/, '').toLowerCase()
+              if (bare !== oldSlug) continue
+              let points = false
+              if (relPath === '') points = isSame
+              else if (filePath !== null && targetKey !== null) {
+                const resolved = mockDescribeLink(files, filePath, relPath)
+                points = 'path' in resolved && pathKey(resolved.path) === targetKey
+              }
+              if (points) {
+                const rawIdx = (m.index ?? 0) + m[0].indexOf(raw)
+                const fragStart = offset + rawIdx + hash + 1
+                edits.push({ from: fragStart, to: fragStart + frag.length, insert: oldSlug })
+              }
+            }
+          }
+          offset += ln.length + 1
+        }
+        return edits
+      }
+      const sameFileLinks = scanMatches(activeText, doc?.path ?? null, true).length
+      let otherFileLinks = 0
+      let otherFiles = 0
+      if (targetKey !== null) {
+        const held = new Map<string, string>()
+        for (const b of buffers) {
+          const opened = open.get(b.id)
+          if (opened !== undefined) held.set(pathKey(opened.path), b.text)
+        }
+        for (const file of files.paths()) {
+          if (!insideRoot(file) || !isScannable(file) || pathKey(file) === targetKey) continue
+          const text = held.get(pathKey(file)) ?? files.read(file) ?? ''
+          const count = scanMatches(text, file, false).length
+          if (count > 0) {
+            otherFileLinks += count
+            otherFiles += 1
+          }
+        }
+      }
+      return Promise.resolve({ oldSlug, sameFileLinks, otherFileLinks, otherFiles })
+    },
+    applyHeadingRename(id, line, afterActiveText, buffers): Promise<HeadingRenameReport> {
+      const doc = open.get(id)
+      const beforeText =
+        buffers.find((b) => b.id === id)?.text ??
+        (doc === undefined ? '' : (files.read(doc.path) ?? ''))
+      const beforeDoc = Text.of(beforeText.split(/\r\n|\r|\n/))
+      const afterDoc = Text.of(afterActiveText.split(/\r\n|\r|\n/))
+      const beforeAnchors = headingAnchors(beforeDoc)
+      const afterAnchors = headingAnchors(afterDoc)
+      const slugMap = new Map<string, string>()
+      if (beforeAnchors.length === afterAnchors.length) {
+        beforeAnchors.forEach((old, i) => {
+          const next = afterAnchors[i]
+          if (next !== undefined && old.slug !== next.slug && old.slug !== '' && next.slug !== '') {
+            slugMap.set(old.slug, next.slug)
+          }
+        })
+      } else {
+        const old = beforeAnchors.find((a) => beforeDoc.lineAt(a.from).number === line)
+        const next = afterAnchors.find((a) => afterDoc.lineAt(a.from).number === line)
+        if (old !== undefined && next !== undefined && old.slug !== next.slug && next.slug !== '') {
+          slugMap.set(old.slug, next.slug)
+        }
+      }
+      if (slugMap.size === 0) {
+        return Promise.resolve({ openEdits: [], filesWritten: 0, linksUpdated: 0, failed: [] })
+      }
+      const targetKey = doc !== undefined && doc.path !== '' ? pathKey(doc.path) : null
+      const collectEdits = (
+        text: string,
+        filePath: string | null,
+        isSame: boolean,
+      ): Utf16Edit[] => {
+        const edits: Utf16Edit[] = []
+        const re = /\]\(([^)\s]+)\)|\[[^\]]+\]:\s*(\S+)/g
+        let inFence = false
+        const lines = text.split('\n')
+        let offset = 0
+        for (const ln of lines) {
+          if (/^\s*(?:```|~~~)/.test(ln)) {
+            inFence = !inFence
+            offset += ln.length + 1
+            continue
+          }
+          if (!inFence) {
+            re.lastIndex = 0
+            for (const m of ln.matchAll(re)) {
+              const raw = (m[1] ?? m[2] ?? '').replace(/^<(.*)>$/, '$1')
+              const hash = raw.indexOf('#')
+              if (hash < 0) continue
+              const relPath = raw.slice(0, hash)
+              const frag = raw.slice(hash + 1)
+              const hasPrefix = frag.startsWith('user-content-')
+              const bare = (hasPrefix ? frag.slice('user-content-'.length) : frag).toLowerCase()
+              const mapped = slugMap.get(bare)
+              if (mapped === undefined) continue
+              let points = false
+              if (relPath === '') points = isSame
+              else if (filePath !== null && targetKey !== null) {
+                const resolved = mockDescribeLink(files, filePath, relPath)
+                points = 'path' in resolved && pathKey(resolved.path) === targetKey
+              }
+              if (points) {
+                const rawIdx = (m.index ?? 0) + m[0].indexOf(raw)
+                const fragStart = offset + rawIdx + hash + 1
+                edits.push({
+                  from: fragStart,
+                  to: fragStart + frag.length,
+                  insert: hasPrefix ? `user-content-${mapped}` : mapped,
+                })
+              }
+            }
+          }
+          offset += ln.length + 1
+        }
+        return edits
+      }
+
+      const openEdits: OpenHeadingEdit[] = []
+      let filesWritten = 0
+      let linksUpdated = 0
+      const sameEdits = collectEdits(beforeText, doc?.path ?? null, true)
+      if (sameEdits.length > 0) {
+        openEdits.push({ id, edits: sameEdits })
+        linksUpdated += sameEdits.length
+      }
+      if (targetKey !== null) {
+        const openByPath = new Map<string, { id: number; path: string; text: string }>()
+        for (const b of buffers) {
+          const opened = open.get(b.id)
+          if (opened !== undefined && b.id !== id) {
+            openByPath.set(pathKey(opened.path), { id: b.id, path: opened.path, text: b.text })
+          }
+        }
+        for (const [, entry] of openByPath) {
+          const edits = collectEdits(entry.text, entry.path, false)
+          if (edits.length > 0) {
+            openEdits.push({ id: entry.id, edits })
+            linksUpdated += edits.length
+          }
+        }
+        for (const file of files.paths()) {
+          const key = pathKey(file)
+          if (!insideRoot(file) || !isScannable(file) || key === targetKey || openByPath.has(key))
+            continue
+          const text = files.read(file) ?? ''
+          const edits = collectEdits(text, file, false)
+          if (edits.length > 0) {
+            let next = ''
+            let at = 0
+            for (const e of edits.sort((a, b) => a.from - b.from)) {
+              next += text.slice(at, e.from) + e.insert
+              at = e.to
+            }
+            next += text.slice(at)
+            files.write(file, next)
+            filesWritten += 1
+            linksUpdated += edits.length
+          }
+        }
+      }
+      return Promise.resolve({ openEdits, filesWritten, linksUpdated, failed: [] })
     },
     async searchFolders(request, buffers, onBatch) {
       searchCurrent = request.id

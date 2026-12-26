@@ -23,6 +23,12 @@ export type { IndexStatus } from './indexStatus'
 export type { FileBranch, GitEntry, GitReport, GitStatusName } from './git'
 export { NO_GIT } from './git'
 export { IDLE_INDEX } from './indexStatus'
+export type {
+  HeadingRenamePlan,
+  HeadingRenameReport,
+  OpenHeadingEdit,
+  Utf16Edit,
+} from './headingRename'
 export type { Reference, ReferenceProblem, ReferencesFound } from './references'
 export type {
   OutlineAnswer,

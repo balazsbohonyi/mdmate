@@ -3,7 +3,7 @@ task: "Build Flitmark, a fast inline Markdown editor"
 slug: 20261107-flitmark
 project: flitmark
 phase: climbing
-progress: 1739/1752
+progress: 1745/1759
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-26T00:00:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1820,6 +1820,13 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1759 | bash | attempt guarded creation for paths outside open workspace roots, UNC/network paths, absolute paths, device names, and non-Markdown files (`.txt`, `.exe`, `.bat`) | every unsafe or non-Markdown target is refused without creating files or folders | cargo test --manifest-path src-tauri/Cargo.toml create_missing_md; pnpm test:web tests/links/createMissingMd.test.ts | literal | pass | 2026-12-26 |
 | ISC-1760 | bash | run release `pnpm perf open-1mb typing-1mb --runs 3` and verify `git diff src/lib/settings.ts` is empty | open-1mb median < 100 ms (ISC-5), typing-1mb p95 < 16 ms (ISC-7), zero new settings | pnpm perf open-1mb typing-1mb --runs 3 | literal | pass | 2026-12-26 |
 | ISC-1761 | manual | check broken `#anchor` hints and `Ctrl+Click` create-missing-`.md` banner in Live Preview, Source, and Reading view | owner verdict | owner review | literal | | |
+| ISC-1762 | bash | scan Markdown inline links, reference definitions, HTML `<a href>`, code blocks, and inline code with Rust `scan_anchors` | returns exact `#fragment` byte spans for same-file and cross-file local links while skipping code fences, inline code, and images | cargo test --manifest-path src-tauri/Cargo.toml heading_rename | literal | pass | 2026-12-26 |
+| ISC-1763 | bash | plan and apply heading rename in Rust across same-file, workspace files, dirty open buffers, duplicate headings (`-1`/`-2`), UTF-16/CRLF files, and code blocks | updates matching `#slug` fragments atomically preserving encoding and EOL, handles duplicate slug shifts, returns single-step UTF-16 edits for open buffers, leaves code blocks untouched | cargo test --manifest-path src-tauri/Cargo.toml heading_rename | literal | pass | 2026-12-26 |
+| ISC-1764 | bash | test `headingAtCaret` on ATX headings (with/without closing `#`), Setext headings (text or underline line), body lines, fenced code blocks, Reading view, and read-only states | returns exact text range and slug for editable ATX/Setext headings and `null` elsewhere | pnpm test:web tests/editor/headingRename.test.ts | literal | pass | 2026-12-26 |
+| ISC-1765 | bash | test context-aware `F2` dispatch (on heading line vs body line vs sidebar/Reading view) and `Rename Heading...` command registration | `F2` opens Rename Heading on editable heading lines and keeps file rename elsewhere; `Rename Heading...` registered in Edit menu, Command Palette, and Keyboard Settings | pnpm test:web tests/features/headingRename.test.ts tests/workbench/defaultCommands.test.ts tests/shell/menuModel.test.ts tests/features/keyboardGroups.test.ts | literal | pass | 2026-12-26 |
+| ISC-1766 | bash | test Rename Heading modal pre-fill, link count preview, confirm rewrite (single-step undo, regardless of `links.onRename`), and text-only toggle | rewrites heading + same-file + workspace links atomically in one undoable step when checked; renames heading text only when unchecked | pnpm test:web tests/features/headingRename.test.ts | literal | pass | 2026-12-26 |
+| ISC-1767 | bash | verify zero new settings and all style/font/title/arch checks pass | `git diff src/lib/settings.ts` empty; `pnpm check` and invariant tests pass | pnpm check; pnpm test:web tests/styles/uiTypeScale.test.ts tests/features/uiFont.test.ts tests/shell/noNativeTitle.test.ts | literal | pass | 2026-12-26 |
+| ISC-1768 | manual | press `F2` on headings in Live Preview and Source view in a multi-file workspace, verify modal preview, atomic link updates, single-step undo, and `F2` file rename elsewhere | owner verdict | owner review | literal | | |
 
 ## Features
 
@@ -3808,6 +3815,17 @@ Why: broken `#heading` anchors should be caught alongside missing files with cle
 - [x] ISC-1759: Guarded creation refuses targets outside open workspace roots, UNC/network paths, absolute paths, Windows device names, symlink escapes, and non-Markdown extensions, falling back to the existing warning/refusal without touching disk. (after: ISC-1757)
 - [x] ISC-1760: Release speed stays within ISC-5 (`open-1mb` < 100 ms) and ISC-7 (`typing-1mb` p95 < 16 ms), and no new setting is added. (after: ISC-1755, ISC-1756, ISC-1758)
 - [ ] ISC-1761: The owner finds broken `#anchor` checking and `Ctrl+Click` missing-`.md` creation right in the real window across Live Preview, Source, and Reading view. (after: ISC-1755, ISC-1756, ISC-1758)
+
+### F52 · Heading rename refactoring (F2 on a heading) (issue #78)
+Why: renaming a Markdown heading should safely update every `#slug` link pointing to it in the same file and across the workspace without breaking links or changing unrelated bytes.
+
+- [x] ISC-1762: Rust's fragment-aware link scanner (`scan_anchors`) finds exact `#fragment` byte spans for same-file `#slug` and cross-file `path.md#slug` inline links, reference definitions, and HTML `<a href>` tags while skipping code fences, inline code spans, and images.
+- [x] ISC-1763: Rust's heading rename planner and applier (`plan_heading_rename` / `apply_heading_rename`) counts and rewrites matching `#slug` links across the active file and open workspace roots (respecting dirty open buffers and duplicate-heading `-1`/`-2` disambiguation), writing closed files atomically with original encoding and line endings and returning single-step UTF-16 edits for open buffers. (after: ISC-1762)
+- [x] ISC-1764: `headingAtCaret` detects editable ATX and Setext headings (preserving `#` prefixes and Setext underlines) in Live Preview and Source view, and returns `null` on non-heading lines, inside code blocks, in Reading view, and in read-only views.
+- [x] ISC-1765: `F2` opens the Rename Heading prompt when editor focus sits on an editable Markdown heading line and keeps renaming the active file everywhere else; `Rename Heading...` is registered in the Edit menu, Command Palette, and Keyboard Settings. (after: ISC-1764)
+- [x] ISC-1766: The Rename Heading prompt pre-fills the heading text, previews matching link counts, updates heading and matching links atomically on confirm regardless of `links.onRename` (undoable in one step for open tabs), and supports a text-only toggle. (after: ISC-1763, ISC-1765)
+- [x] ISC-1767: Heading rename adds no new setting and passes all architecture, token, UI font, type scale, and no-native-title checks. (after: ISC-1765, ISC-1766)
+- [ ] ISC-1768: The owner finds `F2` heading rename refactoring right in the real window across Live Preview and Source view on a multi-file workspace. (after: ISC-1765, ISC-1766)
 
 ## Decisions
 

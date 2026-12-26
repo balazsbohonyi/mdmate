@@ -73,6 +73,11 @@ import { isFullscreen, isZen, toggleFullScreen, toggleZenMode } from './windowMo
 import { canCycleTabs, cycleTabs, stepTabs } from './tabCycle'
 import { devtoolsShown, toggleDevtools } from './devtools'
 import { devtoolsAvailable } from '@/lib/buildKind'
+import {
+  canRenameHeading,
+  isEditorFocused,
+  openRenameHeading,
+} from '@/features/headingRename/store'
 import { activeTabId, findTabReferences, renameTab, tabMenuState, tabPath } from './tabMenu'
 
 export const COMMAND_IDS = {
@@ -85,6 +90,7 @@ export const COMMAND_IDS = {
   saveAs: 'file.saveAs',
   revert: 'file.revert',
   rename: 'file.rename',
+  renameHeading: 'edit.renameHeading',
   findReferences: 'file.findReferences',
   clearRecent: 'file.clearRecent',
   find: 'edit.find',
@@ -381,17 +387,32 @@ export function registerDefaultCommands(): () => void {
       id: COMMAND_IDS.rename,
       group: 'File',
       title: 'Rename...',
-      description: 'Renames the active file in the sidebar and updates Markdown links to it.',
+      description: 'Renames the heading at the caret, or the active file in the sidebar.',
       keybinding: 'F2',
-      // A new file has no name to change, so naming it is Save As. A file on disk is renamed in its
-      // tree row, with the links that point at it, so it has to be in an open folder.
+      // On a Markdown heading line in the editor, F2 refactors the heading and its `#slug` links;
+      // everywhere else, it renames the active file in the sidebar as before.
       enabled: () => {
+        if (isEditorFocused() && canRenameHeading()) return true
         const tab = activeTabId()
         return tab !== null && tabMenuState(tab).canRename
       },
-      run: () => {
+      run: async () => {
+        if (isEditorFocused() && canRenameHeading()) {
+          await openRenameHeading()
+          return
+        }
         const tab = activeTabId()
-        return tab === null ? undefined : renameTab(tab)
+        if (tab !== null) await renameTab(tab)
+      },
+    }),
+    registerCommand({
+      id: COMMAND_IDS.renameHeading,
+      group: 'Edit',
+      title: 'Rename Heading...',
+      description: 'Renames the Markdown heading at the caret and updates matching #anchor links.',
+      enabled: () => canRenameHeading(),
+      run: async () => {
+        await openRenameHeading()
       },
     }),
     registerCommand({
