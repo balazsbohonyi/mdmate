@@ -17,6 +17,7 @@ import { scrollHold } from './scrollHold'
 import { sectionFolding } from './sectionFold'
 import { tokenHighlight } from './highlight'
 import { listEditing } from './lists'
+import { linkComplete } from './linkComplete'
 import { hoverHints } from './hoverHints'
 import { textDrag } from './textDrag'
 import { smartPaste } from './paste'
@@ -222,6 +223,7 @@ const withParser: Extension = [
   syntaxHighlighting(tokenHighlight),
   tableNav(),
   listEditing(),
+  linkComplete(),
   structuralMove(),
   wrapSelection(),
   smartPaste(),
@@ -302,6 +304,7 @@ function parsingExtensions(parser: boolean, needingIt: Extension): Extension {
         parseBeforeJumps,
         tableNav(),
         listEditing(),
+        linkComplete(),
         structuralMove(),
         wrapSelection(),
         smartPaste(),

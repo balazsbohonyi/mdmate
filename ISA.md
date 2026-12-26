@@ -3,7 +3,7 @@ task: "Build Flitmark, a fast inline Markdown editor"
 slug: 20261107-flitmark
 project: flitmark
 phase: climbing
-progress: 1727/1738
+progress: 1733/1745
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-26T00:00:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1806,6 +1806,13 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1745 | bash | copy link to heading and copy relative link to heading from the Outline context menu and Command Palette, including duplicate headings and inline markup | writes `[Heading](#slug)` or `[Heading](rel/path.md#slug)` to clipboard via `host.writeClipboard` | pnpm test:web tests/features/outlineCopyLink.test.ts | literal | | |
 | ISC-1746 | bash | inspect command registry, Go menu layout, and Keyboard settings | `Go to Heading in File...`, `Go to Heading in Workspace...`, `Copy Link to Heading`, and `Copy Relative Link to Heading` registered in Tabs & Navigation group and Go menu | pnpm test:web tests/workbench/defaultCommands.test.ts tests/shell/menuModel.test.ts tests/features/keyboardGroups.test.ts | literal | | |
 | ISC-1747 | manual | use `@`, `#`, `>`, `:` in Ctrl+P and Copy Link to Heading from Outline and Command Palette in the real window | owner verdict | owner review | literal | | |
+| ISC-1748 | bash | type inside `[text](` and `![alt](` in a Markdown editor with a link completion provider | suggests relative workspace file paths (encoded safely via `linkTarget`), prioritizing images in `![alt](`, and inserts the chosen target in one undoable step | pnpm test:web tests/editor/linkComplete.test.ts | literal | pass | 2026-12-26 |
+| ISC-1749 | bash | type `#` inside `[text](#` and `[text](other.md#` in a Markdown editor | suggests same-file and cross-file GitHub heading slugs (reflecting unsaved open buffers), inserting `#slug` cleanly | pnpm test:web tests/editor/linkComplete.test.ts | literal | pass | 2026-12-26 |
+| ISC-1750 | bash | test arrow navigation, Enter/Tab acceptance, Escape dismissal, and Ctrl+Space manual invocation; test inside fenced code, inline code, plain source, and read-only views | keyboard controls work cleanly; never triggers inside code blocks, inline code, non-Markdown tabs, or read-only views | pnpm test:web tests/editor/linkComplete.test.ts | literal | pass | 2026-12-26 |
+| ISC-1751 | bash | compute relative link paths across sibling, nested, parent, Windows-drive, and mixed-separator paths | returns exact POSIX relative links (and null across different drives) | pnpm test:web tests/lib/relPath.test.ts | literal | pass | 2026-12-26 |
+| ISC-1752 | bash | simulate Shift+drag of non-image files from sidebar onto editable Markdown text vs plain drag | Shift+drag inserts `[name](rel/path)` in one undoable step; plain drag still opens the file as a tab (P9.2-T41); images still insert on plain drag (P9.2-T42) | pnpm test:web tests/features/treeDragLink.test.ts | literal | pass | 2026-12-26 |
+| ISC-1753 | bash | check `src/editor/linkComplete.ts` against arch rules (`no-hard-coded-colors`, `no-vue-in-editor`, `no-native-title`) and `git diff src/lib/settings.ts` | zero hard-coded colors, zero Vue imports, zero new settings | node scripts/check-arch.mjs; pnpm test:web tests/shell/noNativeTitle.test.ts | literal | pass | 2026-12-26 |
+| ISC-1754 | manual | type relative links and `#anchors` with autocomplete and Shift+drag a `.md` file from sidebar onto editor text in Dark, Light, and Monochrome | owner verdict | owner review | literal | | |
 
 ## Features
 
@@ -3772,6 +3779,17 @@ Why: jumping to headings in the active file or across open folders and copying M
 - [x] ISC-1745: `Copy Link to Heading` copies `[Heading Text](#slug)` and `Copy Relative Link to Heading` copies `[Heading Text](path/file.md#slug)` from both the Command Palette (for the heading at/above the caret) and a themed right-click context menu on Outline rows. (after: ISC-1741)
 - [x] ISC-1746: `Go to Heading in File...`, `Go to Heading in Workspace...`, `Copy Link to Heading`, and `Copy Relative Link to Heading` are registered in the Tabs & Navigation group and placed in the Go menu, with no new setting added. (after: ISC-1743, ISC-1745)
 - [ ] ISC-1747: The owner finds Quick Heading Jump (`@`, `#`, `>`, `:` in `Ctrl+P`) and Copy Link to Heading right in the real window. (after: ISC-1743, ISC-1744, ISC-1745)
+
+### F50 · Markdown link and #anchor autocomplete and Shift+drag file linking (issue #76)
+Why: standard relative Markdown links and `#heading-slug` anchors should be fast to author without memorizing paths or switching away from standard Markdown.
+
+- [x] ISC-1748: Typing inside `[text](...)` triggers a themed completion popup suggesting workspace-relative paths formatted safely for Markdown (prioritizing image files inside `![alt](...)`), and accepting inserts the target in one undoable step.
+- [x] ISC-1749: Typing `#` inside `[text](#...)` or `[text](path/file.md#...)` suggests GitHub heading slugs from the current document or the target Markdown file (reflecting unsaved edits when open). (after: ISC-1748)
+- [x] ISC-1750: `Ctrl+Space` invokes link completion manually, `ArrowUp`/`ArrowDown`/`Enter`/`Tab`/`Escape` control the popup, and completion never triggers inside fenced/indented code blocks, inline code, plain-source tabs, or read-only views. (after: ISC-1748)
+- [x] ISC-1751: Relative path resolution (`relativeLinkPath` / `resolveRelativePath`) computes exact POSIX relative paths across sibling, nested, parent, Windows-drive, and mixed-separator paths (returning `null` across different drives).
+- [x] ISC-1752: Holding `Shift` while dragging non-image workspace files from the sidebar onto editable Markdown text inserts `[name](relative/path)` in one undoable step, while plain drag still opens the file as a tab (P9.2-T41) and images still insert on plain drag (P9.2-T42). (after: ISC-1751)
+- [x] ISC-1753: Link completion uses design tokens only (`--popover`, `--accent`, `--border`, `--primary`), keeps `src/editor/` free of Vue, and adds no new setting. (after: ISC-1748)
+- [ ] ISC-1754: The owner finds link & `#anchor` autocomplete and Shift+drag file linking right in the real window across Dark, Light, and Monochrome themes. (after: ISC-1748, ISC-1749, ISC-1752)
 
 ## Decisions
 

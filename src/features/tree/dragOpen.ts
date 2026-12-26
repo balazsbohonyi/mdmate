@@ -1,13 +1,14 @@
-import { openPath, reportOpenFailures } from '@/documents/store'
-import { dropPosition, imageSink, insertDropped } from '@/editor/imagePaste'
+import { documentOfTab, openPath, reportOpenFailures } from '@/documents/store'
+import { dropPosition, imageSink, insertDropped, linkTarget } from '@/editor/imagePaste'
 import { editorUnder, paneUnder } from '@/features/drop'
+import { relativeLinkPath } from '@/lib/relPath'
 import type { Point } from '@/platform'
 import { focusActiveEditor } from '@/workbench/focus'
 import { findPane, type TabId } from '@/workbench/splitTree'
 import { isPinned, moveTabTo, selectTab, splitPaneAtEdge, workbenchLayout } from '@/workbench/store'
 import type { FileDrop, TextDrop } from '@/workbench/tabDrag'
 import type { DropTarget } from '@/workbench/tabDropTarget'
-import { isImageName } from './model'
+import { baseName, isImageName } from './model'
 import { afterOpens } from './store'
 
 /**
@@ -41,18 +42,74 @@ export function textDropAt(point: Point): TextDrop | null {
  * and the others still open. On a document's text the pictures become links there and only the
  * other files open, in that pane. It runs after any open still in progress.
  */
+/** Display label for a workspace file inserted as a Markdown link via Shift+drag. */
+function linkLabelFor(path: string): string {
+  const name = baseName(path)
+  const stripped = name.replace(/\.(?:md|markdown|mdown|mkd|mkdn|mdx)$/i, '')
+  const label = stripped === '' ? name : stripped
+  return label.replaceAll('[', '\\[').replaceAll(']', '\\]')
+}
+
+/** Inserts relative Markdown links `[name](rel/path)` at `at` in `view` in one undoable step. */
+function insertFileLinks(
+  view: TextDrop['view'],
+  paneId: TextDrop['paneId'],
+  paths: readonly string[],
+  at: number,
+): boolean {
+  const tab = findPane(workbenchLayout.value, paneId)?.activeTab ?? null
+  const doc = tab === null ? undefined : documentOfTab(tab)
+  if (doc === undefined || doc.untitled || doc.kind !== 'markdown' || view.state.readOnly) {
+    return false
+  }
+  const parts: string[] = []
+  for (const path of paths) {
+    const rel = relativeLinkPath(doc.path, path)
+    if (rel === null) continue
+    parts.push(`[${linkLabelFor(path)}](${linkTarget(rel)})`)
+  }
+  if (parts.length === 0) return false
+  const insert = parts.join(' ')
+  const pos = Math.min(Math.max(at, 0), view.state.doc.length)
+  view.dispatch({
+    changes: { from: pos, to: pos, insert },
+    selection: { anchor: pos + insert.length },
+    scrollIntoView: true,
+    userEvent: 'input.drop',
+  })
+  return true
+}
+
 export function openDraggedFiles(
   paths: readonly string[],
   grabbed: string,
   target: FileDrop,
+  options: { readonly linkNonImages?: boolean } = {},
 ): Promise<void> {
   if (target.kind !== 'text') return afterOpens(() => openAt(paths, grabbed, target))
   return afterOpens(async () => {
     const { view, at, paneId, preview } = target
-    const linked = await insertDropped(view, paths.filter(isImageName), at, 'sidebar')
-    const rest = linked ? paths.filter((path) => !isImageName(path)) : paths
-    if (rest.length > 0) await openAt(rest, grabbed, { kind: 'pane', paneId, preview })
-    else view.focus()
+    const images = paths.filter(isImageName)
+    const others = paths.filter((path) => !isImageName(path))
+    let insertAt = at
+    if (images.length > 0) {
+      const beforeLen = view.state.doc.length
+      const linkedImages = await insertDropped(view, images, insertAt, 'sidebar')
+      if (linkedImages) insertAt += view.state.doc.length - beforeLen
+      else {
+        await openAt(paths, grabbed, { kind: 'pane', paneId, preview })
+        return
+      }
+    }
+    if (others.length > 0) {
+      if (options.linkNonImages === true && insertFileLinks(view, paneId, others, insertAt)) {
+        view.focus()
+        return
+      }
+      await openAt(others, grabbed, { kind: 'pane', paneId, preview })
+      return
+    }
+    view.focus()
   })
 }
 
