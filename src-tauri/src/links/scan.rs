@@ -72,8 +72,33 @@ pub(crate) struct Edit {
     pub(crate) text: String,
 }
 
-/// Finds every link to a local file in `text`.
-pub(crate) fn scan(text: &str) -> Vec<Link> {
+/// A link carrying a `#fragment` anchor (same-file `#slug` or cross-file `path.md#slug`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct AnchorLink {
+    pub(crate) form: Form,
+    /// Empty for same-file `#slug`; decoded relative path for `other.md#slug`.
+    pub(crate) path: String,
+    /// Exact byte span of the fragment AFTER `#` (excluding `#` itself).
+    pub(crate) fragment_span: Range<usize>,
+    /// Decoded fragment text.
+    pub(crate) fragment: String,
+    /// Raw fragment text as written after `#`.
+    pub(crate) raw_fragment: String,
+    /// Line of the start of the fragment, from 1.
+    pub(crate) line: usize,
+}
+
+/// One raw link target extracted from Markdown/HTML before path/fragment filtering.
+struct RawTarget {
+    span: Range<usize>,
+    wrapping: Wrapping,
+    form: Form,
+    markdown: bool,
+}
+
+/// Walks `text` once, skipping fenced code blocks and inline code spans, and collects every raw
+/// link/image/reference/HTML target span in document order.
+fn scan_raw(text: &str) -> Vec<RawTarget> {
     let mut found = Vec::new();
     let mut open: Option<usize> = None;
     let mut fence: Option<(u8, usize)> = None;
@@ -88,23 +113,32 @@ pub(crate) fn scan(text: &str) -> Vec<Link> {
             continue;
         }
         if let Some(opening) = opens_fence(line) {
-            flush(text, &mut open, start, &mut found);
+            flush_raw(text, &mut open, start, &mut found);
             fence = Some(opening);
             continue;
         }
         if line.trim().is_empty() {
-            flush(text, &mut open, start, &mut found);
+            flush_raw(text, &mut open, start, &mut found);
             continue;
         }
-        if let Some(link) = reference_definition(text, start, offset) {
-            flush(text, &mut open, start, &mut found);
-            found.push(link);
+        if let Some(raw) = reference_definition_raw(text, start, offset) {
+            flush_raw(text, &mut open, start, &mut found);
+            found.push(raw);
             continue;
         }
         open.get_or_insert(start);
     }
-    flush(text, &mut open, offset, &mut found);
-    found.sort_by_key(|link| link.span.start);
+    flush_raw(text, &mut open, offset, &mut found);
+    found.sort_by_key(|target| target.span.start);
+    found
+}
+
+/// Finds every link to a local file in `text`.
+pub(crate) fn scan(text: &str) -> Vec<Link> {
+    let mut found: Vec<Link> = scan_raw(text)
+        .into_iter()
+        .filter_map(|raw| link_at(text, raw.span, raw.wrapping, raw.form, raw.markdown))
+        .collect();
     let mut line = 1;
     let mut at = 0;
     for link in &mut found {
@@ -118,10 +152,30 @@ pub(crate) fn scan(text: &str) -> Vec<Link> {
     found
 }
 
+/// Finds every local link carrying a `#fragment` (same-file `#slug` or cross-file `path.md#slug`)
+/// with the exact byte span of its fragment, skipping code blocks, inline code, and images.
+pub(crate) fn scan_anchors(text: &str) -> Vec<AnchorLink> {
+    let mut found: Vec<AnchorLink> = scan_raw(text)
+        .into_iter()
+        .filter_map(|raw| anchor_link_at(text, raw.span, raw.form, raw.markdown))
+        .collect();
+    let mut line = 1;
+    let mut at = 0;
+    for link in &mut found {
+        line += text.as_bytes()[at..link.fragment_span.start]
+            .iter()
+            .filter(|byte| **byte == b'\n')
+            .count();
+        at = link.fragment_span.start;
+        link.line = line;
+    }
+    found
+}
+
 /// Scans the lines gathered so far as one paragraph.
-fn flush(text: &str, open: &mut Option<usize>, end: usize, found: &mut Vec<Link>) {
+fn flush_raw(text: &str, open: &mut Option<usize>, end: usize, found: &mut Vec<RawTarget>) {
     if let Some(start) = open.take() {
-        inline(text, start..end, found);
+        inline_raw(text, start..end, found);
     }
 }
 
@@ -261,7 +315,7 @@ fn code_span_end(bytes: &[u8], from: usize, end: usize, len: usize) -> Option<us
 }
 
 /// Scans one paragraph: links, images and the tags of `<img>` and `<a>`.
-fn inline(text: &str, range: Range<usize>, found: &mut Vec<Link>) {
+fn inline_raw(text: &str, range: Range<usize>, found: &mut Vec<RawTarget>) {
     let bytes = text.as_bytes();
     let end = range.end;
     let mut i = range.start;
@@ -279,7 +333,7 @@ fn inline(text: &str, range: Range<usize>, found: &mut Vec<Link>) {
                 let run = bytes[i..end].iter().take_while(|b| **b == b'`').count();
                 i = code_span_end(bytes, i + run, end, run).unwrap_or(i + run);
             }
-            b'<' => i = tag(text, i, end, found),
+            b'<' => i = tag_raw(text, i, end, found),
             b'[' => {
                 openers.push(i);
                 i += 1;
@@ -292,7 +346,12 @@ fn inline(text: &str, range: Range<usize>, found: &mut Vec<Link>) {
                 {
                     let image = open > range.start && bytes[open - 1] == b'!';
                     let form = if image { Form::Image } else { Form::Inline };
-                    found.extend(link_at(text, dest, wrapping, form, true));
+                    found.push(RawTarget {
+                        span: dest,
+                        wrapping,
+                        form,
+                        markdown: true,
+                    });
                     i = next;
                 } else {
                     i += 1;
@@ -409,7 +468,7 @@ fn title(bytes: &[u8], i: usize, end: usize) -> Option<usize> {
 // ---- reference definitions ----------------------------------------------------------------
 
 /// `[label]: target "title"` on one line, in a quote or not.
-fn reference_definition(text: &str, start: usize, end: usize) -> Option<Link> {
+fn reference_definition_raw(text: &str, start: usize, end: usize) -> Option<RawTarget> {
     let bytes = text.as_bytes();
     let mut i = start;
     let mut indent = 0;
@@ -460,14 +519,19 @@ fn reference_definition(text: &str, start: usize, end: usize) -> Option<Link> {
     if !text[j..end].trim().is_empty() {
         return None;
     }
-    link_at(text, dest, wrapping, Form::Reference, true)
+    Some(RawTarget {
+        span: dest,
+        wrapping,
+        form: Form::Reference,
+        markdown: true,
+    })
 }
 
 // ---- HTML ---------------------------------------------------------------------------------
 
 /// Handles a `<` at `i`: the tag of an `<img>` or `<a>`, or a web autolink to step over. Returns
 /// where scanning goes on.
-fn tag(text: &str, i: usize, end: usize, found: &mut Vec<Link>) -> usize {
+fn tag_raw(text: &str, i: usize, end: usize, found: &mut Vec<RawTarget>) -> usize {
     let bytes = text.as_bytes();
     let mut j = i + 1;
     while j < end && bytes[j].is_ascii_alphabetic() {
@@ -557,7 +621,12 @@ fn tag(text: &str, i: usize, end: usize, found: &mut Vec<Link>) -> usize {
         }
     }
     if let Some((span, wrapping)) = value {
-        found.extend(link_at(text, span, wrapping, form, false));
+        found.push(RawTarget {
+            span,
+            wrapping,
+            form,
+            markdown: false,
+        });
     }
     j + 1
 }
@@ -603,6 +672,63 @@ fn link_at(
         wrapping,
         percent,
         colon_line: place.is_some(),
+        line: 0,
+    })
+}
+
+/// Turns a raw target carrying a `#fragment` into an [`AnchorLink`], or `None` for images,
+/// fragment-less targets, web/absolute/network targets, or invalid escapes.
+fn anchor_link_at(
+    text: &str,
+    target: Range<usize>,
+    form: Form,
+    markdown: bool,
+) -> Option<AnchorLink> {
+    if matches!(form, Form::Image | Form::HtmlImage) {
+        return None;
+    }
+    let whole = text.get(target.clone())?;
+    let hash_offset = whole.find('#')?;
+    let raw_path = &whole[..hash_offset];
+    let raw_fragment = &whole[hash_offset + 1..];
+    if raw_fragment.is_empty() || raw_fragment.chars().any(char::is_control) {
+        return None;
+    }
+    let path = if raw_path.is_empty() {
+        String::new()
+    } else {
+        let (clean_path, _) = split_line(raw_path);
+        if clean_path.is_empty()
+            || clean_path.starts_with(['/', '\\'])
+            || clean_path.chars().any(char::is_control)
+        {
+            return None;
+        }
+        let unescaped = if markdown {
+            unescape(clean_path)
+        } else {
+            clean_path.to_owned()
+        };
+        let decoded = decode(&unescaped).ok()?;
+        if decoded.contains(':') || decoded.chars().any(char::is_control) {
+            return None;
+        }
+        decoded
+    };
+    let unescaped_frag = if markdown {
+        unescape(raw_fragment)
+    } else {
+        raw_fragment.to_owned()
+    };
+    let fragment = decode(&unescaped_frag).ok()?;
+    let frag_start = target.start + hash_offset + 1;
+    let frag_end = target.end;
+    Some(AnchorLink {
+        form,
+        path,
+        fragment_span: frag_start..frag_end,
+        fragment,
+        raw_fragment: raw_fragment.to_owned(),
         line: 0,
     })
 }

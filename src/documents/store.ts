@@ -953,6 +953,26 @@ export function invalidateDocumentLinks(docId?: number, href?: string): void {
   for (const doc of documents.values()) doc.invalidateLinks(href)
 }
 
+/** Snapshot of every open document's current text, for Rust heading-rename planning/apply. */
+export function openDocumentBuffers(): { id: number; text: string }[] {
+  return [...documents.values()].map((doc) => ({ id: doc.id, text: doc.master.doc.toString() }))
+}
+
+/** Applies a batch of UTF-16 edits to open document `docId` in one undoable transaction. */
+export function applyOpenDocumentChanges(
+  docId: number,
+  changes: readonly { readonly from: number; readonly to: number; readonly insert: string }[],
+): boolean {
+  if (changes.length === 0) return false
+  const doc = documents.get(docId)
+  if (doc === undefined) return false
+  const tabs = tabsOfDocument(docId)
+  const firstTab = tabs[0]
+  if (firstTab === undefined) return false
+  doc.followerFor(firstTab).dispatch({ changes, userEvent: 'input.renameHeading' })
+  return true
+}
+
 /** True while a document's close is waiting on the user. */
 export const hasPendingClose = computed(() => pendingClose.value !== null)
 

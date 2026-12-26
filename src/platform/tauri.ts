@@ -12,6 +12,7 @@ import type {
   SavedAs,
   SavedFile,
 } from './host'
+import { parseHeadingRenamePlan, parseHeadingRenameReport } from './headingRename'
 import { parseFollowedLink, parseLinkInfo, parseLinkProblem } from './links'
 import { parseFileBranch, parseGitReport } from './git'
 import { parseIndexStatus } from './indexStatus'
@@ -468,6 +469,21 @@ export const tauriHost: Host = {
   },
   async findReferences(path, buffers) {
     return parseReferencesFound(await invoke<unknown>('find_references', { path, buffers }))
+  },
+  async planHeadingRename(id, line, buffers) {
+    return parseHeadingRenamePlan(
+      await invoke<unknown>('plan_heading_rename', { id, line, buffers }),
+    )
+  },
+  async applyHeadingRename(id, line, afterActiveText, buffers) {
+    return parseHeadingRenameReport(
+      await invoke<unknown>('apply_heading_rename', {
+        id,
+        line,
+        afterActiveText,
+        buffers,
+      }),
+    )
   },
   async searchFolders(request, buffers, onBatch) {
     const channel = new Channel<unknown>()

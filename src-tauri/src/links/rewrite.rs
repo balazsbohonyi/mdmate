@@ -259,6 +259,14 @@ impl Wanted {
             })
             .collect()
     }
+
+    /// True when `link_path`, written inside `file`, resolves to this target.
+    pub(crate) fn resolves_to(&self, file: &Path, link_path: &str, ignore_case: bool) -> bool {
+        Abs::of(file)
+            .map(|f| f.parent())
+            .and_then(|dir| dir.join_link(link_path))
+            .is_some_and(|reached| reached.same_as(&self.0, ignore_case))
+    }
 }
 
 /// The two ends of a move, as names.

@@ -6,6 +6,7 @@
 
 pub(crate) mod flow;
 pub(crate) mod guard;
+pub(crate) mod heading_rename;
 pub(crate) mod licenses;
 pub(crate) mod references;
 pub(crate) mod rewrite;

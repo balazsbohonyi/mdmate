@@ -172,16 +172,17 @@ describe('the default commands', () => {
       [COMMAND_IDS.paste]: 'Ctrl+V',
       [COMMAND_IDS.pastePlain]: 'Ctrl+Shift+V',
       [COMMAND_IDS.selectAll]: 'Ctrl+A',
+      [COMMAND_IDS.renameHeading]: undefined,
     })
   })
 
   it('can be registered a second time before the first is removed, as hot reload does', () => {
     const removeOld = removeCommands
     removeCommands = registerDefaultCommands()
-    expect(listCommands()).toHaveLength(92)
+    expect(listCommands()).toHaveLength(93)
     // The old shell unmounts after the new one has mounted, and removes what it registered.
     removeOld()
-    expect(listCommands()).toHaveLength(92)
+    expect(listCommands()).toHaveLength(93)
     expect(shortcutLabel(COMMAND_IDS.toggleSidebar, 'other')).toBe('Ctrl+Shift+B')
   })
 
@@ -189,7 +190,7 @@ describe('the default commands', () => {
     removeCommands()
     expect(listCommands()).toEqual([])
     removeCommands = registerDefaultCommands()
-    expect(listCommands()).toHaveLength(92)
+    expect(listCommands()).toHaveLength(93)
   })
 })
 
@@ -482,7 +483,7 @@ describe('ISC-412: every command is in one of the eight groups', () => {
         'findReferences',
         'clearRecent',
       ),
-      Edit: ids('undo', 'redo', 'cut', 'copy', 'paste', 'pastePlain', 'selectAll'),
+      Edit: ids('undo', 'redo', 'cut', 'copy', 'paste', 'pastePlain', 'selectAll', 'renameHeading'),
       Find: ids('find', 'replace', 'findNext', 'findPrevious', 'findInFolders'),
       Formatting: ids(
         'bold',
@@ -561,9 +562,9 @@ describe('ISC-412: every command is in one of the eight groups', () => {
       Help: ids('keyboardShortcuts', 'releaseNotes', 'openConfigFolder', 'about'),
     })
     expect(Object.values(byGroup).map((list) => list.length)).toEqual(
-      expect.arrayContaining([10, 7, 5, 13, 28, 19, 6, 4]),
+      expect.arrayContaining([10, 8, 5, 13, 28, 19, 6, 4]),
     )
-    expect(listCommands()).toHaveLength(92)
+    expect(listCommands()).toHaveLength(93)
   })
 
   it('has a group for every id the table names, so none is left out of the page', () => {

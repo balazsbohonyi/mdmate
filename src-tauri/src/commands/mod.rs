@@ -1526,6 +1526,41 @@ pub(crate) async fn find_references(
     .map_err(|error| AppError::Task(error.to_string()))?
 }
 
+/// Counts `#slug` links pointing at the heading on `line` (1-based) in document `id` across the
+/// active file and open workspace roots.
+#[tauri::command]
+pub(crate) async fn plan_heading_rename(
+    state: State<'_, Arc<AppState>>,
+    id: u32,
+    line: usize,
+    buffers: Vec<links::flow::Buffer>,
+) -> Result<links::heading_rename::HeadingRenamePlan, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        links::heading_rename::plan_for(&state, id, line, &buffers)
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Rewrites `#slug` links pointing at the renamed heading across open buffers (returning UTF-16
+/// edits for single-step undo) and closed workspace files (atomically preserving encoding & EOL).
+#[tauri::command]
+pub(crate) async fn apply_heading_rename(
+    state: State<'_, Arc<AppState>>,
+    id: u32,
+    line: usize,
+    after_active_text: String,
+    buffers: Vec<links::flow::Buffer>,
+) -> Result<links::heading_rename::HeadingRenameReport, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        links::heading_rename::apply_for(&state, id, line, &after_active_text, &buffers)
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
 /// Searches the text of every file in the open folders for `request.query`. Hits stream to
 /// `on_batch` at most every 50 ms; the answer says how the search ended. A search with a higher id
 /// stops this one, and [`search_cancel`] stops it too. `buffers` are the open documents with edits

@@ -4,6 +4,7 @@ import type { FollowedLink, LinkInfo, LinkProblem } from './links'
 import type { IndexStatus } from './indexStatus'
 import type { FileBranch, GitReport } from './git'
 import type { QuickOpenAnswer } from './quickOpen'
+import type { HeadingRenamePlan, HeadingRenameReport } from './headingRename'
 import type { ReferencesFound } from './references'
 import type { RewriteBuffer, RewriteChange, RewriteDone, RewritePlanned } from './rewrite'
 import type { OutlineAnswer, OutlineRequest, WorkspaceHeadingsAnswer } from './outline'
@@ -681,6 +682,22 @@ export interface Host {
    * the file's.
    */
   findReferences(path: string, buffers: readonly RewriteBuffer[]): Promise<ReferencesFound>
+  /** Counts `#slug` links pointing at the heading on `line` (1-based) in document `id`. */
+  planHeadingRename(
+    id: number,
+    line: number,
+    buffers: readonly RewriteBuffer[],
+  ): Promise<HeadingRenamePlan>
+  /**
+   * Rewrites `#slug` links pointing at the renamed heading across open buffers (returning UTF-16
+   * edits) and closed workspace files (atomically preserving encoding and line endings).
+   */
+  applyHeadingRename(
+    id: number,
+    line: number,
+    afterActiveText: string,
+    buffers: readonly RewriteBuffer[],
+  ): Promise<HeadingRenameReport>
   /**
    * Searches the text of every file in the open folders. Hits arrive through `onBatch`, at most
    * every 50 ms, and the answer says how the search ended. A search with a higher id stops the one
