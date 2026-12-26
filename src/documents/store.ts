@@ -22,6 +22,7 @@ import {
 import type { PaneId, TabId } from '@/workbench/splitTree'
 import { docIdOf, isPanelTab } from '@/workbench/tabs'
 import { Document } from './document'
+import { BROKEN_HINT, missingHeadingHint, type LinkCheckResult } from '@/editor/brokenLinks'
 import { createLinkCompletionProvider } from './linkComplete'
 import type { Follower } from './follower'
 import { clearDocMeta, docMeta, patchDocMeta, removeDocMeta, setDocMeta } from './meta'
@@ -264,7 +265,16 @@ function documentOptions(
     assetUrl: (path) => host.assetUrl(path),
     imageBoundary: (path) => imageBoundaryOf(path),
     followLink: (tabId, href) => linkFollower?.(tabId, href),
-    checkLinks: (hrefs) => host.checkLinks(id, hrefs),
+    checkLinks: async (hrefs): Promise<readonly LinkCheckResult[]> => {
+      const buffers = [...documents.values()]
+        .filter((d) => d.dirty && !d.untitled)
+        .map((d) => ({ id: d.id, text: d.master.doc.toString() }))
+      const problems = await host.checkLinkProblems(id, hrefs, buffers)
+      return problems.map((problem): LinkCheckResult => {
+        if (problem === null) return false
+        return problem.kind === 'missing-file' ? BROKEN_HINT : missingHeadingHint(problem.fragment)
+      })
+    },
     completeLinks: createLinkCompletionProvider(
       () => {
         const doc = documents.get(id)
@@ -933,6 +943,15 @@ onTabClosed((tabId, record) => {
   documents.get(record.docId)?.closeFollower(tabId)
   release(record.docId)
 })
+
+/** Drops cached broken-link answers for `docId` (or all documents) so views re-check immediately. */
+export function invalidateDocumentLinks(docId?: number, href?: string): void {
+  if (docId !== undefined) {
+    documents.get(docId)?.invalidateLinks(href)
+    return
+  }
+  for (const doc of documents.values()) doc.invalidateLinks(href)
+}
 
 /** True while a document's close is waiting on the user. */
 export const hasPendingClose = computed(() => pendingClose.value !== null)

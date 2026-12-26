@@ -1,6 +1,6 @@
 import type { Endings } from '@/lib/endings'
 import type { LinksOnRename } from '@/lib/settings'
-import type { FollowedLink, LinkInfo } from './links'
+import type { FollowedLink, LinkInfo, LinkProblem } from './links'
 import type { IndexStatus } from './indexStatus'
 import type { FileBranch, GitReport } from './git'
 import type { QuickOpenAnswer } from './quickOpen'
@@ -381,6 +381,25 @@ export interface Host {
    * there. At most 500 targets per call. Opens and grants nothing.
    */
   checkLinks(id: number, hrefs: readonly string[]): Promise<boolean[]>
+  /**
+   * For each target written in a document, returns whether its file is missing or its cross-file
+   * `#anchor` heading does not exist in the target Markdown file (respecting unsaved open buffers).
+   */
+  checkLinkProblems(
+    id: number,
+    hrefs: readonly string[],
+    buffers: readonly RewriteBuffer[],
+  ): Promise<(LinkProblem | null)[]>
+  /**
+   * Returns the resolved display path if `href` is a missing relative Markdown link strictly inside
+   * an open workspace root, or null otherwise.
+   */
+  canCreateMissingLink(id: number, href: string): Promise<string | null>
+  /**
+   * Creates a missing relative Markdown link target inside an open workspace root (including any
+   * missing parent folders inside that root), grants it, and returns its display path.
+   */
+  createMissingLink(id: number, href: string): Promise<string>
   /**
    * Shows the system's folder dialog and makes the chosen folder a workspace root, which is also
    * what lets Rust list and open files inside it. Resolves to the folder, or null when cancelled.

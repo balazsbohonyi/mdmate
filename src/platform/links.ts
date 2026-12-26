@@ -112,6 +112,25 @@ export function parseLinkInfo(raw: unknown): LinkInfo {
   }
 }
 
+/** What is wrong with a checked link target, if anything. Mirrors `links::LinkProblem`. */
+export type LinkProblem =
+  | { readonly kind: 'missing-file' }
+  | { readonly kind: 'missing-heading'; readonly fragment: string }
+
+/** Checks what Rust returned for one entry of `check_link_problems`. */
+export function parseLinkProblem(raw: unknown): LinkProblem | null {
+  if (raw === null || raw === undefined) return null
+  const value = record(raw)
+  switch (value.kind) {
+    case 'missing-file':
+      return { kind: 'missing-file' }
+    case 'missing-heading':
+      return { kind: 'missing-heading', fragment: text(value, 'fragment') }
+    default:
+      throw new Error(`unknown link problem ${String(value.kind)}`)
+  }
+}
+
 /** Checks what Rust returned for `follow_link`. */
 export function parseFollowedLink(raw: unknown): FollowedLink {
   const value = record(raw)

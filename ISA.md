@@ -3,7 +3,7 @@ task: "Build Flitmark, a fast inline Markdown editor"
 slug: 20261107-flitmark
 project: flitmark
 phase: climbing
-progress: 1733/1745
+progress: 1739/1752
 started: 2026-11-07T00:30:52Z
 updated: 2026-12-26T00:00:00Z
 principal_stated_goal: "Build a markdown editor that follows the markdown inline editing philosophy from Obsidian and simplicity of SublimeText."
@@ -1813,6 +1813,13 @@ Commands: `pnpm test:rust <filter>` runs Cargo tests, `pnpm test:web <file>` run
 | ISC-1752 | bash | simulate Shift+drag of non-image files from sidebar onto editable Markdown text vs plain drag | Shift+drag inserts `[name](rel/path)` in one undoable step; plain drag still opens the file as a tab (P9.2-T41); images still insert on plain drag (P9.2-T42) | pnpm test:web tests/features/treeDragLink.test.ts | literal | pass | 2026-12-26 |
 | ISC-1753 | bash | check `src/editor/linkComplete.ts` against arch rules (`no-hard-coded-colors`, `no-vue-in-editor`, `no-native-title`) and `git diff src/lib/settings.ts` | zero hard-coded colors, zero Vue imports, zero new settings | node scripts/check-arch.mjs; pnpm test:web tests/shell/noNativeTitle.test.ts | literal | pass | 2026-12-26 |
 | ISC-1754 | manual | type relative links and `#anchors` with autocomplete and Shift+drag a `.md` file from sidebar onto editor text in Dark, Light, and Monochrome | owner verdict | owner review | literal | | |
+| ISC-1755 | bash | mount an editor with valid, duplicate, and missing same-file `#slug` links (inline and in a GFM table) and edit headings live | missing anchors get `.cm-md-link-broken` and `data-hint="Missing heading #<slug>"`; valid and newly added headings clear the mark | pnpm test:web tests/links/brokenAnchors.test.ts | literal | pass | 2026-12-26 |
+| ISC-1756 | bash | check cross-file `file.md#slug`, dirty-buffer `#slug`, `#L12` / `#L12-L20` line suffixes, and missing files in Rust and web | missing cross-file anchors return `"Missing heading #<slug>"`; missing files return `"Missing file"`; `#L12` line suffixes stay valid when the file exists | cargo test --manifest-path src-tauri/Cargo.toml anchor_check; pnpm test:web tests/links/brokenAnchors.test.ts | literal | pass | 2026-12-26 |
+| ISC-1757 | bash | follow a missing relative `.md` link inside an open workspace root via `followLinkFrom` and verify `PaneNotice` banner and cancel path | opens `Create <href>?` confirmation banner; Cancel clears banner and touches no files | pnpm test:web tests/links/createMissingMd.test.ts | literal | pass | 2026-12-26 |
+| ISC-1758 | bash | confirm `Create` on a missing relative `.md` link (including nested folder `sub/arch.md`) | creates parent directories and `.md` file inside root, opens it in a tab, and clears broken status | cargo test --manifest-path src-tauri/Cargo.toml create_missing_md; pnpm test:web tests/links/createMissingMd.test.ts | literal | pass | 2026-12-26 |
+| ISC-1759 | bash | attempt guarded creation for paths outside open workspace roots, UNC/network paths, absolute paths, device names, and non-Markdown files (`.txt`, `.exe`, `.bat`) | every unsafe or non-Markdown target is refused without creating files or folders | cargo test --manifest-path src-tauri/Cargo.toml create_missing_md; pnpm test:web tests/links/createMissingMd.test.ts | literal | pass | 2026-12-26 |
+| ISC-1760 | bash | run release `pnpm perf open-1mb typing-1mb --runs 3` and verify `git diff src/lib/settings.ts` is empty | open-1mb median < 100 ms (ISC-5), typing-1mb p95 < 16 ms (ISC-7), zero new settings | pnpm perf open-1mb typing-1mb --runs 3 | literal | pass | 2026-12-26 |
+| ISC-1761 | manual | check broken `#anchor` hints and `Ctrl+Click` create-missing-`.md` banner in Live Preview, Source, and Reading view | owner verdict | owner review | literal | | |
 
 ## Features
 
@@ -3790,6 +3797,17 @@ Why: standard relative Markdown links and `#heading-slug` anchors should be fast
 - [x] ISC-1752: Holding `Shift` while dragging non-image workspace files from the sidebar onto editable Markdown text inserts `[name](relative/path)` in one undoable step, while plain drag still opens the file as a tab (P9.2-T41) and images still insert on plain drag (P9.2-T42). (after: ISC-1751)
 - [x] ISC-1753: Link completion uses design tokens only (`--popover`, `--accent`, `--border`, `--primary`), keeps `src/editor/` free of Vue, and adds no new setting. (after: ISC-1748)
 - [ ] ISC-1754: The owner finds link & `#anchor` autocomplete and Shift+drag file linking right in the real window across Dark, Light, and Monochrome themes. (after: ISC-1748, ISC-1749, ISC-1752)
+
+### F51 · Broken #anchor link checking and Ctrl+Click to create missing .md files (issue #77)
+Why: broken `#heading` anchors should be caught alongside missing files with clear hints, and following a missing relative `.md` link inside a workspace should offer safe one-click creation.
+
+- [x] ISC-1755: Same-file `#slug` links (inline and in rendered GFM tables) are checked against the live document's GitHub heading slugs (including unsaved edits and duplicate `-1`/`-2` suffixes), marking missing anchors with `.cm-md-link-broken` and `data-hint="Missing heading #<slug>"`.
+- [x] ISC-1756: Cross-file `file.md#slug` links are checked in Rust against the target file's headings (respecting unsaved open buffers), marking missing anchors with `"Missing heading #<slug>"` while keeping missing files as `"Missing file"` and keeping `#L12` / `#L12-L20` line-suffix links valid when the file exists. (after: ISC-1755)
+- [x] ISC-1757: Following a missing relative `.md` link inside an open workspace root (`Ctrl+Click` in Live Preview/Source, or plain click in Reading view) shows a `PaneNotice` confirmation banner (`Create <href>?` with `Create` and `Cancel`), and cancelling touches nothing on disk.
+- [x] ISC-1758: Confirming `Create` creates any missing parent folders inside the workspace root, creates and grants the new `.md` file through a guarded Rust command, opens it in a tab, and clears the broken-link mark. (after: ISC-1757)
+- [x] ISC-1759: Guarded creation refuses targets outside open workspace roots, UNC/network paths, absolute paths, Windows device names, symlink escapes, and non-Markdown extensions, falling back to the existing warning/refusal without touching disk. (after: ISC-1757)
+- [x] ISC-1760: Release speed stays within ISC-5 (`open-1mb` < 100 ms) and ISC-7 (`typing-1mb` p95 < 16 ms), and no new setting is added. (after: ISC-1755, ISC-1756, ISC-1758)
+- [ ] ISC-1761: The owner finds broken `#anchor` checking and `Ctrl+Click` missing-`.md` creation right in the real window across Live Preview, Source, and Reading view. (after: ISC-1755, ISC-1756, ISC-1758)
 
 ## Decisions
 

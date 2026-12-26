@@ -19,7 +19,7 @@ const { docId, tabId } = defineProps<{ docId: number; tabId: string }>()
 const meta = computed(() => docMeta(docId))
 const asking = computed(() => (pendingLink.value?.tabId === tabId ? pendingLink.value : null))
 
-function answer(choice: 'open' | 'cancel'): void {
+function answer(choice: 'open' | 'create' | 'cancel'): void {
   void settled(resolvePendingLink(choice), () => asking.value !== null, 'answer the link question')
 }
 const closing = computed(() => pendingClose.value?.tabId === tabId)
@@ -127,7 +127,7 @@ async function settled(
     </button>
   </div>
   <div
-    v-if="asking !== null"
+    v-if="asking !== null && asking.kind === 'open'"
     role="alert"
     data-testid="link-confirm"
     class="flex shrink-0 items-center gap-3 border-b border-border bg-muted px-3 py-1.5 text-chrome text-muted-foreground"
@@ -144,6 +144,31 @@ async function settled(
     </button>
     <button
       v-asked-focus="asking"
+      type="button"
+      class="rounded-sm px-2 py-0.5 hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
+      @click="answer('cancel')"
+    >
+      Cancel
+    </button>
+  </div>
+  <div
+    v-if="asking !== null && asking.kind === 'create'"
+    role="alert"
+    data-testid="link-create-confirm"
+    class="flex shrink-0 items-center gap-3 border-b border-border bg-muted px-3 py-1.5 text-chrome text-muted-foreground"
+    @keydown="moveButtonFocus"
+    @keydown.esc.stop.prevent="answer('cancel')"
+  >
+    <span class="min-w-0 flex-1 truncate"> Create {{ asking.href }}? </span>
+    <button
+      v-asked-focus="asking"
+      type="button"
+      class="rounded-sm px-2 py-0.5 hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
+      @click="answer('create')"
+    >
+      Create
+    </button>
+    <button
       type="button"
       class="rounded-sm px-2 py-0.5 hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground"
       @click="answer('cancel')"

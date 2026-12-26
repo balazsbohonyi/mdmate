@@ -8,6 +8,7 @@ import {
   documentOfTab,
   errorKind,
   followerOfTab,
+  invalidateDocumentLinks,
   openPath,
   setLinkFollower,
 } from './store'
@@ -15,12 +16,14 @@ import { reportError, reportWarning } from '@/shell/toasts'
 
 /**
  * Following links. What a target may do is decided by the link guard in Rust; this module only
- * acts on its answer: a heading jump, a file in a tab (at the line the link names), or a question
- * before a file opens in its default app.
+ * acts on its answer: a heading jump, a file in a tab (at the line the link names), a question
+ * before a file opens in its default app, or a question before creating a missing `.md` file
+ * inside an open workspace folder.
  */
 
-/** A file waiting for the user's yes before it opens in its default app. */
+/** A link waiting for the user's yes: opening an external file or creating a missing `.md` file. */
 export interface PendingLink {
+  readonly kind: 'open' | 'create'
   readonly tabId: TabId
   readonly docId: number
   readonly href: string
@@ -73,15 +76,21 @@ export async function followLinkFrom(tabId: TabId, href: string, confirmed = fal
       case 'needs-confirmation': {
         const info = await host.describeLink(doc.id, href).catch(() => null)
         const path = info !== null && 'path' in info ? info.path : href
-        pendingLink.value = { tabId, docId: doc.id, href, path }
+        pendingLink.value = { kind: 'open', tabId, docId: doc.id, href, path }
         return
       }
       case 'link-refused':
         reportWarning(`This link cannot be followed: ${href}`)
         return
-      case 'not-found':
+      case 'not-found': {
+        const creatable = await host.canCreateMissingLink(doc.id, href).catch(() => null)
+        if (creatable !== null) {
+          pendingLink.value = { kind: 'create', tabId, docId: doc.id, href, path: creatable }
+          return
+        }
         reportWarning(`Link target not found: ${href}`)
         return
+      }
       case undefined:
       default:
         reportError(`Could not follow the link: ${describe(error)}`)
@@ -110,11 +119,23 @@ export async function followLinkFrom(tabId: TabId, href: string, confirmed = fal
   }
 }
 
-/** Answers the open question: open the file in its default app, or leave it. */
-export async function resolvePendingLink(choice: 'open' | 'cancel'): Promise<void> {
+/** Answers the open question: open the file, create the missing `.md` file, or cancel. */
+export async function resolvePendingLink(choice: 'open' | 'create' | 'cancel'): Promise<void> {
   const pending = pendingLink.value
   pendingLink.value = null
   if (pending === null || choice === 'cancel') return
+  if (pending.kind === 'create') {
+    if (choice !== 'create') return
+    try {
+      const host = await getHost()
+      const created = await host.createMissingLink(pending.docId, pending.href)
+      invalidateDocumentLinks(pending.docId, pending.href)
+      await openPath(created)
+    } catch (error) {
+      reportError(`Could not create ${pending.href}: ${describe(error)}`)
+    }
+    return
+  }
   await followLinkFrom(pending.tabId, pending.href, true)
 }
 

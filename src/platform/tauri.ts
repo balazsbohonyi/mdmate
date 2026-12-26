@@ -12,7 +12,7 @@ import type {
   SavedAs,
   SavedFile,
 } from './host'
-import { parseFollowedLink, parseLinkInfo } from './links'
+import { parseFollowedLink, parseLinkInfo, parseLinkProblem } from './links'
 import { parseFileBranch, parseGitReport } from './git'
 import { parseIndexStatus } from './indexStatus'
 import { parseQuickOpenAnswer } from './quickOpen'
@@ -181,6 +181,23 @@ export const tauriHost: Host = {
     if (!Array.isArray(answer) || answer.length !== hrefs.length)
       throw new Error('bad check_links reply')
     return answer.map((missing) => missing === true)
+  },
+  async checkLinkProblems(id, hrefs, buffers) {
+    const answer = await invoke<unknown>('check_link_problems', { id, hrefs, buffers })
+    if (!Array.isArray(answer) || answer.length !== hrefs.length)
+      throw new Error('bad check_link_problems reply')
+    return answer.map(parseLinkProblem)
+  },
+  async canCreateMissingLink(id, href) {
+    const answer = await invoke<unknown>('can_create_missing_link', { id, href })
+    if (answer !== null && typeof answer !== 'string')
+      throw new Error('bad can_create_missing_link reply')
+    return answer
+  },
+  async createMissingLink(id, href) {
+    const answer = await invoke<unknown>('create_missing_link', { id, href })
+    if (typeof answer !== 'string') throw new Error('bad create_missing_link reply')
+    return answer
   },
   async openFolder() {
     return invoke<string | null>('open_folder')
