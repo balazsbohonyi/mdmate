@@ -107,6 +107,11 @@ impl Access {
         self.roots.len() != before
     }
 
+    /// True when this OS treats `A.md` and `a.md` as one file.
+    pub(crate) fn ignore_case(&self) -> bool {
+        self.ignore_case
+    }
+
     /// The workspace roots, in the order they were granted.
     pub(crate) fn roots(&self) -> &[Resolved] {
         &self.roots

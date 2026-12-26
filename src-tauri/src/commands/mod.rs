@@ -655,6 +655,84 @@ pub(crate) async fn check_links(
     .map_err(|error| AppError::Task(error.to_string()))?
 }
 
+/// For each link target written in a document, returns whether the target file is missing or its
+/// cross-file `#anchor` heading does not exist in the target Markdown file (respecting unsaved
+/// open `buffers`). At most [`links::CHECK_LIMIT`] targets per call.
+#[tauri::command]
+pub(crate) async fn check_link_problems(
+    state: State<'_, Arc<AppState>>,
+    id: u32,
+    hrefs: Vec<String>,
+    buffers: Vec<links::flow::Buffer>,
+) -> Result<Vec<Option<links::LinkProblem>>, AppError> {
+    if hrefs.len() > links::CHECK_LIMIT {
+        return Err(AppError::Invalid(format!(
+            "at most {} links per check",
+            links::CHECK_LIMIT
+        )));
+    }
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = document_folder(&state, id)?;
+        let ignore_case = state.access().ignore_case();
+        let open: Vec<(std::path::PathBuf, String)> = buffers
+            .into_iter()
+            .filter_map(|buffer| {
+                let entry_path = state
+                    .documents()
+                    .get(buffer.id)
+                    .map(|entry| entry.path.clone())?;
+                Some((entry_path, buffer.text))
+            })
+            .collect();
+        Ok(links::check_detailed(
+            &hrefs,
+            &folder,
+            &open,
+            ignore_case,
+            &links::guard::RealFileSystem,
+        ))
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Returns the resolved display path if `href` is a missing relative Markdown link strictly inside
+/// an open workspace root (so the UI may ask before creating it), or `None` otherwise.
+#[tauri::command]
+pub(crate) async fn can_create_missing_link(
+    state: State<'_, Arc<AppState>>,
+    id: u32,
+    href: String,
+) -> Result<Option<String>, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = document_folder(&state, id)?;
+        let access = state.access();
+        Ok(links::can_create_missing_md(&href, &folder, &access))
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
+/// Creates a missing relative Markdown link target inside an open workspace root (including any
+/// missing parent folders inside that root), grants it, and returns its display path.
+#[tauri::command]
+pub(crate) async fn create_missing_link(
+    state: State<'_, Arc<AppState>>,
+    id: u32,
+    href: String,
+) -> Result<String, AppError> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = document_folder(&state, id)?;
+        let mut access = state.access();
+        links::create_missing_md(&href, &folder, &mut access)
+    })
+    .await
+    .map_err(|error| AppError::Task(error.to_string()))?
+}
+
 /// Follows a link written in a document. The page sends the document id and the target as
 /// written, never a path or a URL of its own; the guard decides everything else. A Markdown
 /// target becomes readable here, and only that one file.

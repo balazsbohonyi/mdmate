@@ -1,3 +1,5 @@
+import { Text } from '@codemirror/state'
+import { findAnchor } from '@/editor/headingSlug'
 import type { Endings } from '@/lib/endings'
 import { splitColonLine } from '@/lib/lineSuffix'
 import { freeName, nameProblem } from '@/lib/fileNames'
@@ -15,7 +17,7 @@ import type {
 } from './host'
 import { IDLE_INDEX, type IndexStatus } from './indexStatus'
 import type { WindowGeometry } from './windowGeometry'
-import type { LinkInfo } from './links'
+import type { LinkInfo, LinkProblem } from './links'
 import { NO_GIT, type FileBranch, type GitReport } from './git'
 import type {
   ClashAnswer,
@@ -1005,6 +1007,55 @@ export function createMockHost(options: MockHostOptions = {}): MockHost {
       return Promise.resolve(
         hrefs.map((href) => mockDescribeLink(files, doc.path, href).kind === 'missing'),
       )
+    },
+    checkLinkProblems(id, hrefs, buffers) {
+      const doc = open.get(id)
+      if (doc === undefined) return Promise.reject(hostError('not-open', `no open document ${id}`))
+      host.checks++
+      const dirtyByPath = new Map<string, string>()
+      for (const buf of buffers) {
+        const opened = open.get(buf.id)
+        if (opened !== undefined) dirtyByPath.set(opened.path.toLowerCase(), buf.text)
+      }
+      return Promise.resolve(
+        hrefs.map((href): LinkProblem | null => {
+          const info = mockDescribeLink(files, doc.path, href)
+          if (info.kind === 'missing') return { kind: 'missing-file' }
+          if (info.kind === 'markdown' && info.fragment !== null && info.fragment !== '') {
+            const content = dirtyByPath.get(info.path.toLowerCase()) ?? files.read(info.path) ?? ''
+            const parsed = Text.of(content.split(/\r\n|\r|\n/))
+            if (findAnchor(parsed, info.fragment) !== null) return null
+            if (mockLine(href).line !== null) return null
+            return { kind: 'missing-heading', fragment: info.fragment }
+          }
+          return null
+        }),
+      )
+    },
+    canCreateMissingLink(id, href) {
+      const doc = open.get(id)
+      if (doc === undefined) return Promise.reject(hostError('not-open', `no open document ${id}`))
+      const info = mockDescribeLink(files, doc.path, href)
+      if (info.kind !== 'missing') return Promise.resolve(null)
+      if (!/\.(md|markdown|mdown|mkd|mkdn|mdx)$/i.test(info.path)) return Promise.resolve(null)
+      const base = info.path.split('/').at(-1) ?? ''
+      if (nameProblem(base) !== null) return Promise.resolve(null)
+      return Promise.resolve(insideRoot(info.path) ? info.path : null)
+    },
+    createMissingLink(id, href) {
+      const doc = open.get(id)
+      if (doc === undefined) return Promise.reject(hostError('not-open', `no open document ${id}`))
+      const info = mockDescribeLink(files, doc.path, href)
+      if (info.kind !== 'missing')
+        return Promise.reject(hostError('not-allowed', 'target cannot be created'))
+      if (!/\.(md|markdown|mdown|mkd|mkdn|mdx)$/i.test(info.path))
+        return Promise.reject(hostError('not-allowed', 'not a Markdown file'))
+      const base = info.path.split('/').at(-1) ?? ''
+      if (nameProblem(base) !== null) return Promise.reject(hostError('link-refused', 'bad-name'))
+      if (!insideRoot(info.path))
+        return Promise.reject(hostError('not-allowed', 'outside open workspace folders'))
+      files.write(info.path, '')
+      return Promise.resolve(info.path)
     },
     followLink(id, href, confirmed) {
       const doc = open.get(id)

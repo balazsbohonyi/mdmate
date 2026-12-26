@@ -240,7 +240,8 @@ function appendRuns(
         element.dataset.link = String(run.at)
         if (run.href !== null) {
           element.dataset.href = run.href
-          if (view.state.facet(linkStatus)?.isMissing(run.href) === true) showBroken(element, true)
+          const brokenReason = view.state.facet(linkStatus)?.reasonOf(run.href) ?? null
+          if (brokenReason !== null) showBroken(element, brokenReason)
         }
       }
       appendRuns(element, run.children, view, shell)

@@ -12,12 +12,15 @@ pub(crate) mod rewrite;
 pub(crate) mod scan;
 pub(crate) mod walk;
 
-use crate::access::display_path;
+use crate::access::{Access, display_path, is_inside};
 use crate::error::{AppError, friendly_io};
+use crate::fs::encoding::{self, Decoded};
 use crate::fs::kind::is_known_binary;
-use guard::{Approved, FileKind, FileSystem, Target};
+use crate::outline::slug::{HeadingAnchor, has_anchor, heading_anchors};
+use guard::{Approved, FileKind, FileSystem, Lexical, Step, Target};
 use serde::Serialize;
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 /// Hands an approved target to the OS. The real one goes through the platform layer.
 pub(crate) trait Opener {
@@ -119,6 +122,168 @@ pub(crate) fn describe(href: &str, folder: &Path, fs: &impl FileSystem) -> LinkI
 
 /// The most targets one [`missing`] call checks, so one request stays a short piece of work.
 pub(crate) const CHECK_LIMIT: usize = 500;
+
+/// What is wrong with a checked link target, if anything.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub(crate) enum LinkProblem {
+    MissingFile,
+    MissingHeading { fragment: String },
+}
+
+/// For each target, whether its file is missing or its `#anchor` heading does not exist in the
+/// target Markdown file. Open unsaved `buffers` override disk content for heading checks.
+/// Line-suffix fragments (`#L12`, `#L12-L20`) remain valid when the file exists.
+pub(crate) fn check_detailed(
+    hrefs: &[String],
+    folder: &Path,
+    open: &[(PathBuf, String)],
+    ignore_case: bool,
+    fs: &impl FileSystem,
+) -> Vec<Option<LinkProblem>> {
+    let mut dirty_map: HashMap<String, &str> = HashMap::new();
+    for (path, text) in open {
+        if let Some(key) = rewrite::place_key(path, ignore_case) {
+            dirty_map.insert(key, text.as_str());
+        }
+    }
+    let mut anchor_cache: HashMap<String, Option<Vec<HeadingAnchor>>> = HashMap::new();
+
+    hrefs
+        .iter()
+        .map(|href| match target_of(href, folder, fs) {
+            Ok(Target::Missing(_)) => Some(LinkProblem::MissingFile),
+            Ok(Target::File {
+                path,
+                kind: FileKind::Markdown,
+                fragment: Some(fragment),
+                place,
+            }) => {
+                if fragment.is_empty() {
+                    return None;
+                }
+                let key = rewrite::place_key(&path, ignore_case)
+                    .unwrap_or_else(|| path.to_string_lossy().into_owned());
+                let anchors = anchor_cache.entry(key.clone()).or_insert_with(|| {
+                    if let Some(text) = dirty_map.get(&key) {
+                        return Some(heading_anchors(text));
+                    }
+                    let bytes = std::fs::read(&path).ok()?;
+                    match encoding::decode(&bytes) {
+                        Decoded::Text { text, .. } => Some(heading_anchors(&text)),
+                        Decoded::Unsupported { display } => Some(heading_anchors(&display)),
+                    }
+                });
+                let anchors = anchors.as_deref()?;
+                if has_anchor(anchors, &fragment) || place.is_some() {
+                    None
+                } else {
+                    Some(LinkProblem::MissingHeading { fragment })
+                }
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Resolves a missing relative Markdown link target when it is safe to create inside an open
+/// workspace root. Returns `Err(LinkRefused)` for refused syntax, `Err(NotAllowed)` for
+/// non-Markdown or outside-root targets, or `Ok(resolved_path)` inside an open workspace root.
+fn resolve_creatable_md(href: &str, folder: &Path, access: &Access) -> Result<PathBuf, AppError> {
+    let lexical = guard::classify(href).map_err(|r| AppError::LinkRefused(r.as_str()))?;
+    let Lexical::Relative { steps, .. } = lexical else {
+        return Err(AppError::NotAllowed("not a relative file link".into()));
+    };
+    if guard::is_network(folder) {
+        return Err(AppError::LinkRefused("network"));
+    }
+    let mut path = folder.to_path_buf();
+    for step in steps {
+        match step {
+            Step::Up => {
+                if !path.pop() {
+                    return Err(AppError::NotAllowed("path escapes root".into()));
+                }
+            }
+            Step::Name(name) => path.push(name),
+        }
+    }
+    if guard::kind_of(&path) != Some(FileKind::Markdown) {
+        return Err(AppError::NotAllowed("not a Markdown file".into()));
+    }
+    // Walk up until an existing ancestor, canonicalize it, and verify the resolved target
+    // stays strictly inside an open workspace root (blocking symlink/junction escapes).
+    let mut existing = path.as_path();
+    let mut tail: Vec<std::ffi::OsString> = Vec::new();
+    while !existing.exists() {
+        let Some(name) = existing.file_name() else {
+            return Err(AppError::NotAllowed("no existing parent".into()));
+        };
+        tail.push(name.to_os_string());
+        existing = existing
+            .parent()
+            .ok_or_else(|| AppError::NotAllowed("no existing parent".into()))?;
+    }
+    if !existing.is_dir() {
+        return Err(AppError::NotAllowed("parent is not a folder".into()));
+    }
+    let canonical_parent = std::fs::canonicalize(existing)?;
+    if guard::is_network(&canonical_parent) {
+        return Err(AppError::LinkRefused("network"));
+    }
+    let mut resolved = canonical_parent;
+    for part in tail.into_iter().rev() {
+        resolved.push(part);
+    }
+    if resolved.exists() {
+        return Err(AppError::Invalid("target already exists".into()));
+    }
+    let text = resolved.to_string_lossy();
+    let key = if access.ignore_case() {
+        text.to_lowercase()
+    } else {
+        text.into_owned()
+    };
+    let in_root = access.roots().iter().any(|root| is_inside(&key, &root.key));
+    if !in_root {
+        return Err(AppError::NotAllowed(
+            "outside open workspace folders".into(),
+        ));
+    }
+    Ok(resolved)
+}
+
+/// Returns the display path if `href` is a missing relative `.md` link that may be created inside
+/// an open workspace root, or `None` otherwise.
+pub(crate) fn can_create_missing_md(href: &str, folder: &Path, access: &Access) -> Option<String> {
+    resolve_creatable_md(href, folder, access)
+        .ok()
+        .map(|path| display_path(&path))
+}
+
+/// Creates a missing relative Markdown file (and any missing parent directories inside the open
+/// workspace root), grants it to `access`, and returns its display path.
+pub(crate) fn create_missing_md(
+    href: &str,
+    folder: &Path,
+    access: &mut Access,
+) -> Result<String, AppError> {
+    let target = resolve_creatable_md(href, folder, access)?;
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+    {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(AppError::Io(error)),
+    }
+    let granted = access.grant_file(&target)?;
+    Ok(display_path(&granted.path))
+}
 
 /// For each target, whether it is a relative path to a file that is not there. Refused, web and
 /// anchor targets are not missing: the guard has its own answer for those.
@@ -754,5 +919,104 @@ mod tests {
             describe(r"\\host\share", &folder(), &fs),
             LinkInfo::Refused { reason: "network" }
         );
+    }
+
+    #[test]
+    fn anchor_check_validates_cross_file_dirty_buffers_and_line_suffixes() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let root = std::fs::canonicalize(dir.path()).expect("canonical");
+        let target = root.join("api.md");
+        std::fs::write(&target, "# API Reference\n\n## Endpoints\n\n## Endpoints\n")
+            .expect("write api.md");
+        let ignore_case = crate::platform::Platform::paths_ignore_case(&crate::platform::current());
+        let hrefs: Vec<String> = [
+            "api.md#endpoints",
+            "api.md#endpoints-1",
+            "api.md#missing-section",
+            "api.md#L3",
+            "api.md#L1-L4",
+            "gone.md#anything",
+            "api.md",
+            "https://example.com/#nope",
+        ]
+        .iter()
+        .map(|s| (*s).to_owned())
+        .collect();
+        let results = check_detailed(&hrefs, &root, &[], ignore_case, &guard::RealFileSystem);
+        assert_eq!(
+            results,
+            vec![
+                None,
+                None,
+                Some(LinkProblem::MissingHeading {
+                    fragment: "missing-section".into()
+                }),
+                None,
+                None,
+                Some(LinkProblem::MissingFile),
+                None,
+                None,
+            ]
+        );
+
+        // Dirty open buffer overrides disk headings.
+        let dirty = vec![(
+            target.clone(),
+            "# API Reference\n\n## Missing Section\n".to_owned(),
+        )];
+        let dirty_results =
+            check_detailed(&hrefs, &root, &dirty, ignore_case, &guard::RealFileSystem);
+        assert_eq!(
+            dirty_results[0],
+            Some(LinkProblem::MissingHeading {
+                fragment: "endpoints".into()
+            })
+        );
+        assert_eq!(dirty_results[2], None);
+    }
+
+    #[test]
+    fn create_missing_md_creates_nested_inside_root_and_refuses_unsafe_or_outside() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let ws = dir.path().join("workspace");
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(&ws).expect("ws");
+        std::fs::create_dir_all(&outside).expect("outside");
+        let ws_canon = std::fs::canonicalize(&ws).expect("canon");
+        let ignore_case = crate::platform::Platform::paths_ignore_case(&crate::platform::current());
+        let mut access = Access::new(ignore_case);
+        access.grant_root(&ws_canon).expect("grant root");
+
+        // Creatable inside root, including missing parent directories.
+        assert!(can_create_missing_md("./nested/arch.md", &ws_canon, &access).is_some());
+        let created =
+            create_missing_md("./nested/arch.md", &ws_canon, &mut access).expect("create");
+        assert!(Path::new(&created).is_file());
+        assert!(access.check(Path::new(&created)).is_ok());
+
+        // Refuses outside-root, non-Markdown, UNC, absolute, device, and executable targets.
+        for bad in [
+            "../outside/leak.md",
+            "notes.txt",
+            "run.bat",
+            "evil.exe",
+            "con.md",
+            r"\\host\share\a.md",
+            "C:/temp/abs.md",
+            "/etc/a.md",
+            "https://example.com/a.md",
+            "#only-anchor",
+        ] {
+            assert!(
+                can_create_missing_md(bad, &ws_canon, &access).is_none(),
+                "{bad} should not be creatable"
+            );
+            assert!(
+                create_missing_md(bad, &ws_canon, &mut access).is_err(),
+                "{bad} must be refused"
+            );
+        }
+        assert!(!outside.join("leak.md").exists());
+        assert!(!ws_canon.join("notes.txt").exists());
     }
 }

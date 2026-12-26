@@ -1,4 +1,4 @@
-import { RangeSetBuilder, StateEffect, type Extension, Facet } from '@codemirror/state'
+import { RangeSetBuilder, StateEffect, type Extension, Facet, type Text } from '@codemirror/state'
 import {
   Decoration,
   EditorView,
@@ -7,13 +7,13 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { splitColonLine } from '@/lib/lineSuffix'
+import { headingAnchors } from './headingSlug'
 import { inlineLinksIn } from './links'
 
 /**
- * Draws links whose target file is missing in a broken style. The check runs in Rust (the link
- * guard decides what a target is) and in the background: the plugin collects the inline links on
- * screen, asks about the ones it has no recent answer for, and redraws when the answer arrives.
- * Typing never waits for it.
+ * Draws links whose target file or `#heading` anchor is missing in a broken style. Cross-file
+ * checks run in Rust (the link guard decides what a target is) and same-file `#anchor` checks run
+ * against the live document's headings after the debounce pause. Typing never waits for either.
  */
 
 /** How long an answer counts as fresh. A file can appear or vanish, so an old answer is asked again. */
@@ -23,23 +23,55 @@ export const CHECK_DELAY_MS = 250
 /** The most targets one request carries; Rust refuses more. */
 const BATCH = 500
 
+export const BROKEN_HINT = 'Missing file'
+
+/** Result of checking one target: `true` -> missing file, `false`/`null` -> ok, string -> specific hint. */
+export type LinkCheckResult = boolean | string | null
+
+function normalizeReason(result: LinkCheckResult | undefined): string | null {
+  if (result === true) return BROKEN_HINT
+  if (typeof result === 'string' && result !== '') return result
+  return null
+}
+
 /** The answers about one document's links, shared by all its tabs. */
 export class LinkStatus {
-  readonly #check: (hrefs: readonly string[]) => Promise<readonly boolean[]>
-  readonly #known = new Map<string, { missing: boolean; at: number }>()
+  readonly #check: (hrefs: readonly string[]) => Promise<readonly LinkCheckResult[]>
+  readonly #known = new Map<string, { reason: string | null; at: number }>()
   readonly #now: () => number
+  readonly #listeners = new Set<() => void>()
 
   constructor(
-    check: (hrefs: readonly string[]) => Promise<readonly boolean[]>,
+    check: (hrefs: readonly string[]) => Promise<readonly LinkCheckResult[]>,
     now: () => number = Date.now,
   ) {
     this.#check = check
     this.#now = now
   }
 
-  /** True when the target is known to be missing; false when it is there or not known yet. */
+  /** True when the target is known to be broken; false when it is valid or not known yet. */
   isMissing(href: string): boolean {
-    return this.#known.get(href)?.missing === true
+    return this.reasonOf(href) !== null
+  }
+
+  /** The hover hint explaining why `href` is broken, or `null` when valid or not known yet. */
+  reasonOf(href: string): string | null {
+    return this.#known.get(href)?.reason ?? null
+  }
+
+  /** Drops cached answers (for one target or all) and notifies mounted views to re-check. */
+  invalidate(href?: string): void {
+    if (href === undefined) this.#known.clear()
+    else this.#known.delete(href)
+    for (const listener of this.#listeners) listener()
+  }
+
+  /** Subscribes to cache invalidations. Returns the unsubscribe function. */
+  onInvalidate(listener: () => void): () => void {
+    this.#listeners.add(listener)
+    return () => {
+      this.#listeners.delete(listener)
+    }
   }
 
   /** Targets with no answer, or an answer older than `FRESH_MS`. */
@@ -61,9 +93,9 @@ export class LinkStatus {
       const answers = await this.#check(batch)
       const at = this.#now()
       batch.forEach((href, i) => {
-        const missing = answers[i] === true
-        if (this.#known.get(href)?.missing !== missing) changed = true
-        this.#known.set(href, { missing, at })
+        const reason = normalizeReason(answers[i])
+        if (this.#known.get(href)?.reason !== reason) changed = true
+        this.#known.set(href, { reason, at })
       })
     }
     return changed
@@ -84,26 +116,57 @@ export function isLocalTarget(href: string): boolean {
   return !/^[a-z][a-z0-9+.-]*:/i.test(target)
 }
 
+/** Extracts the decoded fragment of a same-file `#slug` link, or `null` for any other target. */
+export function sameFileAnchor(href: string): string | null {
+  const target = href.trim().replace(/^<(.*)>$/, '$1')
+  if (!target.startsWith('#') || target.length <= 1) return null
+  const raw = target.slice(1)
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+/** True when a target is checked for broken files or broken `#heading` anchors. */
+export function isCheckableTarget(href: string): boolean {
+  return isLocalTarget(href) || sameFileAnchor(href) !== null
+}
+
+/** Hover hint text for a missing heading anchor. */
+export function missingHeadingHint(fragment: string): string {
+  return `Missing heading #${fragment}`
+}
+
 const BROKEN_CLASS = 'cm-md-link-broken'
-const BROKEN_HINT = 'Missing file'
 const brokenMark = Decoration.mark({
   class: BROKEN_CLASS,
   attributes: { 'data-hint': BROKEN_HINT },
 })
 
+function markForReason(reason: string): Decoration {
+  if (reason === BROKEN_HINT) return brokenMark
+  return Decoration.mark({
+    class: BROKEN_CLASS,
+    attributes: { 'data-hint': reason },
+  })
+}
+
 /** Puts the mark on a link a widget draws, or takes it off. */
-export function showBroken(link: HTMLElement, missing: boolean): void {
-  link.classList.toggle(BROKEN_CLASS, missing)
-  if (missing) link.dataset.hint = BROKEN_HINT
+export function showBroken(link: HTMLElement, broken: boolean | string | null): void {
+  const hint =
+    typeof broken === 'string' && broken !== '' ? broken : broken === true ? BROKEN_HINT : null
+  link.classList.toggle(BROKEN_CLASS, hint !== null)
+  if (hint !== null) link.dataset.hint = hint
   else delete link.dataset.hint
 }
 
-/** The links to files in the drawn tables of `view`: a widget is one piece to a decoration. */
+/** The checkable links in the drawn tables of `view`: a widget is one piece to a decoration. */
 function tableLinks(view: EditorView): { link: HTMLElement; href: string }[] {
   const links = view.contentDOM.querySelectorAll<HTMLElement>('.cm-md-table [data-href]')
   return [...links].flatMap((link) => {
     const href = link.dataset.href ?? ''
-    return isLocalTarget(href) ? [{ link, href }] : []
+    return isCheckableTarget(href) ? [{ link, href }] : []
   })
 }
 const refreshed = StateEffect.define<null>()
@@ -112,7 +175,7 @@ function visibleLinks(view: EditorView): { from: number; to: number; href: strin
   const out = []
   for (const range of view.visibleRanges) {
     for (const hit of inlineLinksIn(view.state, range.from, range.to)) {
-      if (isLocalTarget(hit.href)) out.push(hit)
+      if (isCheckableTarget(hit.href)) out.push(hit)
     }
   }
   return out
@@ -122,10 +185,19 @@ class BrokenLinks {
   decorations: DecorationSet = Decoration.none
   #timer: ReturnType<typeof setTimeout> | undefined
   #destroyed = false
+  #unsub: (() => void) | undefined
+  #anchorCache: { doc: Text; slugs: ReadonlySet<string> } | null = null
+  readonly #anchorReasons = new Map<string, string | null>()
   readonly #view: EditorView
 
   constructor(view: EditorView) {
     this.#view = view
+    const status = view.state.facet(linkStatus)
+    if (status !== null) {
+      this.#unsub = status.onInvalidate(() => {
+        if (!this.#destroyed) this.#schedule(0)
+      })
+    }
     this.#redraw()
     this.#schedule()
   }
@@ -139,6 +211,13 @@ class BrokenLinks {
   destroy(): void {
     this.#destroyed = true
     clearTimeout(this.#timer)
+    this.#unsub?.()
+    this.#unsub = undefined
+  }
+
+  #reasonFor(status: LinkStatus, href: string): string | null {
+    if (sameFileAnchor(href) !== null) return this.#anchorReasons.get(href) ?? null
+    return status.reasonOf(href)
   }
 
   #redraw(): void {
@@ -149,9 +228,35 @@ class BrokenLinks {
     }
     const builder = new RangeSetBuilder<Decoration>()
     for (const link of visibleLinks(this.#view)) {
-      if (status.isMissing(link.href)) builder.add(link.from, link.to, brokenMark)
+      const reason = this.#reasonFor(status, link.href)
+      if (reason !== null) builder.add(link.from, link.to, markForReason(reason))
     }
     this.decorations = builder.finish()
+  }
+
+  /** Updates cached same-file `#anchor` results against the live document. True when any changed. */
+  #checkSameFileAnchors(hrefs: readonly string[]): boolean {
+    const anchors = hrefs.filter((href) => sameFileAnchor(href) !== null)
+    if (anchors.length === 0) return false
+    const doc = this.#view.state.doc
+    if (this.#anchorCache?.doc !== doc) {
+      const slugs = new Set(headingAnchors(doc).map((a) => a.slug))
+      this.#anchorCache = { doc, slugs }
+    }
+    const { slugs } = this.#anchorCache
+    let changed = false
+    for (const href of anchors) {
+      const fragment = sameFileAnchor(href)
+      if (fragment === null) continue
+      const wanted = fragment.replace(/^user-content-/, '')
+      const found = slugs.has(wanted) || slugs.has(wanted.toLowerCase())
+      const next = found ? null : missingHeadingHint(fragment)
+      if (this.#anchorReasons.get(href) !== next) {
+        this.#anchorReasons.set(href, next)
+        changed = true
+      }
+    }
+    return changed
   }
 
   /** Asks after `delay`, replacing any check already waiting. */
@@ -167,17 +272,23 @@ class BrokenLinks {
   async #ask(): Promise<void> {
     const status = this.#view.state.facet(linkStatus)
     if (status === null || this.#destroyed) return
-    const local = [...visibleLinks(this.#view), ...tableLinks(this.#view)]
-    const stale = status.stale(local.map((link) => link.href))
+    const checkable = [...visibleLinks(this.#view), ...tableLinks(this.#view)]
+    const allHrefs = checkable.map((link) => link.href)
+    let changed = this.#checkSameFileAnchors(allHrefs)
+
+    const fileHrefs = allHrefs.filter(isLocalTarget)
+    const stale = status.stale(fileHrefs)
     if (stale.length > 0) {
-      const changed = await status.refresh(stale)
+      if (await status.refresh(stale)) changed = true
       if (this.#destroyed) return
-      if (changed) this.#view.dispatch({ effects: refreshed.of(null) })
-      for (const { link, href } of tableLinks(this.#view)) showBroken(link, status.isMissing(href))
     }
-    // A file can appear or vanish while nobody types or scrolls, so the links on screen are asked
-    // about again once their answers go stale. A view with no local links on screen stays quiet.
-    if (local.length > 0) this.#schedule(FRESH_MS)
+    if (changed) this.#view.dispatch({ effects: refreshed.of(null) })
+    for (const { link, href } of tableLinks(this.#view)) {
+      showBroken(link, this.#reasonFor(status, href))
+    }
+    // A file can appear or vanish while nobody types or scrolls, so local file links on screen are
+    // asked about again once their answers go stale. A view with no local file links stays quiet.
+    if (fileHrefs.length > 0) this.#schedule(FRESH_MS)
   }
 }
 

@@ -18,7 +18,7 @@ export type {
   WindowControls,
 } from './host'
 export type { WindowGeometry } from './windowGeometry'
-export type { FollowedLink, LinkInfo, LinkRefusal } from './links'
+export type { FollowedLink, LinkInfo, LinkProblem, LinkRefusal } from './links'
 export type { IndexStatus } from './indexStatus'
 export type { FileBranch, GitEntry, GitReport, GitStatusName } from './git'
 export { NO_GIT } from './git'

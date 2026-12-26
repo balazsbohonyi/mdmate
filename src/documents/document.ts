@@ -30,7 +30,7 @@ import {
 } from '@/editor/livePreview/blocks/diagramPanel'
 import { codeCopy } from '@/editor/livePreview/codeCopy'
 import { landingAfterFrontmatter } from '@/editor/livePreview/frontmatter'
-import { brokenLinks, LinkStatus, linkStatus } from '@/editor/brokenLinks'
+import { brokenLinks, LinkStatus, linkStatus, type LinkCheckResult } from '@/editor/brokenLinks'
 import { linkNavigation } from '@/editor/links'
 import { linkCompletionSource, type LinkCompletionProvider } from '@/editor/linkComplete'
 import { renameEdits } from './draftLinks'
@@ -133,8 +133,8 @@ export interface DocumentOptions {
   readonly copyText?: (text: string) => Promise<void>
   /** The preview panel of Mermaid diagrams. Without it, no panel, no preview button, and the expand control does nothing. */
   readonly diagramPanel?: DiagramPanelHost
-  /** Says which link targets are missing files, for the broken-link style. Without it, none is drawn. */
-  readonly checkLinks?: (hrefs: readonly string[]) => Promise<readonly boolean[]>
+  /** Says which link targets are missing files or headings, for the broken-link style. Without it, none is drawn. */
+  readonly checkLinks?: (hrefs: readonly string[]) => Promise<readonly LinkCheckResult[]>
   /** Supplies link and `#anchor` autocomplete suggestions inside `](...)`. */
   readonly completeLinks?: LinkCompletionProvider
   /** The heading scan, for sticky headings. Without it, none are drawn. */
@@ -325,6 +325,11 @@ export class Document implements FollowerHost {
 
   /** One answer cache for the whole document, so every tab of it shares what is known. */
   #linkStatus: LinkStatus | null = null
+
+  /** Drops cached broken-link answers for this document so mounted tabs re-check immediately. */
+  invalidateLinks(href?: string): void {
+    this.#linkStatus?.invalidate(href)
+  }
 
   /** The broken-link style, for tabs with a parser, when there is a way to check. */
   #brokenLinkSupport(): Extension {

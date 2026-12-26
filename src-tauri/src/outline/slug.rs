@@ -413,7 +413,6 @@ pub(crate) fn heading_anchors(text: &str) -> Vec<HeadingAnchor> {
 
 /// True when `fragment` matches any heading anchor in `anchors` (exact, `user-content-` stripped,
 /// or case-insensitive fallback, matching `findAnchor` in `headingSlug.ts`).
-#[cfg(test)]
 pub(crate) fn has_anchor(anchors: &[HeadingAnchor], fragment: &str) -> bool {
     let wanted = fragment.strip_prefix("user-content-").unwrap_or(fragment);
     let lower = wanted.to_lowercase();
