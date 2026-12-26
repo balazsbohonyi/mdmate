@@ -32,6 +32,7 @@ import { codeCopy } from '@/editor/livePreview/codeCopy'
 import { landingAfterFrontmatter } from '@/editor/livePreview/frontmatter'
 import { brokenLinks, LinkStatus, linkStatus } from '@/editor/brokenLinks'
 import { linkNavigation } from '@/editor/links'
+import { linkCompletionSource, type LinkCompletionProvider } from '@/editor/linkComplete'
 import { renameEdits } from './draftLinks'
 import { isLargeFile } from './largeFile'
 import { endingsOf, lineEndingsFor } from '@/editor/lineEndings'
@@ -134,6 +135,8 @@ export interface DocumentOptions {
   readonly diagramPanel?: DiagramPanelHost
   /** Says which link targets are missing files, for the broken-link style. Without it, none is drawn. */
   readonly checkLinks?: (hrefs: readonly string[]) => Promise<readonly boolean[]>
+  /** Supplies link and `#anchor` autocomplete suggestions inside `](...)`. */
+  readonly completeLinks?: LinkCompletionProvider
   /** The heading scan, for sticky headings. Without it, none are drawn. */
   readonly scanOutline?: (request: OutlineRequest) => Promise<OutlineAnswer>
 }
@@ -255,7 +258,14 @@ export class Document implements FollowerHost {
   }
 
   #needingParser(): Extension {
-    return [this.#brokenLinkSupport(), this.#codeCopySupport(), this.#diagramPanelSupport()]
+    return [
+      this.#brokenLinkSupport(),
+      this.#codeCopySupport(),
+      this.#diagramPanelSupport(),
+      this.#options.completeLinks === undefined
+        ? []
+        : linkCompletionSource.of(this.#options.completeLinks),
+    ]
   }
 
   /** True for a new document that has no file yet. */

@@ -500,10 +500,10 @@ function onPointerMove(event: PointerEvent): void {
   // Over a row of the tree the drag moves; over a pane or its strip it opens, and pictures over a
   // document's text become links there, which wins over the edge zones.
   const point = { x: event.clientX, y: event.clientY }
+  const wantsTextDrop = event.shiftKey || dragFiles.some(isImageName)
   fileDrop.value =
     folder === null && dragFiles.length > 0
-      ? ((dragFiles.some(isImageName) ? textDropAt(point) : null) ??
-        resolveDrop(point, paneGeometry, null))
+      ? ((wantsTextDrop ? textDropAt(point) : null) ?? resolveDrop(point, paneGeometry, null))
       : null
   setDragCursor(dropFolder.value === null && fileDrop.value === null ? 'blocked' : 'move')
 }
@@ -520,7 +520,7 @@ function handOver(): void {
   void dragOutOfWindow(paths)
 }
 
-function onPointerUp(): void {
+function onPointerUp(event: PointerEvent): void {
   const [paths, folder] = [dragPaths, dropFolder.value]
   const [files, target, grabbed] = [dragFiles, fileDrop.value, press?.path]
   const wasDragging = dragged.value.length > 0
@@ -532,7 +532,7 @@ function onPointerUp(): void {
     swallowClick = false
   }, 0)
   if (target !== null && grabbed !== undefined) {
-    void openDraggedFiles(files, grabbed, target)
+    void openDraggedFiles(files, grabbed, target, { linkNonImages: event.shiftKey })
     return
   }
   const [only] = paths

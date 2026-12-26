@@ -22,6 +22,7 @@ import {
 import type { PaneId, TabId } from '@/workbench/splitTree'
 import { docIdOf, isPanelTab } from '@/workbench/tabs'
 import { Document } from './document'
+import { createLinkCompletionProvider } from './linkComplete'
 import type { Follower } from './follower'
 import { clearDocMeta, docMeta, patchDocMeta, removeDocMeta, setDocMeta } from './meta'
 import { isRefusal } from './refusal'
@@ -264,6 +265,23 @@ function documentOptions(
     imageBoundary: (path) => imageBoundaryOf(path),
     followLink: (tabId, href) => linkFollower?.(tabId, href),
     checkLinks: (hrefs) => host.checkLinks(id, hrefs),
+    completeLinks: createLinkCompletionProvider(
+      () => {
+        const doc = documents.get(id)
+        return doc === undefined
+          ? undefined
+          : { path: doc.path, untitled: doc.untitled, doc: doc.master.doc }
+      },
+      (targetPath) => {
+        const key = targetPath.replaceAll('\\', '/').toLowerCase()
+        for (const doc of documents.values()) {
+          if (!doc.untitled && doc.path.replaceAll('\\', '/').toLowerCase() === key) {
+            return { path: doc.path, untitled: doc.untitled, doc: doc.master.doc }
+          }
+        }
+        return undefined
+      },
+    ),
     scanOutline: (request) => host.outlineScan(request),
     copyText: (text) => host.writeClipboard(text),
     ...(diagramPanelHost === undefined ? {} : { diagramPanel: diagramPanelHost }),
